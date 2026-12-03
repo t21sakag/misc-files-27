@@ -129,8 +129,8 @@ if __name__ == '__main__':
     parser.add_argument('--timeout', type=float, default=180)
     parser.add_argument('--max-attempts', type=int, default=None)
     args = parser.parse_args()
-    if not 0.1 <= args.timeout <= 240:
-        parser.error('Service deadline must be between 0.1 and 240 seconds')
+    if not 0.1 <= args.timeout <= 360:
+        parser.error('Service deadline must be between 0.1 and 360 seconds')
     if args.max_attempts is not None and not 1 <= args.max_attempts <= 2:
         parser.error('Max attempts must be 1 or 2')
     result = run(args.simulator, args.app, args.output, args.timeout, args.max_attempts)

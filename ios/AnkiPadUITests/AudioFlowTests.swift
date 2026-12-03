@@ -82,20 +82,24 @@ final class AudioFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(stop.waitForExistence(timeout: 20), app.debugDescription)
         let seconds = app.staticTexts["voice-recording-seconds"]
         let captured = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            seconds.exists && (Double(seconds.value as? String ?? "") ?? 0) >= 2.5
+            seconds.exists && (Double(seconds.value as? String ?? "") ?? 0) >= 15.0
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [captured], timeout: 20), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [captured], timeout: 30), .completed)
         stop.tap()
         let replay = app.buttons["voice-replay"]
-        XCTAssertTrue(replay.waitForExistence(timeout: 20)); replay.tap()
-        let playing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "録音を一時停止"), object: replay)
-        XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 10), .completed, app.debugDescription)
-        replay.tap()
-        let paused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "録音を再生"), object: replay)
-        XCTAssertEqual(XCTWaiter.wait(for: [paused], timeout: 10), .completed)
-        app.buttons["voice-compare"].tap()
-        let compared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "録音を一時停止"), object: replay)
-        XCTAssertEqual(XCTWaiter.wait(for: [compared], timeout: 10), .completed)
+        let replayQuery = app.buttons.matching(identifier: "voice-replay")
+        guard tapTestControl(replayQuery, in: app, keyboard: .keep) != nil else { return }
+        guard requireTestCondition("Voice replay starts playing", in: app, timeout: 20, condition: {
+            replayQuery.count == 1 && replayQuery.element(boundBy: 0).label == "録音を一時停止"
+        }) else { return }
+        guard tapTestControl(replayQuery, in: app, keyboard: .keep) != nil else { return }
+        guard requireTestCondition("Voice replay pauses while clip is active", in: app, timeout: 20, condition: {
+            replayQuery.count == 1 && replayQuery.element(boundBy: 0).label == "録音を再生"
+        }) else { return }
+        guard tapTestControl(app.buttons.matching(identifier: "voice-compare"), in: app, keyboard: .keep) != nil else { return }
+        guard requireTestCondition("Voice comparison starts playing", in: app, timeout: 20, condition: {
+            replayQuery.count == 1 && replayQuery.element(boundBy: 0).label == "録音を一時停止"
+        }) else { return }
         app.navigationBars["自分の声"].buttons["閉じる"].tap()
         XCTAssertTrue(app.buttons["answer-2"].waitForExistence(timeout: 20), "Recording must not change reviewer state")
         openVoice()

@@ -621,19 +621,38 @@ class StudyFlowTestSupport: XCTestCase {
         XCTContext.runActivity(named: "Prerequisite: photo host and imported fixture") { _ in
             photos.launch()
             let welcome = photos.buttons.matching(NSPredicate(format: "label IN %@", ["Continue", "続ける"]))
-            if welcome.firstMatch.waitForExistence(timeout: 15) {
-                tapTestControl(welcome, in: photos)
-                XCTAssertTrue(welcome.firstMatch.waitForNonExistence(timeout: 15), photos.debugDescription)
-            }
             let images = photos.images.matching(identifier: "PXGGridLayout-Info")
-            XCTAssertTrue(images.firstMatch.waitForExistence(timeout: 25), photos.debugDescription)
-            guard images.count > 0 else { return }
-            // All Photos is chronological. Current-year labels omit the year.
-            let image = images.element(boundBy: images.count-1)
-            waitUntilHittable(image)
-            XCTContext.runActivity(named: "Select fixture image: " + String(describing: image.frame)) { _ in
-                image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let share = photos.buttons.matching(NSPredicate(format: "label IN %@", ["Share", "共有"]))
+            for _ in 0..<3 {
+                guard requireTestCondition("Photos reaches onboarding or library grid", in: photos, timeout: 30, condition: {
+                    (welcome.count == 1 && welcome.element(boundBy: 0).isHittable) || images.count > 0
+                }) else { return }
+                if welcome.count == 1 && welcome.element(boundBy: 0).isHittable {
+                    guard tapTestControl(welcome, in: photos, keyboard: .keep, alreadySatisfied: {
+                        welcome.count == 0
+                    }) != nil else { return }
+                    guard requireTestCondition("Photos onboarding closes", in: photos, timeout: 15, condition: {
+                        welcome.count == 0
+                    }) else { return }
+                    continue
+                }
+                guard requireTestCondition("Photos fixture thumbnail is actionable or onboarding appeared", in: photos, timeout: 30, condition: {
+                    (welcome.count == 1 && welcome.element(boundBy: 0).isHittable)
+                        || (images.count > 0 && images.element(boundBy: images.count - 1).isHittable)
+                }) else { return }
+                if welcome.count == 1 && welcome.element(boundBy: 0).isHittable { continue }
+                // All Photos is chronological. Current-year labels omit the year.
+                let image = images.element(boundBy: images.count - 1)
+                XCTContext.runActivity(named: "Select fixture image: " + String(describing: image.frame)) { _ in
+                    image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                }
+                guard requireTestCondition("Photos opens selected fixture or presents delayed onboarding", in: photos, timeout: 20, condition: {
+                    (share.count == 1 && share.element(boundBy: 0).isHittable)
+                        || (welcome.count == 1 && welcome.element(boundBy: 0).isHittable)
+                }) else { return }
+                if share.count == 1 && share.element(boundBy: 0).isHittable { return }
             }
+            controlFailure(share, in: photos, reason: "Photos did not reach Share button after dismissing onboarding")
         }
     }
 

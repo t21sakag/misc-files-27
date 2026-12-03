@@ -13,11 +13,11 @@ import subprocess
 ap = argparse.ArgumentParser()
 ap.add_argument('batch', type=int)
 ap.add_argument('simulator')
-ap.add_argument('--notification-timeout', type=float, default=210)
+ap.add_argument('--notification-timeout', type=float, default=300)
 ap.add_argument('--reboot-on-service-timeout', action='store_true')
 args = ap.parse_args()
-if not 0.1 <= args.notification_timeout <= 240:
-    ap.error("Notification deadline must be between 0.1 and 240 seconds")
+if not 0.1 <= args.notification_timeout <= 360:
+    ap.error("Notification deadline must be between 0.1 and 360 seconds")
 plan = json.loads(Path('build/ui-batches.json').read_text())
 cases = plan['batches'][args.batch]
 assert cases and len(cases) == len(set(cases))

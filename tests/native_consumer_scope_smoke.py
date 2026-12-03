@@ -11,6 +11,12 @@ workflow = (root / '.github/workflows/ipa.yml').read_text()
 mode_choices = re.search(r'^      mode:\n.*?^        options: \[([^\n]+)\]$', workflow, re.M | re.S)[1]
 assert {value.strip() for value in mode_choices.split(',')} == {'configuration', 'compile', 'ui', 'ipa', 'full'}
 expected = {
+    'native-preflight-photo-audio-repair': {
+        'NotificationAuthorizationFlowTests/testActualNotificationAuthorizationAndScheduleReplacement',
+        'ShareExtensionFlowTests/testPhotoShareSurvivesConfirmationCancelAndRelaunchBeforeSavingMedia',
+        'AudioFlowTests/testReviewRecordingReferenceComparisonAndTemporaryCleanup',
+        'AnswerLayoutFlowTests/testAnswerLayoutPersistsWithTopLargeButtonsAndHiddenMode',
+    },
     'native-alerts-keyboard-repair': {
         'BrowserFilterInputFlowTests/testNativeDeckSwitchAfterLeavingEditMode',
         'AdaptiveReviewFlowTests/testAdaptiveLongContentKeepsReadableMinimumAndNativeButtons',

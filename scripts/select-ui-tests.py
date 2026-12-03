@@ -5,6 +5,12 @@ import json
 from pathlib import Path
 
 suites = {
+    'native-preflight-photo-audio-repair': [
+        'testActualNotificationAuthorizationAndScheduleReplacement',
+        'testPhotoShareSurvivesConfirmationCancelAndRelaunchBeforeSavingMedia',
+        'testReviewRecordingReferenceComparisonAndTemporaryCleanup',
+        'testAnswerLayoutPersistsWithTopLargeButtonsAndHiddenMode',
+    ],
     'native-alerts-keyboard-repair': [
         'testNativeDeckSwitchAfterLeavingEditMode',
         'testAdaptiveLongContentKeepsReadableMinimumAndNativeButtons',
