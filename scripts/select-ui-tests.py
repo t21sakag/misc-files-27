@@ -5,6 +5,10 @@ import json
 from pathlib import Path
 
 suites = {
+    'native-timebox-forget-repair': [
+        'testTimeboxReportsRealElapsedMinuteAndCanContinueOrFinish',
+        'testNoteResetExpandsOnlySelectedNoteAndUndoRestoresBothCards',
+    ],
     'native-preflight-photo-audio-repair': [
         'testActualNotificationAuthorizationAndScheduleReplacement',
         'testPhotoShareSurvivesConfirmationCancelAndRelaunchBeforeSavingMedia',

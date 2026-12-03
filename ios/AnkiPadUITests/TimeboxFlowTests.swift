@@ -19,7 +19,10 @@ final class TimeboxFlowTests: StudyFlowTestSupport {
         tapTestControl(stepper.buttons.matching(NSPredicate(format: "identifier ENDSWITH '-Increment'")), in: app)
         requireTestCondition("Timebox setting reaches one minute", in: app) { stepper.label.contains("1分") }
         tapTestControl(app.buttons.matching(identifier: "settings-save"), in: app)
-        app.terminate(); app.launchArguments = ["--uitest-presentation-trace"]; app.launch()
+        requireTestCondition("Timebox settings close", in: app) {
+            app.buttons.matching(identifier: "settings-save").count == 0
+        }
+        relaunchTestApplication(app, arguments: ["--uitest-presentation-trace"])
         tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         waitForTestControl(app.buttons.matching(identifier: "reveal"), in: app)
         let notice = app.alerts.matching(identifier: "学習の区切り")

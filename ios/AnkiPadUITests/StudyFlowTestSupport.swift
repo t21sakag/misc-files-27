@@ -64,6 +64,7 @@ class StudyFlowTestSupport: XCTestCase {
     func requireTestCondition(_ description: String, in app: XCUIApplication, timeout: TimeInterval = 30,
                               failureContext: (() -> String)? = nil,
                               condition: @escaping () -> Bool) -> Bool {
+        if condition() { return true }
         let expected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
         let result = XCTWaiter.wait(for: [expected], timeout: timeout)
         if result == .completed || condition() { return true }
@@ -199,6 +200,19 @@ class StudyFlowTestSupport: XCTestCase {
             element.tap()
         }
         return element
+    }
+
+    /// Wait for the prior simulator process to finish tearing down before
+    /// relaunching so SpringBoard accessibility injection is not raced.
+    func relaunchTestApplication(_ app: XCUIApplication, arguments: [String]? = nil) {
+        if app.state != .notRunning {
+            app.terminate()
+            _ = app.wait(for: .notRunning, timeout: 20)
+        }
+        if let arguments {
+            app.launchArguments = arguments
+        }
+        app.launch()
     }
 
     /// Native alerts/confirmation sheets can export a Button containing a second Button with the
@@ -443,12 +457,13 @@ class StudyFlowTestSupport: XCTestCase {
             if field.elementType == .searchField {
                 // UISearchTextField Clear reliably empties the entire value while preserving focus;
                 // UIKit/SwiftUI key-chord Select All fails after app.terminate() on subsequent cases.
-                let clear = field.buttons.matching(NSPredicate(format: "label IN %@", ["Clear text", "テキストを消去"]))
-                guard requireTestCondition("Search field clear button is actionable", in: app,
+                let clear = query.buttons.matching(NSPredicate(format: "label IN %@", ["Clear text", "テキストを消去"]))
+                let clearButton = clear.element(boundBy: 0)
+                guard requireTestCondition("Search field clear button is actionable", in: app, timeout: 60,
                     failureContext: { latestNativeInput }, condition: {
-                        clear.count == 1 && clear.element.isHittable
+                        clear.count == 1 && clearButton.isHittable
                     }) else { return nil }
-                clear.element.tap()
+                clearButton.tap()
                 captureFieldInput("after clearing")
                 guard requireTestCondition("Search field clears complete replacement source", in: app,
                     failureContext: { latestNativeInput }, condition: {
