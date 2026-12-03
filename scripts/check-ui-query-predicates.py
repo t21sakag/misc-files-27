@@ -44,6 +44,14 @@ def reveal_form_control_first_match(source):
     return [source[:match.start()].count('\n') + 1 for match in re.finditer(pattern, source)]
 
 
+def alerts_first_match_exists(source):
+    # Checking .alerts.firstMatch.exists triggers lazy Alert (First Match)
+    # AX traversal and 30s-per-retry snapshot timeouts under 5-runner load;
+    # use bulk .alerts.count == 0 instead.
+    pattern = r"\.alerts\s*\.firstMatch\s*\.exists\b"
+    return [source[:match.start()].count('\n') + 1 for match in re.finditer(pattern, source)]
+
+
 def duplicate_objc_selectors(source):
     # Swiftc -frontend -parse does not detect Objective-C selector collisions
     # between overloaded methods on XCTestCase subclasses.
@@ -128,8 +136,10 @@ if __name__ == '__main__':
                for path in files for line in chained_switch_first_match(path.read_text())]
     errors += [f'{path.relative_to(root)}:{line}: pass an XCUIElementQuery or non-firstMatch element to revealFormControl instead of .firstMatch'
                for path in files for line in reveal_form_control_first_match(path.read_text())]
+    errors += [f'{path.relative_to(root)}:{line}: assert bulk .alerts.count == 0 instead of lazy .alerts.firstMatch.exists'
+               for path in files for line in alerts_first_match_exists(path.read_text())]
     errors += [f'{path.relative_to(root)}:{line}: duplicate Objective-C selector {selector} in XCTestCase subclass (previously declared on line {first_line}); use a distinct argument label or @nonobjc'
                for path in files for line, selector, first_line in duplicate_objc_selectors(path.read_text())]
     if errors:
         raise SystemExit('\n'.join(errors))
-    print(f'PASS: {len(files)} UI files reject unsupported hit-testing predicates, unscoped root search fields, chained .switches.firstMatch, revealFormControl .firstMatch and duplicate Objective-C selectors')
+    print(f'PASS: {len(files)} UI files reject unsupported hit-testing predicates, unscoped root search fields, chained .switches.firstMatch, revealFormControl .firstMatch, .alerts.firstMatch.exists and duplicate Objective-C selectors')

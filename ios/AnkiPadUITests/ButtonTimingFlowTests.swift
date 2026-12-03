@@ -59,6 +59,6 @@ final class ButtonTimingFlowTests: StudyFlowTestSupport {
         revealSettingsControl(hold, in: app); XCTAssertEqual(hold.value as? String, "650")
         revealSettingsControl(interval, in: app); XCTAssertEqual(interval.value as? String, "330")
         app.navigationBars["設定"].buttons["キャンセル"].tap()
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

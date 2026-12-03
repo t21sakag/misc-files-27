@@ -82,6 +82,6 @@ final class TagFlowTests: StudyFlowTestSupport {
         revealFormControl(tags, in: app.collectionViews["note-form"], topInset: 40, bottomInset: 20, maximumAttempts: 24)
         XCTAssertTrue(tags.waitForExistence(timeout: 20))
         XCTAssertEqual(tags.value as? String, "Unrelated", "Rename/reparent/delete must update actual note tags without removing unrelated tags")
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

@@ -28,7 +28,7 @@ final class IncomingFlowTests: StudyFlowTestSupport {
         app.open(URL(string: "studyclient://x-callback-url/browser?search=")!)
         browser(app, search: "")
         XCTAssertTrue(app.staticTexts["Incoming needle 日本語"].exists, app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testBrowserURLWaitsForUnsavedEditorAndUsesLatestSearch() {
         let app = makeApplication()
@@ -69,7 +69,7 @@ final class IncomingFlowTests: StudyFlowTestSupport {
         XCTAssertEqual(back.value as? String, "Incoming body<br>second line")
         app.buttons["note-close"].tap(); app.buttons["破棄"].tap()
         assertBrowserContains(app, text: "Incoming subject", exists: false)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testTextURLHTMLAndTagsSurviveExplicitSaveAndRelaunch() {
         let app = makeApplication()
@@ -88,7 +88,7 @@ final class IncomingFlowTests: StudyFlowTestSupport {
         app.open(URL(string: "studyclient://x-callback-url/browser?search=tag%3Aincoming-url")!)
         browser(app, search: "tag:incoming-url")
         XCTAssertTrue(app.staticTexts["IncomingURL"].exists, app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testNewNoteTypeSwitchRetainsExtraFieldAndBlocksPrematureSave() {
         let app = makeApplication()
@@ -149,7 +149,7 @@ final class IncomingFlowTests: StudyFlowTestSupport {
         app.terminate(); app.launchArguments = []; app.launch()
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
         assertBrowserContains(app, text: "GuardExtraSentinel", exists: true)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
 }

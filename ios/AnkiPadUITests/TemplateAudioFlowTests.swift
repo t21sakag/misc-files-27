@@ -71,6 +71,6 @@ final class TemplateAudioFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(consent.waitForExistence(timeout: 20), "Revoking must require consent again")
         consent.buttons["キャンセル"].tap()
         XCTAssertTrue(rejected.waitForExistence(timeout: 20))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

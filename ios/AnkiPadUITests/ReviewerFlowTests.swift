@@ -30,7 +30,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(options.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["reveal"].exists)
         XCTAssertTrue(web.staticTexts["AnkiDroid API metadata verified"].exists)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testAutoAdvancePausesWhileEditing() {
@@ -90,7 +90,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         let easy = app.buttons["answer-3"]
         XCTAssertTrue(easy.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(easy.label.contains("7"), easy.label)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testFullscreenCanBeRestoredWithTripleTap() {
@@ -147,7 +147,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         undo.tap()
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.staticTexts["新規 1 · 学習 0 · 復習 0"].waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists, app.debugDescription)
+        XCTAssertEqual(app.alerts.count, 0, app.debugDescription)
     }
 
     func testWhiteboardUndoesStrokesAndKeepsPerDeckVisibility() {
@@ -235,7 +235,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed)
         undo.tap()
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
 }

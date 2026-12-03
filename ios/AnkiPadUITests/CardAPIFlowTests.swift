@@ -25,7 +25,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["template-hint-next"].tap()
         XCTAssertTrue(app.webViews.staticTexts["Template hint revealed"].waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testJavaScriptDialogsReturnNativeInputAndDecisions() {
@@ -55,7 +55,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(app.alerts.staticTexts["Template cancel confirm"].waitForExistence(timeout: 20), app.debugDescription)
         app.alerts.buttons["キャンセル"].tap()
         XCTAssertTrue(app.webViews.staticTexts["Template dialog cancellation verified"].waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testNavigationAndReviewerOptionsAPIOpenNativePanels() {
@@ -84,7 +84,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(decks.waitForExistence(timeout: 20), app.debugDescription)
         decks.tap()
         XCTAssertTrue(deck.waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testUnsafeCollectionAPIRequiresExplicitSetting() {
@@ -107,7 +107,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(web.staticTexts["Collection query verified"].waitForExistence(timeout: 30), app.debugDescription)
         app.buttons["デッキ"].tap()
         setCollectionPermission(app, enabled: false)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testPreviewCardAPIReadsAndRestoresFlag() {
@@ -138,7 +138,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(web.staticTexts["Collection access denied"].waitForExistence(timeout: 20), app.debugDescription)
         app.buttons["preview-close"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 20))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testPreviewNativeToastAndTagDialogPersistToPreviewedNote() {
@@ -175,7 +175,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         app.buttons["preview-close"].tap()
         app.terminate(); app.launchArguments = []; app.launch()
         assertBrowserContains(app, text: "tag:preview-native-tag", exists: true)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testPreviewFlagPersistsAfterClosing() {
@@ -221,7 +221,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         app.buttons["preview-flag-0"].tap()
         let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "フラグなし"), object: flags)
         XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 20), .completed)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
 }

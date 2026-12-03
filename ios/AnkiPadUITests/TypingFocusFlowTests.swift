@@ -59,6 +59,6 @@ final class TypingFocusFlowTests: StudyFlowTestSupport {
         manual.typeText("typed expected")
         requireTestCondition("Manual input received the full answer", in: app) { manual.value as? String == "typed expected" }
         verifyAnswer()
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

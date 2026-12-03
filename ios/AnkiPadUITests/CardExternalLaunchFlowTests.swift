@@ -43,6 +43,6 @@ final class CardExternalLaunchFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 30), app.debugDescription)
         app.activate()
         XCTAssertTrue(app.buttons["reveal"].waitForExistence(timeout: 30))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

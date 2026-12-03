@@ -37,6 +37,12 @@ for source in ['revealFormControl(matching: query, in: form)', 'revealFormContro
     assert module.reveal_form_control_first_match(source) == [], source
 print('PASS: revealFormControl with .firstMatch rejected before CI; bulk query and explicit elements remain allowed')
 
+for source in ['XCTAssertFalse(app.alerts.firstMatch.exists)', 'home.alerts\n .firstMatch.exists']:
+    assert module.alerts_first_match_exists(source) == [1], source
+for source in ['XCTAssertEqual(app.alerts.count, 0)', 'XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 20))']:
+    assert module.alerts_first_match_exists(source) == [], source
+print('PASS: lazy .alerts.firstMatch.exists rejected before CI; bulk .alerts.count and waitForExistence remain allowed')
+
 dup_source = '''class SampleTests: XCTestCase {
     func foo(_ x: XCUIElementQuery, in y: XCUIElement) {}
     func foo(_ x: XCUIElement, in y: XCUIElement) {}

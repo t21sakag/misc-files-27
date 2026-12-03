@@ -151,6 +151,6 @@ final class DeckBackgroundFlowTests: StudyFlowTestSupport {
         settings(); openBackground(); remove(); save()
         app.terminate(); app.launch()
         XCTAssertTrue(deck.waitForExistence(timeout: 30)); assertBackground(false)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

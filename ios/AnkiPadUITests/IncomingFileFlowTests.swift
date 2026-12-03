@@ -39,7 +39,7 @@ final class IncomingFileFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 20))
         XCTAssertEqual(try Data(contentsOf: file), bytes)
         assertBrowserContains(app, text: "IncomingCSV sentinel", exists: false)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testReceivedAnimatedImageAttachesOriginalAndPersistsOnNote() throws {
         let file = try animatedFile()
@@ -68,7 +68,7 @@ final class IncomingFileFlowTests: StudyFlowTestSupport {
         app.buttons["deck-1"].tap()
         XCTAssertTrue(app.webViews.images.firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertEqual(try Data(contentsOf: file), bytes)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testReceivedCollectionReplacementCanBeCancelledBeforeMutation() throws {
         let file = try temporaryFile("incoming-cancel.colpkg")
@@ -92,7 +92,7 @@ final class IncomingFileFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(replace.waitForNonExistence(timeout: 20))
         XCTAssertEqual(try Data(contentsOf: file), bytes)
         assertBrowserContains(app, text: "Keep existing collection sentinel", exists: true)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testReceivedAudioAndVideoBecomeDraftAttachmentsWithoutSaving() throws {
         for (ext, marker) in [("wav", "[sound:"), ("mp4", "<video")] {
@@ -112,7 +112,7 @@ final class IncomingFileFlowTests: StudyFlowTestSupport {
             XCTAssertEqual(try Data(contentsOf: file), bytes)
             app.buttons["note-close"].tap(); app.buttons["破棄"].tap()
             assertBrowserContains(app, text: "incoming-media", exists: false)
-            XCTAssertFalse(app.alerts.firstMatch.exists)
+            XCTAssertEqual(app.alerts.count, 0)
             app.terminate()
         }
     }
@@ -140,7 +140,7 @@ final class IncomingFileFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(web.waitForNonExistence(timeout: 30), app.debugDescription)
         XCTAssertEqual(try Data(contentsOf: file), bytes)
         assertBrowserContains(app, text: "image-occlusion", exists: true)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testReceivedStillImageCanBeEditedSavedAndReopenedAsNoteMedia() throws {
         let file = try temporaryFile("incoming-still-note.png")
@@ -182,7 +182,7 @@ final class IncomingFileFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(row.waitForExistence(timeout: 20), app.debugDescription); row.tap()
         XCTAssertTrue(front.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertEqual(front.value as? String, html)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testIncomingImagePreparationBoundsPreviewAndPreservesAnimation() throws {
         let still = try temporaryFile("still.png"), animated = try animatedFile()

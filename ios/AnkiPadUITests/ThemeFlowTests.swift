@@ -72,6 +72,6 @@ final class ThemeFlowTests: StudyFlowTestSupport {
         openSettings(); pick("day-theme", "プレーン")
         app.navigationBars["設定"].buttons["キャンセル"].tap()
         inspectCard("eink")
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

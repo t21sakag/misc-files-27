@@ -39,7 +39,7 @@ final class IncomingDocumentImportFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
         assertBrowserContains(app, text: "Received APKG question", exists: true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testReceivedCOLPKGReplacesOnlyAfterConfirmationAndBackupRestoresPreviousNotes() throws {
         let file = try fixture("colpkg")
@@ -67,7 +67,7 @@ final class IncomingDocumentImportFlowTests: StudyFlowTestSupport {
         waitForSyncIdle(app)
         assertBrowserContains(app, text: "COLPKG previous sentinel", exists: true)
         assertBrowserContains(app, text: "Received COLPKG question", exists: false)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testReceivedTSVSurvivesSourceRemovalAndImportsThroughBundledWebInterface() throws {
         let file = try temporaryFile("received.tsv", data: Data("#separator:Tab\n#html:false\nReceived TSV question\tReceived TSV answer\n".utf8))
@@ -95,7 +95,7 @@ final class IncomingDocumentImportFlowTests: StudyFlowTestSupport {
         app.terminate(); app.launchArguments = []; app.launch()
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
         assertBrowserContains(app, text: "Received TSV question", exists: true)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testInvalidReceivedPackageReportsFailureAndKeepsPreviousCollection() throws {
         let bytes = Data("Synthetic invalid package".utf8)
@@ -111,6 +111,6 @@ final class IncomingDocumentImportFlowTests: StudyFlowTestSupport {
         waitForSyncIdle(app)
         assertBrowserContains(app, text: "Invalid import previous sentinel", exists: true)
         XCTAssertEqual(try Data(contentsOf: file), bytes)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

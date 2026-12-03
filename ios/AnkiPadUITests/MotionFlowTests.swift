@@ -85,6 +85,6 @@ final class MotionFlowTests: StudyFlowTestSupport {
         revealSettingsControl(day, in: app); day.tap(); app.buttons["E Ink"].tap(); save()
         observation("transaction=disabled;animation=none")
         checkDialog(animated: false)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

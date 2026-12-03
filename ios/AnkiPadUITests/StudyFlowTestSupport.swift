@@ -127,17 +127,28 @@ class StudyFlowTestSupport: XCTestCase {
     @discardableResult
     func dismissTestKeyboard(in app: XCUIApplication) -> Bool {
         let hide = app.buttons.matching(NSPredicate(format: "label IN %@", ["Hide keyboard", "キーボードを隠す"]))
-        func visible() -> Bool {
+        func hittableHideButtons() -> [XCUIElement] {
+            let count = hide.count
+            guard count > 0 else { return [] }
+            if count == 1 {
+                let candidate = hide.element(boundBy: 0)
+                return candidate.isHittable ? [candidate] : []
+            }
+            return hide.allElementsBoundByIndex.filter { $0.isHittable }
+        }
+        func visible(hittableHide: [XCUIElement]? = nil) -> Bool {
+            let buttons = hittableHide ?? hittableHideButtons()
+            if !buttons.isEmpty { return true }
             // iPadOS 27 can retain a Keyboard at (inf, inf, 0, 0).
             // Asking that container for isHittable raises an XCTest failure
             // instead of returning false (42753168312). Observe actual keys
             // or its native dismiss button, without hit-testing the container,
             // iterating all offscreen keys, or racing a separate exists/frame
             // read against its dismissal.
-            hide.allElementsBoundByIndex.contains { $0.isHittable }
-                || (app.keys.count > 0 && app.keys.firstMatch.isHittable)
+            return app.keys.count > 0 && app.keys.firstMatch.isHittable
         }
-        guard visible() else { return true }
+        let initialButtons = hittableHideButtons()
+        guard visible(hittableHide: initialButtons) else { return true }
         guard app.alerts.count == 0 else {
             // A keyboard action is outside a native alert. XCTest can treat
             // that intended alert as an interruption and cancel its edits.
@@ -145,22 +156,25 @@ class StudyFlowTestSupport: XCTestCase {
             controlFailure(hide, in: app, reason: "Cannot dismiss the keyboard outside a foreground alert; use the input/alert keep policy")
             return false
         }
-        let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            !visible() || hide.allElementsBoundByIndex.filter { $0.isHittable }.count == 1
-        }, object: nil)
-        // AX evaluation can itself outlast the observer deadline. A timeout
-        // is not proof that the keyboard/control is still in that old state.
-        // Recheck the same required postcondition before failing or acting.
-        _ = XCTWaiter.wait(for: [settled], timeout: 10)
-        // A sheet dismissal may have already closed its keyboard while the
-        // button query was resolving. That is the required end state.
-        if !visible() { return true }
-        let buttons = hide.allElementsBoundByIndex.filter { $0.isHittable }
+        var buttons = initialButtons
+        if buttons.count != 1 {
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let current = hittableHideButtons()
+                return current.count == 1 || !visible(hittableHide: current)
+            }, object: nil)
+            // AX evaluation can itself outlast the observer deadline. A timeout
+            // is not proof that the keyboard/control is still in that old state.
+            // Recheck the same required postcondition before failing or acting.
+            _ = XCTWaiter.wait(for: [settled], timeout: 10)
+            buttons = hittableHideButtons()
+            if !visible(hittableHide: buttons) { return true }
+        }
         guard buttons.count == 1 else {
             controlFailure(hide, in: app, reason: "Cannot uniquely dismiss the keyboard before a control action")
             return false
         }
         buttons[0].tap()
+        if !visible() { return true }
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !visible() }, object: nil)
         let closedResult = XCTWaiter.wait(for: [closed], timeout: 10)
         guard closedResult == .completed || !visible() else {
@@ -793,7 +807,7 @@ class StudyFlowTestSupport: XCTestCase {
         // isolated and no later case can read it, including its Keychain items.
         XCTAssertEqual(id, "profile-default")
         XCTAssertNotNil(UUID(uuidString: app.launchEnvironment["ANKIPAD_UI_TEST_NAMESPACE"] ?? ""))
-        XCTAssertFalse(app.alerts.firstMatch.exists, app.debugDescription)
+        XCTAssertEqual(app.alerts.count, 0, app.debugDescription)
         app.terminate()
     }
 

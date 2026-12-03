@@ -42,6 +42,6 @@ final class ReviewHeaderFlowTests: StudyFlowTestSupport {
         saveAndRelaunch()
         XCTAssertFalse(app.staticTexts["review-eta"].exists)
         XCTAssertFalse(app.navigationBars.staticTexts["既定"].exists)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

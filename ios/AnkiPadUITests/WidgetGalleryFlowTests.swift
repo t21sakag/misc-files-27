@@ -112,7 +112,7 @@ final class WidgetGalleryFlowTests: StudyFlowTestSupport {
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(home.wait(for: .runningForeground, timeout: 20), home.debugDescription)
-        XCTAssertFalse(home.alerts.firstMatch.exists, home.debugDescription)
+        XCTAssertEqual(home.alerts.count, 0, home.debugDescription)
         capture("Home before editing", in: home)
         let frame = home.frame
         // Apple's documented path starts with holding empty Home background.
@@ -179,7 +179,7 @@ final class WidgetGalleryFlowTests: StudyFlowTestSupport {
         tapTestControl(widgets, in: home, keyboard: .keep)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), home.debugDescription)
         XCTAssertTrue(app.buttons["deck-1"].waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     private func selectFixedDefaultProfile(in home: XCUIApplication) -> Bool {
         let widgets = home.icons.matching(NSPredicate(format: "identifier == %@ AND value == %@", "AnkiPad", "Widget"))

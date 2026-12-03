@@ -68,6 +68,6 @@ final class AnswerLayoutFlowTests: StudyFlowTestSupport {
         XCTAssertFalse(reveal.exists)
         XCTAssertFalse(good.exists)
         XCTAssertTrue(app.buttons["reviewer-menu"].exists)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

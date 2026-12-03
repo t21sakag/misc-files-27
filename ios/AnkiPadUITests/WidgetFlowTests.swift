@@ -46,7 +46,7 @@ final class WidgetFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(app.buttons["deck-1"].waitForExistence(timeout: 20))
         app.terminate(); app.launchArguments = ["--uitest-widgets"]; app.launch()
         XCTAssertTrue(app.buttons["deck-1"].waitForExistence(timeout: 30))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
         _ = snapshot(app)
     }
     func testWidgetRouteWaitsForUnsavedEditorAndRejectsMissingDeck() {

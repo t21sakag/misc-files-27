@@ -106,6 +106,6 @@ final class AudioFlowTests: StudyFlowTestSupport {
         openVoice()
         XCTAssertFalse(replay.exists, "Advancing to another card must remove the old temporary recording")
         XCTAssertTrue(record.exists)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

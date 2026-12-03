@@ -48,6 +48,6 @@ final class BackendThemeFlowTests: StudyFlowTestSupport {
             XCTAssertTrue(app.webViews.staticTexts["FSRS"].waitForExistence(timeout: 60), app.debugDescription)
             inspect(theme: name, rgb: rgb, dark: dark)
         }
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

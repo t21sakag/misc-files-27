@@ -5,6 +5,11 @@ import json
 from pathlib import Path
 
 suites = {
+    'native-alerts-keyboard-repair': [
+        'testNativeDeckSwitchAfterLeavingEditMode',
+        'testAdaptiveLongContentKeepsReadableMinimumAndNativeButtons',
+        'testAutomaticSyncPushesChangesInBackground',
+    ],
     'native-switch-launch-repair': [
         'testConditionalDueThresholdCreatesDatedRequestsAndPreservesLegacyRepeatingMode',
         'testMotionSettingPersistsCancelsAndControlsNativePresentation',

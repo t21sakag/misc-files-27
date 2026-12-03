@@ -95,6 +95,6 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
         XCTAssertFalse(updated.isEmpty, "Future days should retain conditional requests after reviewing today")
         XCTAssertTrue(Set(updated.compactMap { $0["id"] as? String }).isDisjoint(with: initialIDs))
         XCTAssertTrue(updated.allSatisfy { $0["repeats"] as? Bool == false })
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

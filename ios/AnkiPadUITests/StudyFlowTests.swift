@@ -86,7 +86,7 @@ final class StudyFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(completedAt.exists)
         XCTAssertLessThanOrEqual(Double(completedAt.label) ?? .infinity, beforeActivation,
             "Sync must complete before activation, rather than merely resume after it")
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
         removeSyncProfile(app, id: profile)
     }
 
@@ -106,7 +106,7 @@ final class StudyFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(sync.waitForExistence(timeout: 30))
         sync.tap()
         XCTAssertTrue(app.staticTexts["同期しました"].waitForExistence(timeout: 60), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
         removeSyncProfile(app, id: profile)
     }
 
@@ -123,7 +123,7 @@ final class StudyFlowTests: StudyFlowTestSupport {
         app.alerts.buttons["閉じる"].tap()
         app.buttons["sync"].tap()
         XCTAssertTrue(app.staticTexts["同期しました"].waitForExistence(timeout: 60), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
         removeSyncProfile(app, id: profile)
     }
 

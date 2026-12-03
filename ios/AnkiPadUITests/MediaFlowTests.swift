@@ -110,7 +110,7 @@ final class MediaFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(row.waitForExistence(timeout: 20)); row.tap()
         XCTAssertTrue(front.waitForExistence(timeout: 20))
         XCTAssertEqual(front.value as? String, replacement, "The replacement must persist in the existing note")
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     private func createOcclusionFromPhoto() -> XCUIApplication {
@@ -153,7 +153,7 @@ final class MediaFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(deck.waitForExistence(timeout: 30), app.debugDescription)
         let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in firstNumber(deck.label) == original + 1 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 20), .completed, deck.label)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
         return app
     }
     func testZImageOcclusionCanBeCreatedFromPhoto() {
@@ -230,7 +230,7 @@ final class MediaFlowTests: StudyFlowTestSupport {
         app.buttons["backend-close"].tap(); app.buttons["occlusion-discard"].firstMatch.tap()
         XCTAssertTrue(reopened.waitForNonExistence(timeout: 30))
         XCTAssertEqual(maskCount(), 2, "Discard must not replace saved masks")
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
 }

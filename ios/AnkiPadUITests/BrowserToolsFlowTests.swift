@@ -115,7 +115,7 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         tapTestControl(app.buttons.matching(identifier: "preview-next"), in: app)
         expectPreviewCard("Second card: PreviewScope 0", position: 2, total: 6, in: app)
         capture("Selected notes preview expands sibling cards", in: app)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testBrowserSelectionOrderSurvivesDeselectionAndReselection() throws {
         let app = try previewFixtureBrowser()
@@ -135,7 +135,7 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         tapTestControl(app.buttons.matching(identifier: "preview-next"), in: app)
         expectPreviewCard("PreviewScope 0", position: 3, total: 4, in: app)
         capture("Preview follows selection insertion order and excludes unselected note", in: app)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testBrowserPreviewAllResultsAndContextStartKeepBothCards() {
         let app = makeApplication(); app.launchArguments = []; app.launch()
@@ -165,7 +165,7 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         capture("Context preview starts at second row with both cards", in: app)
         tapTestControl(app.buttons.matching(identifier: "preview-previous"), in: app)
         expectCard("PreviewScope A", previous: false, next: true)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testFlagNameCancelEmptySaveAndRelaunchKeepNumericSearch() {
         let app = makeApplication(); app.launchArguments = []; app.launch()
@@ -217,7 +217,7 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         guard let results = waitForTestControl(app.staticTexts.matching(identifier: "browser-results"), in: app, purpose: .observation) else { return }
         let numericSearch = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in results.value as? String == "flag:1" }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [numericSearch], timeout: 20), .completed, app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testBrowserTruncationCancelsSavesAndRestoresFullRowsAfterRelaunch() {
         let app = makeApplication(); app.launchArguments = []; app.launch()
@@ -316,7 +316,7 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         tapTestControl(deck, in: app)
         XCTAssertTrue(app.buttons["reveal"].waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.webViews.staticTexts["Browser Needle"].waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
     func testBrowserGlobalFindReplaceShowsAllScopeAndPersistsChanges() {
         let app = makeApplication(); app.launchArguments = []; app.launch()
@@ -344,6 +344,6 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         capture("Replacement persisted after relaunch", in: app)
         closeBrowser(app)
         browser("ReplaceOriginal", count: 0, in: app)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

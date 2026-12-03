@@ -45,7 +45,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         parent.tap()
         XCTAssertTrue(app.webViews.staticTexts["Nested review question"].waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.buttons["reveal"].exists)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testStoredBackupCanBeSharedToFiles() {
@@ -62,7 +62,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         close.tap()
         XCTAssertTrue(app.buttons["backup-share-" + filename].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["backup-restore-" + filename].exists)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
         app.buttons["maintenance-close"].tap()
         removeSyncProfile(app, id: profile)
     }
@@ -131,7 +131,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         search.tap()
         search.typeText("Created on iPad")
         XCTAssertTrue(app.staticTexts["Created on iPad"].waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testStatisticsUseRealBundledInterface() {
@@ -147,7 +147,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         screenshot.name = "iPad-statistics"
         screenshot.lifetime = .keepAlways
         add(screenshot)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testNoteTypesCanBeCreatedAndRenamed() {
@@ -174,7 +174,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         editName.typeText(" changed")
         app.buttons["notetype-save"].tap()
         XCTAssertTrue(app.buttons["UI test schema changed"].waitForExistence(timeout: 30), app.debugDescription)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testDeckOptionsUseBundledInterface() {
@@ -190,7 +190,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         screenshot.name = "iPad-deck-options"
         screenshot.lifetime = .keepAlways
         add(screenshot)
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     func testZZSharedDeckCanBeDownloadedAndImported() {
@@ -221,7 +221,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         deck.tap()
         XCTAssertTrue(app.webViews.staticTexts["Shared deck fixture"].waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.buttons["reveal"].waitForExistence(timeout: 20))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
 }
