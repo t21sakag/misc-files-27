@@ -153,11 +153,14 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         let web = app.webViews.firstMatch
         let toast = web.buttons["Preview native toast"]
         XCTAssertTrue(toast.waitForExistence(timeout: 30)); toast.tap()
-        let shown = app.staticTexts["preview-script-toast"]
-        XCTAssertTrue(shown.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(shown.label, "プレビューの通知を確認")
-        shown.tap()
-        XCTAssertTrue(shown.waitForNonExistence(timeout: 10))
+        let shown = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@", "preview-script-toast", "プレビューの通知を確認"))
+        guard requireTestCondition("Preview native toast appears with decoded text", in: app, timeout: 10, condition: {
+            shown.count == 1
+        }) else { return }
+        XCTAssertTrue(web.staticTexts["Preview toast requested"].waitForExistence(timeout: 10), app.debugDescription)
+        guard requireTestCondition("Preview native toast dismisses cleanly", in: app, timeout: 10, condition: {
+            app.staticTexts.matching(identifier: "preview-script-toast").count == 0
+        }) else { return }
         let tags = web.buttons["Preview native tags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 20)); tags.tap()
         let field = app.textFields["card-action-tags"]
