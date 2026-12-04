@@ -14,13 +14,13 @@ final class ShareExtensionFlowTests: StudyFlowTestSupport {
         let share = safari.buttons.matching(identifier: "ShareButton")
         let startPage = safari.collectionViews.matching(identifier: "StartPageCollectionView")
         func shareReady() -> Bool {
-            share.count == 1 && share.element.isEnabled && share.element.isHittable
+            share.count == 1 && isTestElementActionable(share.element(boundBy: 0), in: safari)
         }
         func blockingPrompt() -> XCUIElementQuery? {
             if startPage.count == 0 {
                 for title in ["Continue", "続ける"] {
                     let query = safari.buttons.matching(NSPredicate(format: "label == %@", title))
-                    if query.count == 1 && query.element.isEnabled && query.element.isHittable {
+                    if query.count == 1 && isTestElementActionable(query.element(boundBy: 0), in: safari) {
                         return query
                     }
                 }
@@ -28,7 +28,7 @@ final class ShareExtensionFlowTests: StudyFlowTestSupport {
             for container in [safari.alerts, safari.sheets] {
                 for title in ["Continue", "続ける", "Not Now", "今はしない"] {
                     let query = container.buttons.matching(NSPredicate(format: "label == %@", title))
-                    if query.count == 1 && query.element.isEnabled && query.element.isHittable {
+                    if query.count == 1 && isTestElementActionable(query.element(boundBy: 0), in: safari) {
                         return query
                     }
                 }
@@ -36,7 +36,7 @@ final class ShareExtensionFlowTests: StudyFlowTestSupport {
             return nil
         }
         for _ in 0..<3 {
-            guard requireTestCondition("Safari reaches Share button or a blocking onboarding prompt", in: safari, timeout: 30, condition: {
+            guard requireTestCondition("Safari reaches Share button or a blocking onboarding prompt", in: safari, timeout: 90, condition: {
                 shareReady() || blockingPrompt() != nil
             }) else { return }
             if shareReady() { break }

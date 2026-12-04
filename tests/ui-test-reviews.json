@@ -12857,6 +12857,252 @@
         }
       ],
       "checked_at": "2026-11-23T11:05:41.428522+00:00"
+    },
+    {
+      "id": "20261204-share-safari-cold-webkit-and-hittability",
+      "covers": [
+        [
+          47263126895,
+          1
+        ],
+        [
+          47243898524,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            47243898524,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Run 47243898524 (mode=full) passed 140 of 142 UI cases with 0 skips and runtimeWarnings: [] across build (8m21s), Batch 1 (30/30), Batch 3 (28/28, notification-preflight passed), Batch 4 (28/28), and ReviewerFlowTests/testSwipeCanRevealAndAnswerThenUndo. Only 2 harness failures occurred: (1) Batch 0 BrowserSearchFiltersFlowTests/testNormalBrowserReopenStartsFreshAndKeepsRecentSearchAvailable (1h48m32s, 27/28) timed out evaluating AX snapshots during redundant ExpectRows/scanTestCollectionPages waits; (2) Batch 2 ShareExtensionFlowTests/testSafariSharePersistsUntilExplicitNoteSaveAndDoesNotReopenAfterCancel (1h47m33s, 27/28) threw Failed to determine hittability of \"share-subject\" TextField: Activation point invalid and no suggested hit points based on element frame inside openTestShareService direct XCTNSPredicateExpectation."
+        },
+        {
+          "attempt": [
+            47263126895,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Run 47263126895 (native-share-browser-scan-repair) verified Batch 0 BrowserSearchFiltersFlowTests green (16m14s) with openTestShareService composer lookup also repaired via waitForTestControl, while Batch 1 ShareExtensionFlowTests failed (14m5s) at ShareExtensionFlowTests.swift:39 (Required UI state did not arrive: Safari reaches Share button or a blocking onboarding prompt). Terminal AX (1D1D0819), screenshot (4C0592AC), and live.log prove cold MobileSafari (pid 4656) was still loading 127.0.0.1 (TabDocument IsPageLoaded=false, FluidProgressView ~12%, ShareButton Disabled, StartPageCollectionView visible) when the 30s timeout expired."
+        }
+      ],
+      "root_cause": "Three UI-harness issues across the two attempts: (1) redundant full-collection waits/scans in BrowserSearchTestSupport.expectRows and scanTestCollectionPages caused AX snapshot timeouts; (2) direct element.isHittable queries outside waitForTestControl (openTestShareService and ShareExtensionFlowTests shareReady/blockingPrompt) lacked finite visible-frame guards before querying hit points during transient sheet/WebKit transitions; and (3) ShareExtensionFlowTests gave cold simulator MobileSafari WebKit navigation only a 30s bound before ShareButton activation.",
+      "common_resolution": "Added finite visible-frame guard helper isTestElementActionable(_:in:) in StudyFlowTestSupport.swift shared by waitForTestControl and ShareExtensionFlowTests (shareReady/blockingPrompt), routed openTestShareService through waitForTestControl(composer, in: host, keyboard: .keep, timeout: 30), raised ShareExtensionFlowTests Safari readiness wait to timeout: 90, deduplicated BrowserSearchTestSupport.expectRows / scanTestCollectionPages (verified passing in 47263126895 Batch 0), and documented both rules in tests/ui-test-rules.json.",
+      "next_scope": [
+        "ShareExtensionFlowTests/testSafariSharePersistsUntilExplicitNoteSaveAndDoesNotReopenAfterCancel"
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: 1D1D0819 AX hierarchy confirms exact Safari ShareButton identifier and prompt labels ('Continue', '続ける', 'Not Now', '今はしない').",
+        "foreground_scope": "Checked: ShareExtensionFlowTests scopes ShareButton and prompts to foreground MobileSafari (pid 4656) while skipping inline StartPageCollectionView cards; openTestShareService scopes composer inside host.",
+        "unique_reads_and_actions": "Strengthened: extracted shared isTestElementActionable(_:in:) finite visible-frame + enabled/hittable guard in StudyFlowTestSupport.swift, routed openTestShareService through waitForTestControl, and applied isTestElementActionable to ShareExtensionFlowTests shareReady()/blockingPrompt(); BrowserSearchTestSupport/scanTestCollectionPages deduplication verified green in 47263126895 Batch 0.",
+        "live_state": "Checked: 1D1D0819 AX and live.log confirm MobileSafari pid 4656 was actively loading http://127.0.0.1 (FluidProgressView 12%, IsPageLoaded=false, WebViewProcessID=4754) rather than deadlocked or missing shared fixture data.",
+        "keyboard_and_scroll": "Checked: scanTestCollectionPages now uses keyboard .dismiss only on page 0 (.keep thereafter) with a single app.frame reference, verified green on BrowserSearchFiltersFlowTests in 47263126895 Batch 0; openTestShareService retains keyboard .keep.",
+        "environment": "Strengthened: raised cold MobileSafari WebKit navigation bound in ShareExtensionFlowTests from 30s to 90s matching simulator cold WebKit startup bounds and documented in tests/ui-test-rules.json.",
+        "first_failure_evidence": "Applied: inspected 47243898524 Batch 0/2 failed logs + manifest/shared-deck-server.log and 47263126895 Batch 1 AX dump 1D1D0819, screenshot 4C0592AC, test-summary.json, and live-collection.json before modifying ShareExtensionFlowTests.",
+        "failure_classification": "Applied: classified both 47243898524 Batch 0/2 and 47263126895 Batch 1 as harness timing/hittability issues with 0 application defects across 140/142 green cases.",
+        "runtime_warnings": "Verified: 47243898524 and 47263126895 Batch 0/1 reported runtimeWarnings: [] and 0 skips.",
+        "device_evidence": "Maintained: simulator Safari Share and browser repair checks remain separate from physical iPadOS device and SideStore acceptance."
+      },
+      "evidence": [
+        {
+          "reference": "run:47243898524/failed.log",
+          "sha256": "5aefde36c810d4439e91445fec8c46eda7a115ecaaa334643b12eb7c41a49e73"
+        },
+        {
+          "reference": "run:47243898524/test-results-0/screenshots/manifest.json",
+          "sha256": "ddb01c482414c16de10a0c46d4a7880b74492526de8769cdb34ca945b445e582"
+        },
+        {
+          "reference": "run:47243898524/test-results-0/shared-deck-server.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "reference": "run:47263126895/failed.log",
+          "sha256": "a7c33d74d916a0d7614a40e7244457829d73c5f1e3d970aba6942eda2980cd42"
+        },
+        {
+          "reference": "run:47263126895/ui-diagnostics-1/test-summary.json",
+          "sha256": "9b7a90c82a64b422a60408f88e1cc4570501f706c02165b8faac4c975419894b"
+        },
+        {
+          "reference": "run:47263126895/ui-diagnostics-1/screenshots/1D1D0819-06C0-4A39-8552-81C26036B59C.txt",
+          "sha256": "102a183ebe3547312a42c372abe55c6dbaaa6bd8f2a0934316b41a7f9a8ee898"
+        },
+        {
+          "reference": "run:47263126895/screenshots-1/4C0592AC-1195-46CB-B786-29F5C5380E5F.png",
+          "sha256": "c95b21f060eb1e39bfd03146ad3ba756c93f49f6f39ce5c742cbcb62c1c02d7f"
+        },
+        {
+          "reference": "run:47263126895/ui-diagnostics-1/widget-diagnostics/live-collection.json",
+          "sha256": "31592a43e7810fe454b11b48f7883aa229bb9c0da2c6b727b91636eb27825c16"
+        }
+      ],
+      "files": {
+        "tests/ui-test-rules.json": "dd83a2f77c1a7cb71b898baaec8884edbfbb503cdf6154f1b9f14f606578d594",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "1b9a12970d158b3ad3b5529a6185bd1cf9c4c5dd48c7fa59412f9e3fc3dd8611",
+        "ios/AnkiPadUITests/ShareExtensionFlowTests.swift": "7f00642c9cd15a9e1ad25907e189bd140f48df00da945c73a3fc2c77e3d47b8a",
+        "ios/AnkiPadUITests/BrowserSearchTestSupport.swift": "831fe8625e2b8edff26dc42bb41cce0d84c059e9a7b8fd8039e376aef46b5ea2"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "754138bf0b4dff53223c9d3f40a7f2e3e3978f10dacb5f363c724cc15383eedb"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "37b08fd94a98ca52204d91f1a5e3553feceab95b969b596ee1d4f5159cf4ef99"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "60e5f8f9a98dc2cbce9ea2de94a0a9ff1455be5c72b77bbe95378017daba72ab"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e52c1e5fd0da2a6089ce279359afa716117ddd5708ec3a2c62dd8d766a2c053a"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2771a33012e6bfed296595647a4e246cd1b418ad3613a4be760bc4a0fa555334"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "168965be4793b6eaa7cf9c1b95ac061de05ffdf2115c95051c835451a89cf9cb"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        }
+      ],
+      "checked_at": "2026-12-04T04:52:00.019104+00:00"
     }
   ]
 }

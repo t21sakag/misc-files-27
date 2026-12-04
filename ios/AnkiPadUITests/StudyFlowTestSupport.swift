@@ -561,6 +561,16 @@ class StudyFlowTestSupport: XCTestCase {
         return query.element
     }
 
+    /// Evaluates enabled and hittable only after confirming finite bounds inside the host frame,
+    /// avoiding XCTest crashes when WebKit or share-sheet containers briefly report invalid frames.
+    func isTestElementActionable(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        let frame = element.frame
+        guard frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite else { return false }
+        let visible = frame.intersection(app.frame)
+        guard !visible.isNull, visible.width > 0, visible.height > 0 else { return false }
+        return element.isEnabled && element.isHittable
+    }
+
     /// Readiness is also required before reading a value: remote widgets can
     /// expose both placeholder/redaction and live nodes with the same ID.
     @discardableResult
@@ -590,13 +600,14 @@ class StudyFlowTestSupport: XCTestCase {
         let actionable: () -> Bool = {
             if alreadySatisfied?() == true { return true }
             guard query.count == 1 else { return false }
-            let frame = element.frame
-            guard frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite else { return false }
-            let visible = frame.intersection(app.frame)
-            guard !visible.isNull, visible.width > 0, visible.height > 0 else { return false }
             switch purpose {
-            case .action: return element.isEnabled && element.isHittable
-            case .observation: return true
+            case .action:
+                return isTestElementActionable(element, in: app)
+            case .observation:
+                let frame = element.frame
+                guard frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite else { return false }
+                let visible = frame.intersection(app.frame)
+                return !visible.isNull && visible.width > 0 && visible.height > 0
             }
         }
         if !actionable() {
