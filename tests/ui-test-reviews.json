@@ -13103,6 +13103,243 @@
         }
       ],
       "checked_at": "2026-12-04T04:52:00.019104+00:00"
+    },
+    {
+      "id": "20261204-share-compile-self-capture-and-cold-webkit",
+      "covers": [
+        [
+          47269787555,
+          1
+        ],
+        [
+          47263126895,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            47263126895,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Run 47263126895 (native-share-browser-scan-repair) passed Batch 0 BrowserSearchFiltersFlowTests (16m14s) while Batch 1 ShareExtensionFlowTests failed (14m5s) at ShareExtensionFlowTests.swift:39 (Required UI state did not arrive: Safari reaches Share button or a blocking onboarding prompt). Terminal AX (1D1D0819), screenshot (4C0592AC), and live.log confirm cold MobileSafari (pid 4656) was still loading 127.0.0.1 (IsPageLoaded=false, FluidProgressView ~12%, ShareButton Disabled) when the 30s bound expired."
+        },
+        {
+          "attempt": [
+            47269787555,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Run 47269787555 (mode=ui, ui_suite=share-text) failed in build step 'Build signed simulator app and UI test targets' (exit code 65) at StudyFlowTestSupport.swift:605 with: error: call to method 'isTestElementActionable' in closure requires explicit use of 'self' to make capture semantics explicit (which swiftc -frontend -parse does not flag)."
+        }
+      ],
+      "root_cause": "Two UI-harness issues: (1) ShareExtensionFlowTests gave cold simulator MobileSafari WebKit navigation only a 30s timeout and direct isHittable probes without finite visible-frame guards; (2) adding isTestElementActionable(_:in:) inside StudyFlowTestSupport: XCTestCase omitted explicit self. inside waitForTestControl's actionable closure.",
+      "common_resolution": "Used explicit self.isTestElementActionable(element, in: app) inside waitForTestControl's actionable closure, retained finite visible-frame actionability guards across waitForTestControl and ShareExtensionFlowTests, kept the 90s cold MobileSafari WebKit navigation timeout in ShareExtensionFlowTests, and recorded explicit closure self-capture guidance in tests/ui-test-rules.json.",
+      "next_scope": [
+        "ShareExtensionFlowTests/testSafariSharePersistsUntilExplicitNoteSaveAndDoesNotReopenAfterCancel"
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: 1D1D0819 AX hierarchy confirms exact Safari ShareButton identifier and prompt labels ('Continue', '続ける', 'Not Now', '今はしない').",
+        "foreground_scope": "Checked: ShareExtensionFlowTests scopes ShareButton and prompts to foreground MobileSafari (pid 4656) while skipping inline StartPageCollectionView cards.",
+        "unique_reads_and_actions": "Checked: waitForTestControl calls self.isTestElementActionable(element, in: app) for .action checks and keeps finite visible-frame guards for .observation.",
+        "live_state": "Checked: 1D1D0819 AX and live.log confirm cold MobileSafari pid 4656 was still loading http://127.0.0.1 (FluidProgressView 12%, IsPageLoaded=false) at 30s.",
+        "keyboard_and_scroll": "Checked: openTestShareService retains keyboard .keep and BrowserSearchTestSupport.expectRows / scanTestCollectionPages passed Batch 0 in 47263126895.",
+        "environment": "Strengthened: documented both the 90s cold MobileSafari WebKit navigation bound and mandatory explicit self. qualification inside closures in XCTestCase helpers (since Linux swiftc -frontend -parse does not check Swift closure capture semantics).",
+        "first_failure_evidence": "Applied: inspected 47263126895 Batch 1 AX dump 1D1D0819, screenshot 4C0592AC, test-summary.json, live-collection.json, and 47269787555 failed.log compiler error before editing.",
+        "failure_classification": "Applied: classified 47263126895 Batch 1 (cold WebKit 30s bound) and 47269787555 build (closure self. error on StudyFlowTestSupport.swift:605) as harness issues with zero app defects.",
+        "runtime_warnings": "Verified: 47263126895 Batch 0/1 reported runtimeWarnings: [] and 0 skips; 47269787555 failed at compile before test execution.",
+        "device_evidence": "Maintained: simulator Safari Share and compilation fixes remain separate from physical iPadOS device and SideStore acceptance."
+      },
+      "evidence": [
+        {
+          "reference": "run:47269787555/failed.log",
+          "sha256": "6d45b1062080317f3ec01b692102f017d80f9f9b1bb9c467703e50e8efc1f5c2"
+        },
+        {
+          "reference": "run:47263126895/failed.log",
+          "sha256": "a7c33d74d916a0d7614a40e7244457829d73c5f1e3d970aba6942eda2980cd42"
+        },
+        {
+          "reference": "run:47263126895/ui-diagnostics-1/test-summary.json",
+          "sha256": "9b7a90c82a64b422a60408f88e1cc4570501f706c02165b8faac4c975419894b"
+        },
+        {
+          "reference": "run:47263126895/ui-diagnostics-1/screenshots/1D1D0819-06C0-4A39-8552-81C26036B59C.txt",
+          "sha256": "102a183ebe3547312a42c372abe55c6dbaaa6bd8f2a0934316b41a7f9a8ee898"
+        },
+        {
+          "reference": "run:47263126895/screenshots-1/4C0592AC-1195-46CB-B786-29F5C5380E5F.png",
+          "sha256": "c95b21f060eb1e39bfd03146ad3ba756c93f49f6f39ce5c742cbcb62c1c02d7f"
+        },
+        {
+          "reference": "run:47263126895/ui-diagnostics-1/widget-diagnostics/live-collection.json",
+          "sha256": "31592a43e7810fe454b11b48f7883aa229bb9c0da2c6b727b91636eb27825c16"
+        }
+      ],
+      "files": {
+        "tests/ui-test-rules.json": "91bd13c1a9c247f8328ed1d55ed71aa158f8f9e9a159c9cab193f060df112ab3",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "769ce77e0f8822413ab0e22c906ac51848ee84611806d40efb4d295201c9fc0c",
+        "ios/AnkiPadUITests/ShareExtensionFlowTests.swift": "7f00642c9cd15a9e1ad25907e189bd140f48df00da945c73a3fc2c77e3d47b8a"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "754138bf0b4dff53223c9d3f40a7f2e3e3978f10dacb5f363c724cc15383eedb"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "37b08fd94a98ca52204d91f1a5e3553feceab95b969b596ee1d4f5159cf4ef99"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "60e5f8f9a98dc2cbce9ea2de94a0a9ff1455be5c72b77bbe95378017daba72ab"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e52c1e5fd0da2a6089ce279359afa716117ddd5708ec3a2c62dd8d766a2c053a"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2771a33012e6bfed296595647a4e246cd1b418ad3613a4be760bc4a0fa555334"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "168965be4793b6eaa7cf9c1b95ac061de05ffdf2115c95051c835451a89cf9cb"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        }
+      ],
+      "checked_at": "2026-12-04T05:08:47.132964+00:00"
     }
   ]
 }

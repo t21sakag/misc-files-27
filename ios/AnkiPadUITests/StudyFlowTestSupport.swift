@@ -602,7 +602,7 @@ class StudyFlowTestSupport: XCTestCase {
             guard query.count == 1 else { return false }
             switch purpose {
             case .action:
-                return isTestElementActionable(element, in: app)
+                return self.isTestElementActionable(element, in: app)
             case .observation:
                 let frame = element.frame
                 guard frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite else { return false }
