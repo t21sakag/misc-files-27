@@ -5,6 +5,10 @@ import json
 from pathlib import Path
 
 suites = {
+    'native-share-browser-scan-repair': [
+        'testNormalBrowserReopenStartsFreshAndKeepsRecentSearchAvailable',
+        'testSafariSharePersistsUntilExplicitNoteSaveAndDoesNotReopenAfterCancel',
+    ],
     'native-swipe-preflight-repair': [
         'testSwipeCanRevealAndAnswerThenUndo',
         'testReminderNativeSchedulePersistsReplacesAndCancels',

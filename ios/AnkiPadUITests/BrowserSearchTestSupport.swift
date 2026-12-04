@@ -50,10 +50,10 @@ class BrowserSearchTestSupport: StudyFlowTestSupport {
                 && status.count == 1 && status.element.label.hasPrefix("\(indices.count)枚")
         }) else { return }
         let lists = app.collectionViews.matching(identifier: "browser-card-list")
-        guard waitForTestControl(lists, in: app, purpose: .observation) != nil else { return }
         let namespace = app.launchEnvironment["ANKIPAD_UI_TEST_NAMESPACE"] ?? String(describing: ObjectIdentifier(app))
         let expected = Set(indices)
         if expected.isEmpty {
+            guard waitForTestControl(lists, in: app, purpose: .observation) != nil else { return }
             requireTestCondition("Empty result has no card rows", in: app) {
                 lists.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser-front-")).count == 0
             }
@@ -62,6 +62,7 @@ class BrowserSearchTestSupport: StudyFlowTestSupport {
         let firstIndex = indices[0]
         var seen: [Int: String] = [:]
         var lastPage = ""
+        var firstVisibleOnLastPage = false
         func inspect(_ cells: [XCUIElement], returningToFirst: Bool) -> (ready: Bool, complete: Bool, fingerprint: String) {
             var page: [(index: Int, identifier: String, frame: CGRect)] = []
             for cell in cells {
@@ -97,8 +98,9 @@ class BrowserSearchTestSupport: StudyFlowTestSupport {
             guard Set(seen.values).count == seen.count else {
                 lastPage = "Expected fronts share a native card identity"; return (false, false, lastPage)
             }
+            firstVisibleOnLastPage = page.contains { $0.index == firstIndex }
             let complete = returningToFirst
-                ? page.contains { $0.index == firstIndex }
+                ? firstVisibleOnLastPage
                 : Set(seen.keys) == expected
             return (!page.isEmpty, complete, page.map { $0.identifier }.joined(separator: "|"))
         }
@@ -106,8 +108,10 @@ class BrowserSearchTestSupport: StudyFlowTestSupport {
         guard scanTestCollectionPages(lists, in: app, description: "all expected fixture cards", failureContext: details,
             inspect: { inspect($0, returningToFirst: false) }) else { return }
         XCTAssertEqual(seen.count, indices.count)
-        _ = scanTestCollectionPages(lists, in: app, description: "first verified fixture card", failureContext: details,
-            inspect: { inspect($0, returningToFirst: true) })
+        if !firstVisibleOnLastPage {
+            _ = scanTestCollectionPages(lists, in: app, description: "first verified fixture card", failureContext: details,
+                inspect: { inspect($0, returningToFirst: true) })
+        }
     }
 
     func openFields(back: String, mode: String, text: String? = nil, combine: Bool = false, in app: XCUIApplication) {

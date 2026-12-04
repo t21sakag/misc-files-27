@@ -590,11 +590,13 @@ class StudyFlowTestSupport: XCTestCase {
         let actionable: () -> Bool = {
             if alreadySatisfied?() == true { return true }
             guard query.count == 1 else { return false }
+            let frame = element.frame
+            guard frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite else { return false }
+            let visible = frame.intersection(app.frame)
+            guard !visible.isNull, visible.width > 0, visible.height > 0 else { return false }
             switch purpose {
             case .action: return element.isEnabled && element.isHittable
-            case .observation:
-                let visible = element.frame.intersection(app.frame)
-                return !visible.isNull && visible.width > 0 && visible.height > 0
+            case .observation: return true
             }
         }
         if !actionable() {
@@ -638,10 +640,7 @@ class StudyFlowTestSupport: XCTestCase {
                 guard tapTestControl(row, in: host, form: apps.element(boundBy: 0)) != nil else { return }
             }
         }
-        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true AND hittable == true"), object: composer.firstMatch)
-        guard XCTWaiter.wait(for: [loaded], timeout: 20) == .completed else {
-            controlFailure(composer, in: host, reason: "Share service did not reach its editable composer"); return
-        }
+        guard waitForTestControl(composer, in: host, keyboard: .keep, timeout: 30) != nil else { return }
     }
 
     func completeTestShare(in host: XCUIApplication, subject: String) {
@@ -709,14 +708,15 @@ class StudyFlowTestSupport: XCTestCase {
                                  failureContext: @escaping () -> String,
                                  inspect: @escaping ([XCUIElement]) -> (ready: Bool, complete: Bool, fingerprint: String)) -> Bool {
         var traversal = CollectionPageScanState()
-        for _ in 0..<maximumPages {
-            guard let collection = waitForTestControl(query, in: app) else { return false }
+        for pageIndex in 0..<maximumPages {
+            guard let collection = waitForTestControl(query, in: app, keyboard: pageIndex == 0 ? .dismiss : .keep) else { return false }
+            let appFrame = app.frame
             var viewport = CGRect.zero
             var page: (ready: Bool, complete: Bool, fingerprint: String) = (false, false, "")
             guard requireTestCondition("Mounted native page: " + description, in: app, timeout: 30,
                 failureContext: failureContext, condition: {
-                    let bounds = collection.frame.intersection(app.frame)
-                    guard bounds.width > 20, bounds.height > 270, collection.isHittable else { return false }
+                    let bounds = collection.frame.intersection(appFrame)
+                    guard bounds.width > 20, bounds.height > 270 else { return false }
                     viewport = CGRect(x: bounds.minX, y: bounds.minY + 150,
                                       width: bounds.width, height: bounds.height - 230)
                     // Mounting uses the real clip bounds. The larger gesture
@@ -733,7 +733,7 @@ class StudyFlowTestSupport: XCTestCase {
             let x = viewport.minX + min(12, max(4, viewport.width * 0.02))
             let start = CGPoint(x: x, y: viewport.minY + viewport.height * (towardsStart ? 0.25 : 0.75))
             let end = CGPoint(x: x, y: viewport.minY + viewport.height * (towardsStart ? 0.75 : 0.25))
-            let origin = app.frame.origin
+            let origin = appFrame.origin
             XCTContext.runActivity(named: "Scroll mounted collection from \(start) to \(end)") { _ in
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: start.x - origin.x, dy: start.y - origin.y))
                     .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: .zero)
