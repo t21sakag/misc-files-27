@@ -45,6 +45,8 @@ enum AdaptiveReviewLayout {
     document.addEventListener('pointercancel', finishPointer, true);
     let measuredWidth = -1, measuredHeight = -1;
     let measuredViewport = '';
+    let measuredRootWidth = -1, measuredInnerHeight = -1;
+    let scaleRetries = 0;
     let mutations;
 
     const rules = document.createElement('style');
@@ -320,7 +322,15 @@ enum AdaptiveReviewLayout {
     function fit() {
         pending = false;
         if (pointerActive) { deferredFit = true; return; }
-        if (!content.isConnected || (window.visualViewport?.scale || 1) > 1.05) return;
+        if (!content.isConnected) return;
+        if ((window.visualViewport?.scale || 1) > 1.05) {
+            if ((root.clientWidth !== measuredRootWidth || innerHeight !== measuredInnerHeight) && scaleRetries < 20) {
+                scaleRetries += 1;
+                setTimeout(viewportChanged, 120);
+            }
+            return;
+        }
+        scaleRetries = 0;
         mutations.disconnect();
         try {
             const bodyStyle = getComputedStyle(document.body);
@@ -362,6 +372,8 @@ enum AdaptiveReviewLayout {
             measuredWidth = measured.width;
             measuredHeight = measured.height;
             measuredViewport = viewportSignature();
+            measuredRootWidth = root.clientWidth;
+            measuredInnerHeight = innerHeight;
             content.dispatchEvent(new CustomEvent('study-layout', { detail: { font: low, fits: minimumFits } }));
         } finally {
             observeMutations();
@@ -389,10 +401,16 @@ enum AdaptiveReviewLayout {
     observeMutations();
     const resize = new ResizeObserver(() => {
         const box = content.getBoundingClientRect();
-        if (Math.abs(box.width - measuredWidth) > 0.5 || Math.abs(box.height - measuredHeight) > 0.5) schedule();
+        if (Math.abs(box.width - measuredWidth) > 0.5 || Math.abs(box.height - measuredHeight) > 0.5 || viewportSignature() !== measuredViewport) schedule();
     });
     resize.observe(content);
+    resize.observe(root);
     window.addEventListener('resize', viewportChanged);
+    window.addEventListener('orientationchange', () => {
+        scaleRetries = 0;
+        viewportChanged();
+        setTimeout(viewportChanged, 250);
+    });
     window.visualViewport?.addEventListener('resize', viewportChanged);
     content.addEventListener('load', schedule, true);
     content.addEventListener('error', schedule, true);

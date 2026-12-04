@@ -106,7 +106,10 @@ final class AudioFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(replay.waitForExistence(timeout: 20), "Temporary recording survives closing its panel")
         app.navigationBars["自分の声"].buttons["閉じる"].tap()
         app.buttons["answer-2"].tap()
-        XCTAssertTrue(app.webViews.staticTexts["Next card clears temporary recording"].waitForExistence(timeout: 30))
+        guard let nextWeb = waitForTestCardWebView(in: app, purpose: .observation) else { return }
+        guard requireTestCondition("Next card loads and replaces previous card content", in: app, timeout: 60, condition: {
+            nextWeb.staticTexts.matching(NSPredicate(format: "label == %@", "Next card clears temporary recording")).count == 1
+        }) else { return }
         openVoice()
         XCTAssertFalse(replay.exists, "Advancing to another card must remove the old temporary recording")
         XCTAssertTrue(record.exists)

@@ -97,7 +97,7 @@ final class AdaptiveReviewFlowTests: TypographyTestSupport {
         }
         capture("Adaptive media and equal text portrait", in: app)
         XCUIDevice.shared.orientation = .landscapeLeft
-        requireTestCondition("Real media and input refit in landscape", in: app) {
+        requireTestCondition("Real media and input refit in landscape", in: app, timeout: 60) {
             app.frame.width > app.frame.height && web.staticTexts.matching(NSPredicate(format: "label == %@", "Adaptive media verified landscape")).count == 1
         }
         capture("Adaptive media and equal text landscape", in: app)

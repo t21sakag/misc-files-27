@@ -176,6 +176,10 @@ struct ReviewerWebView: UIViewRepresentable {
         <script>if(window.MathJax?.startup?.promise){window.MathJax.startup.promise.then(()=>window.MathJax.typesetPromise()).catch(()=>{});}</script>
         </body></html>
         """
+        let baseURL = URL(string: "ankimedia://collection/")
+        context.coordinator.lastDocument = document
+        context.coordinator.lastBaseURL = baseURL
+        context.coordinator.webContentRecoveryCount = 0
         if canReveal {
             view.evaluateJavaScript("window.ankiPadRevealAnswer?.() === true") { [weak view, weak coordinator = context.coordinator] result, _ in
                 guard let view, let coordinator, coordinator.loaded == key else { return }
@@ -183,12 +187,12 @@ struct ReviewerWebView: UIViewRepresentable {
                 else {
                     coordinator.pendingAnswer = nil
                     coordinator.dialogs.audioCapture.documentChanged()
-                    view.loadHTMLString(document, baseURL: URL(string: "ankimedia://collection/"))
+                    view.loadHTMLString(document, baseURL: baseURL)
                 }
             }
         } else {
             context.coordinator.dialogs.audioCapture.documentChanged()
-            view.loadHTMLString(document, baseURL: URL(string: "ankimedia://collection/"))
+            view.loadHTMLString(document, baseURL: baseURL)
         }
     }
     #if DEBUG
@@ -454,6 +458,15 @@ struct ReviewerWebView: UIViewRepresentable {
                 do { try await Task.sleep(nanoseconds: 15_000_000_000); self?.schedulingError?(AppText.localized("実行時間を超えました。")) } catch {}
             }
         }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard let document = lastDocument, webContentRecoveryCount < 2 else { return }
+            webContentRecoveryCount += 1
+            #if DEBUG
+            NSLog("reviewer.webview.trace event=webcontent-terminated reload=%d card=%@", webContentRecoveryCount, cardID)
+            #endif
+            dialogs.audioCapture.documentChanged()
+            webView.loadHTMLString(document, baseURL: lastBaseURL)
+        }
         var cardID = ""
         var shouldFocusTyping = false
         var onTyped: ((String) -> Void)?
@@ -476,6 +489,9 @@ struct ReviewerWebView: UIViewRepresentable {
         var loaded = ""
         var pendingAnswer: String?
         var presentationKey = ""
+        var lastDocument: String?
+        var lastBaseURL: URL?
+        var webContentRecoveryCount = 0
         private var externalLaunchDenials = 0
         var playTag: ((Bool, Int) -> Void)?
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
