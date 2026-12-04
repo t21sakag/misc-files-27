@@ -5,6 +5,10 @@ import json
 from pathlib import Path
 
 suites = {
+    'native-swipe-preflight-repair': [
+        'testSwipeCanRevealAndAnswerThenUndo',
+        'testReminderNativeSchedulePersistsReplacesAndCancels',
+    ],
     'native-timebox-forget-repair': [
         'testTimeboxReportsRealElapsedMinuteAndCanContinueOrFinish',
         'testNoteResetExpandsOnlySelectedNoteAndUndoRestoresBothCards',

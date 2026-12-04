@@ -118,7 +118,7 @@ Path('build/ui-started').write_text('yes')
     spec = importlib.util.spec_from_file_location('notification_preflight', ROOT/'scripts/notification-preflight.py')
     preflight = importlib.util.module_from_spec(spec); spec.loader.exec_module(preflight)
     def container_timeout(command, **kwargs):
-        expected_timeout = 240 if command[2] in ('install', 'launch') else 120
+        expected_timeout = 240
         assert kwargs['timeout'] == expected_timeout, (command, kwargs)
         if command[2] == 'get_app_container':
             raise subprocess.TimeoutExpired(command, 30, output=b'x'*3000, stderr=b'container service stalled')
@@ -138,6 +138,29 @@ Path('build/ui-started').write_text('yes')
     assert failed_command['error_kind'] == 'TimeoutExpired', failed_command
     assert len(failed_command['stdout']) == 2048 and failed_command['stderr'] == 'container service stalled'
     assert 'return_code' not in failed_command and failed_command['elapsed_seconds'] >= 0
+    retry_container_calls = [0]
+    def container_retry_success(command, **kwargs):
+        assert kwargs['timeout'] == 240, (command, kwargs)
+        if command[2] == 'launch':
+            namespace = kwargs['env']['SIMCTL_CHILD_ANKIPAD_UI_TEST_NAMESPACE']
+            probe = container / 'Library/Application Support/UITests' / namespace / 'notification-service.json'
+            probe.parent.mkdir(parents=True, exist_ok=True)
+            probe.write_text(json.dumps({
+                'version': 1, 'namespace': namespace, 'bundle': 'org.example.checks',
+                'phase': 'complete', 'authorizationStatus': 0, 'pendingCount': 0,
+            }))
+            return subprocess.CompletedProcess(command, 0, stdout='', stderr='')
+        if command[2] == 'get_app_container':
+            retry_container_calls[0] += 1
+            if retry_container_calls[0] == 1:
+                raise subprocess.TimeoutExpired(command, 240, output=b'', stderr=b'container stalled once')
+            return subprocess.CompletedProcess(command, 0, stdout=str(container) + '\n', stderr='')
+        return subprocess.CompletedProcess(command, 0, stdout='', stderr='')
+    retry_container_output = base/'retry-container-report.json'
+    with patch.object(preflight.subprocess, 'run', side_effect=container_retry_success):
+        retry_container_report = preflight.run('11111111-1111-4111-8111-111111111111', app, retry_container_output)
+    assert retry_container_report['ready'] is True and retry_container_report['terminated'] is True, retry_container_report
+    assert [c['operation'] for c in retry_container_report['commands']] == ['install', 'launch', 'get_app_container', 'get_app_container', 'terminate'], retry_container_report
     # Execute the real consumer: missing service identity fails before XCTest,
     # while a valid read-only OS reply permits the unmodified xctestrun path.
     runner=[sys.executable,str(ROOT/'scripts/run-ui-batch.py'),'0','11111111-1111-4111-8111-111111111111',

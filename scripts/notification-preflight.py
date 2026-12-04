@@ -31,7 +31,7 @@ def run(simulator, app, output, timeout=180, max_attempts=None):
         # Cold simulators finishing first-boot LaunchServices/SpringBoard migration
         # can exceed 120s on install and launch (observed 122.27s in 45116031376),
         # and exceed 30s on get_app_container and terminate.
-        command_timeout = 240 if args[0] in ('install', 'launch') else 120
+        command_timeout = 240
         command = {'operation': args[0], 'timeout_seconds': command_timeout}
         report['commands'].append(command)
         began = time.monotonic()
@@ -64,7 +64,11 @@ def run(simulator, app, output, timeout=180, max_attempts=None):
             # A launch or container failure must still terminate that process.
             launch_attempted = True
             simctl('launch', simulator, bundle, '--uitest-notification-readiness', env=env)
-            container = Path(simctl('get_app_container', simulator, bundle, 'data').stdout.strip())
+            try:
+                container_result = simctl('get_app_container', simulator, bundle, 'data')
+            except subprocess.TimeoutExpired:
+                container_result = simctl('get_app_container', simulator, bundle, 'data')
+            container = Path(container_result.stdout.strip())
             if not container.is_absolute():
                 raise ValueError('App data container is not absolute')
             probe = container / 'Library/Application Support/UITests' / namespace / 'notification-service.json'

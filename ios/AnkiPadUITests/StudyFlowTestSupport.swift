@@ -58,6 +58,29 @@ class StudyFlowTestSupport: XCTestCase {
             .withOffset(CGVector(dx: point.x - origin.x, dy: point.y - origin.y)).tap()
     }
 
+    /// Perform a controlled horizontal drag across the card WebView so high-load
+    /// simulator scheduling cannot compress the gesture below minimumDistance.
+    func swipeTestCardHorizontal(in app: XCUIApplication, left: Bool = true) {
+        guard let web = waitForTestCardWebView(in: app) else { return }
+        let bounds = web.frame.intersection(app.frame)
+        guard bounds.width > 200, bounds.height > 120 else {
+            controlFailure(app.descendants(matching: .other).children(matching: .webView), in: app,
+                           reason: "Card web view lacks horizontal swipe area")
+            return
+        }
+        let start = CGPoint(x: bounds.minX + bounds.width * (left ? 0.80 : 0.20), y: bounds.midY)
+        let end = CGPoint(x: bounds.minX + bounds.width * (left ? 0.20 : 0.80), y: bounds.midY)
+        let origin = app.frame.origin
+        XCTContext.runActivity(named: "Swipe card web view from \(start) to \(end)") { _ in
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+                .withOffset(CGVector(dx: start.x - origin.x, dy: start.y - origin.y))
+                .press(forDuration: 0.08,
+                       thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+                        .withOffset(CGVector(dx: end.x - origin.x, dy: end.y - origin.y)),
+                       withVelocity: .slow, thenHoldForDuration: 0.05)
+        }
+    }
+
     /// A semantic transition needs the same terminal-state evidence as a
     /// control lookup. A waiter timeout alone is not its current-state verdict.
     @discardableResult

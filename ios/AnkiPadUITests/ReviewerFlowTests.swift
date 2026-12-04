@@ -214,27 +214,20 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launchArguments = ["--uitest-fixture"]
         app.launch()
-        let deck = app.buttons["deck-1"]
-        XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
-        let reveal = app.buttons["reveal"]
-        XCTAssertTrue(reveal.waitForExistence(timeout: 30))
-        let revealReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: reveal)
-        XCTAssertEqual(XCTWaiter.wait(for: [revealReady], timeout: 30), .completed)
-        let web = app.webViews.firstMatch
-        web.swipeLeft()
-        let good = app.buttons["answer-2"]
-        XCTAssertTrue(good.waitForExistence(timeout: 20), app.debugDescription)
-        let answerReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: good)
-        XCTAssertEqual(XCTWaiter.wait(for: [answerReady], timeout: 20), .completed)
-        web.swipeLeft()
-        let answered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: good)
-        XCTAssertEqual(XCTWaiter.wait(for: [answered], timeout: 30), .completed, app.debugDescription)
-        let undo = app.buttons["review-undo"]
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: undo)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed)
-        undo.tap()
-        XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
+        let reveal = app.buttons.matching(identifier: "reveal")
+        waitForTestControl(reveal, in: app)
+        _ = waitForTestCardWebView(in: app)
+        swipeTestCardHorizontal(in: app, left: true)
+        let good = app.buttons.matching(identifier: "answer-2")
+        waitForTestControl(good, in: app)
+        swipeTestCardHorizontal(in: app, left: true)
+        requireTestCondition("Left swipe answers the revealed card", in: app,
+                             failureContext: { app.staticTexts["review-swipe-diagnostics"].label }) {
+            good.count == 0
+        }
+        tapTestControl(app.buttons.matching(identifier: "review-undo"), in: app)
+        waitForTestControl(reveal, in: app)
         XCTAssertEqual(app.alerts.count, 0)
     }
 
