@@ -72,17 +72,25 @@ final class WidgetGalleryFlowTests: StudyFlowTestSupport {
         }
     }
     private func label(_ values: [String]) -> NSPredicate { NSPredicate(format: "label MATCHES %@", ControlLabelMatch.pattern(values)) }
-    private func tapChoice(_ values: [String], in app: XCUIApplication) {
+    private func tapChoice(_ values: [String], in app: XCUIApplication, timeout: TimeInterval = 30) {
         let menu = app.menuItems.matching(label(values)), buttons = app.buttons.matching(label(values))
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            (menu.count == 1 && menu.firstMatch.isHittable) || (buttons.count == 1 && buttons.firstMatch.isHittable)
-        }, object: nil)
-        guard XCTWaiter.wait(for: [ready], timeout: 20) == .completed else {
-            capture("Missing foreground choice " + values[0], in: app)
-            XCTFail("No unique foreground menu item/button: " + app.debugDescription); return
+        let available: () -> Bool = {
+            (menu.count == 1 && self.isTestElementActionable(menu.element(boundBy: 0), in: app))
+                || (buttons.count == 1 && self.isTestElementActionable(buttons.element(boundBy: 0), in: app))
         }
-        if menu.count == 1 && menu.firstMatch.isHittable { tapTestControl(menu, in: app, keyboard: .keep) }
-        else { tapTestControl(buttons, in: app, keyboard: .keep) }
+        if !available() {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in available() }, object: nil)
+            let result = XCTWaiter.wait(for: [ready], timeout: timeout)
+            guard result == .completed || available() else {
+                capture("Missing foreground choice " + values[0], in: app)
+                XCTFail("No unique foreground menu item/button: " + app.debugDescription); return
+            }
+        }
+        if menu.count == 1 && isTestElementActionable(menu.element(boundBy: 0), in: app) {
+            tapTestControl(menu, in: app, keyboard: .keep)
+        } else {
+            tapTestControl(buttons, in: app, keyboard: .keep)
+        }
     }
     private func expectedCount(_ app: XCUIApplication) -> Int {
         guard let state = waitForTestControl(app.staticTexts.matching(identifier: "widget-snapshot-state"), in: app, keyboard: .keep, purpose: .observation) else { return 0 }
@@ -126,7 +134,6 @@ final class WidgetGalleryFlowTests: StudyFlowTestSupport {
             home.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x - frame.minX, dy: point.y - frame.minY)).press(forDuration: 1.3)
         }
         tapChoice(["Edit", "編集"], in: home)
-        capture("Home edit menu", in: home)
         tapChoice(["Add Widget", "Add Widgets", "ウィジェットを追加"], in: home)
         capture("Widget gallery", in: home)
         let search = home.searchFields
@@ -134,16 +141,24 @@ final class WidgetGalleryFlowTests: StudyFlowTestSupport {
         field.typeText("AnkiPad")
         let cells = home.cells.containing(.staticText, identifier: "AnkiPad")
         let buttons = home.buttons.matching(label(["AnkiPad"]))
-        let knownResult = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            (cells.count == 1 && cells.firstMatch.isHittable) || (buttons.count == 1 && buttons.firstMatch.isHittable)
-        }, object: nil)
-        guard XCTWaiter.wait(for: [knownResult], timeout: 30) == .completed else {
-            capture("Widget search result unavailable", in: home)
-            XCTFail("No unique foreground app row in the widget gallery: " + home.debugDescription); return nil
+        let available: () -> Bool = {
+            (cells.count == 1 && self.isTestElementActionable(cells.element(boundBy: 0), in: home))
+                || (buttons.count == 1 && self.isTestElementActionable(buttons.element(boundBy: 0), in: home))
+        }
+        if !available() {
+            let knownResult = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in available() }, object: nil)
+            let result = XCTWaiter.wait(for: [knownResult], timeout: 30)
+            guard result == .completed || available() else {
+                capture("Widget search result unavailable", in: home)
+                XCTFail("No unique foreground app row in the widget gallery: " + home.debugDescription); return nil
+            }
         }
         capture("Widget search results", in: home)
-        if cells.count == 1 && cells.firstMatch.isHittable { tapTestControl(cells, in: home, keyboard: .keep) }
-        else { tapTestControl(buttons, in: home, keyboard: .keep) }
+        if cells.count == 1 && isTestElementActionable(cells.element(boundBy: 0), in: home) {
+            tapTestControl(cells, in: home, keyboard: .keep)
+        } else {
+            tapTestControl(buttons, in: home, keyboard: .keep)
+        }
         capture("Widget app gallery", in: home)
         // Recorded gallery has one nine-page indicator, distinct from the
         // Home screen's Page control. Observe every transition before acting.
@@ -187,13 +202,15 @@ final class WidgetGalleryFlowTests: StudyFlowTestSupport {
         widget.press(forDuration: 1.3)
         capture("Summary context menu", in: home)
         tapChoice(["Edit Widget", "ウィジェットを編集"], in: home)
-        capture("Summary configuration", in: home)
         // The observed OS row has a separate static parameter title and a
         // value-only Button. Never concatenate adjacent labels into a title.
         let parameter = home.buttons.matching(label(["現在のプロファイル", "Current profile"]))
+        guard waitForTestControl(parameter, in: home, keyboard: .keep, timeout: 60) != nil else { return false }
+        capture("Summary configuration", in: home)
         guard tapTestControl(parameter, in: home, keyboard: .keep) != nil else { return false }
         capture("Summary profile choices", in: home)
         let fixed = home.collectionViews.buttons.matching(label(["既定"]))
+        guard waitForTestControl(fixed, in: home, keyboard: .keep, timeout: 30) != nil else { return false }
         guard tapTestControl(fixed, in: home, keyboard: .keep) != nil else { return false }
         capture("Summary fixed profile chosen", in: home)
         // Apple's configuration sheet commits by tapping empty Home background.
@@ -218,7 +235,7 @@ final class WidgetGalleryFlowTests: StudyFlowTestSupport {
         tapChoice(["Edit Widget", "ウィジェットを編集"], in: home)
         capture("Summary configuration reopened", in: home)
         let saved = home.buttons.matching(label(["既定"]))
-        _ = waitForTestControl(saved, in: home, keyboard: .keep, purpose: .observation)
+        _ = waitForTestControl(saved, in: home, keyboard: .keep, timeout: 60, purpose: .observation)
     }
 
     private func waitForStoredProfile(_ app: XCUIApplication, isDefault: Bool, total: Int) {
