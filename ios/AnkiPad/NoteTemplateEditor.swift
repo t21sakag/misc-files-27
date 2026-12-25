@@ -1,11 +1,20 @@
 import SwiftUI
 
+/// What the page of one card asks its note type to do. The note type shows the questions.
+struct NoteTemplateActions {
+    let editStyling: () -> Void
+    /// Not offered for cloze notes, whose cards follow from the text.
+    let addCard: (() -> Void)?
+    let removeCard: () -> Void
+}
+
 struct NoteTemplateEditor: View {
     @ObservedObject var model: StudyModel
     @Binding var schema: [String: Any]
     let ordinal: Int
     let noteTypeKindIsCloze: Bool
     let canSave: Bool
+    let actions: NoteTemplateActions
     let save: () -> Void
     private let engine: Engine
     private let profileID: String
@@ -23,9 +32,16 @@ struct NoteTemplateEditor: View {
     @State private var draftAFormatBrowser = ""
     @State private var samples: [String: String] = [:]
     @AppStorage("templateSidePreview") private var sidePreview = true
-    private var template: [String: Any] { (schema["templates"] as? [[String: Any]] ?? [])[ordinal] }
-    init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool, canSave: Bool, save: @escaping () -> Void) {
-        self.canSave = canSave; self.save = save
+    @State private var insertingField = false
+    @State private var requestedName = false
+    @FocusState private var namingCard: Bool
+    @Environment(\.dismiss) private var dismiss
+    private var templates: [[String: Any]] { schema["templates"] as? [[String: Any]] ?? [] }
+    private var fieldNames: [String] { (schema["fields"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String } }
+    /// Empty for the moment between removing this card and leaving its page.
+    private var template: [String: Any] { templates.indices.contains(ordinal) ? templates[ordinal] : [:] }
+    init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool, canSave: Bool, actions: NoteTemplateActions, save: @escaping () -> Void) {
+        self.canSave = canSave; self.actions = actions; self.save = save
         self.model = model; _schema = schema; self.ordinal = ordinal; self.noteTypeKindIsCloze = noteTypeKindIsCloze
         engine = model.engine; profileID = model.currentProfileID
     }
@@ -43,19 +59,26 @@ struct NoteTemplateEditor: View {
                 Button(AppText.localized("保存"), action: save).disabled(!canSave).accessibilityIdentifier("template-save")
             }
         }
-        .keyboardActions(keyboardActions, enabled: !choosingDeck && !preview && !restoreBrowser && !editingBrowserAppearance && error == nil)
+        .keyboardActions(keyboardActions, enabled: !choosingDeck && !preview && !restoreBrowser && !editingBrowserAppearance && !insertingField && error == nil)
     }
-    /// Upstream's keys, as far as they belong to one card. Styling has its own place on the page before this one.
+    /// Upstream's keys. Styling has its own place on the page before this one.
     private var keyboardActions: [KeyboardAction] {
         var actions: [KeyboardAction] = [
             KeyboardAction("p", .control, AppText.localized("プレビュー")) { preview = true },
             KeyboardAction("1", .control, AppText.localized("表面のテンプレート")) { requestedSource = 0 },
             KeyboardAction("2", .control, AppText.localized("裏面のテンプレート")) { requestedSource = 1 },
             KeyboardAction("b", .control, AppText.localized("ブラウザー表示を個別に編集"), perform: editBrowserAppearance),
-            KeyboardAction("m", .control, AppText.localized("Markdownとしてコピー"), perform: copyMarkdown)
+            KeyboardAction("m", .control, AppText.localized("Markdownとしてコピー"), perform: copyMarkdown),
+            KeyboardAction("3", .control, AppText.localized("スタイル（CSS）")) { dismiss(); self.actions.editStyling() },
+            KeyboardAction("i", .control, AppText.localized("フィールドを挿入")) { insertingField = true },
+            KeyboardAction("d", .control, AppText.localized("カードテンプレートを削除"), perform: self.actions.removeCard)
         ]
+        if let addCard = self.actions.addCard { actions.append(KeyboardAction("n", .control, AppText.localized("テンプレートを追加"), perform: addCard)) }
         if canSave { actions.append(KeyboardAction("s", .control, AppText.localized("保存")) { save() }) }
-        if !noteTypeKindIsCloze { actions.append(KeyboardAction("o", .control, AppText.localized("生成するカードのデッキ")) { choosingDeck = true }) }
+        if !noteTypeKindIsCloze {
+            actions.append(KeyboardAction("o", .control, AppText.localized("生成するカードのデッキ")) { choosingDeck = true })
+            actions.append(KeyboardAction("r", .control, AppText.localized("カード名")) { requestedName = true })
+        }
         return actions
     }
     private func copyMarkdown() {
@@ -76,12 +99,19 @@ struct NoteTemplateEditor: View {
                 editing.focus(source)
                 scroll.scrollTo(Self.sources[source], anchor: .center)
             }
+            .onChange(of: requestedName) { _, requested in
+                guard requested else { return }
+                requestedName = false
+                scroll.scrollTo("name", anchor: .center)
+                Task { namingCard = true }
+            }
+            .onChange(of: templates.count) { before, after in if after < before { dismiss() } }
         }
     }
     private var sourceForm: some View {
         Form {
             // Cloze cards are named by their number.
-            if !noteTypeKindIsCloze { Section(AppText.localized("名前")) { TextField(AppText.localized("カード名"), text: text("name", config: false)) } }
+            if !noteTypeKindIsCloze { Section(AppText.localized("名前")) { TextField(AppText.localized("カード名"), text: text("name", config: false)).focused($namingCard).accessibilityIdentifier("template-name").id("name") } }
             Section(AppText.localized("表面のテンプレート")) { templateSource("qFormat", identifier: "template-front", minimumHeight: 200).id("qFormat") }
             Section(AppText.localized("裏面のテンプレート")) { templateSource("aFormat", identifier: "template-back", minimumHeight: 200).id("aFormat") }
             if !noteTypeKindIsCloze { // As upstream, cloze cards have no deck override.
@@ -101,7 +131,7 @@ struct NoteTemplateEditor: View {
             }
             Section {
                 Menu {
-                    ForEach((schema["fields"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }, id: \.self) { name in
+                    ForEach(fieldNames, id: \.self) { name in
                         Menu(name) {
                             Button(AppText.localized("通常")) { insert("{{" + name + "}}") }
                             Button(AppText.localized("穴埋め")) { insert("{{cloze:" + name + "}}") }
@@ -135,6 +165,9 @@ struct NoteTemplateEditor: View {
             DeckSelectionView(model: model, currentID: id == "0" ? nil : id, noneLabel: AppText.localized("指定なし"), engine: engine, profileID: profileID) { selected in
                 text("targetDeckId", fallback: "0").wrappedValue = selected ?? "0"
             }
+        }
+        .confirmationDialog(AppText.localized("フィールドを挿入"), isPresented: $insertingField, titleVisibility: .visible) {
+            ForEach(fieldNames, id: \.self) { name in Button(name) { insert("{{" + name + "}}") } }
         }
         .confirmationDialog(AppText.localized("ブラウザー表示のテンプレートをリセットしますか？"), isPresented: $restoreBrowser) {
             Button(AppText.localized("既定に戻す"), role: .destructive) { text("qFormatBrowser").wrappedValue = ""; text("aFormatBrowser").wrappedValue = "" }

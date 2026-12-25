@@ -73,7 +73,7 @@ private final class ShortcutWebView: WKWebView {
     override var keyCommands: [UIKeyCommand]? {
         (super.keyCommands ?? []) + (converting ? [] : shortcuts.map { $0.priorityCommand(#selector(performShortcut(_:))) })
     }
-    @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.perform() }
+    @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.run(from: "visual") }
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         action == #selector(performShortcut(_:)) || super.canPerformAction(action, withSender: sender)
     }

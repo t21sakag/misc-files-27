@@ -34,6 +34,7 @@ struct AnkiPadApp: App {
         #if DEBUG
         do { try UITestIsolation.prepare() }
         catch { fatalError("Could not initialize isolated UI test storage: \(error)") }
+        UITestPasteboard.prepare()
         #endif
     }
     var body: some Scene {

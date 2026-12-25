@@ -81,4 +81,27 @@ final class KeyboardShortcutFlowTests: TypographyTestSupport {
         _ = waitForTestControl(app.staticTexts.matching(identifier: "note-added"), in: app, purpose: .observation)
         capture("Note saved with the keyboard", in: app)
     }
+
+    func testCardEditorKeysReachNewCardsNameAndStyling() {
+        let app = application()
+        app.typeKey("a", modifierFlags: [])
+        guard waitForTestControl(app.collectionViews.matching(identifier: "note-form"), in: app, keyboard: .keep, purpose: .observation) != nil else { return }
+        app.typeKey("l", modifierFlags: .control)
+        let card = app.collectionViews.matching(identifier: "template-form")
+        guard waitForTestControl(card, in: app, keyboard: .keep, purpose: .observation) != nil else { return }
+        app.typeKey("n", modifierFlags: .control)
+        let prompt = app.alerts.matching(identifier: "カードテンプレートを追加しますか？")
+        guard waitForTestControl(prompt, in: app, keyboard: .keep, purpose: .observation) != nil else { return }
+        capture("New card asked from the page of a card", in: app)
+        tapTestAlertAction(titles: ["キャンセル"], in: prompt, application: app)
+        requireTestCondition("The question closes over the same card", in: app) { prompt.count == 0 && card.count == 1 }
+        func focused(_ query: XCUIElementQuery) -> Bool { query.count == 1 && (query.element.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        app.typeKey("r", modifierFlags: .control)
+        requireTestCondition("Control-R moves to the name of the card", in: app) { focused(app.textFields.matching(identifier: "template-name")) }
+        app.typeKey("3", modifierFlags: .control)
+        requireTestCondition("Control-3 leaves the card and moves to the styling", in: app) {
+            card.count == 0 && focused(app.textViews.matching(identifier: "notetype-css"))
+        }
+        capture("Styling opened with the keyboard", in: app)
+    }
 }

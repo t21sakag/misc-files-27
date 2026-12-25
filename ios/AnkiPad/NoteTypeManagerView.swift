@@ -139,6 +139,10 @@ struct NoteTypeEditorView: View {
     @State private var schema: [String: Any] = [:]
     @State private var original: [String: Any] = [:]
     @State private var otherNames: [String] = []
+    @StateObject private var styling = FieldEditingContext()
+    /// Waits until the page of a card is gone.
+    @State private var editingStyling = false
+    @State private var cardPageShown = false
     @State private var removingTemplate: Int?
     @State private var removingFields = IndexSet()
     @State private var removingCards = 0
@@ -159,6 +163,7 @@ struct NoteTypeEditorView: View {
     private var cloze: Bool { (schema["config"] as? [String: Any])?["kind"] as? String == "KIND_CLOZE" }
     var body: some View {
         NavigationStack {
+            ScrollViewReader { scroll in
             Form {
                 if loaded {
                     Section(AppText.localized("名前")) { TextField(AppText.localized("名前"), text: text("name")).accessibilityIdentifier("notetype-edit-name") }
@@ -187,7 +192,7 @@ struct NoteTypeEditorView: View {
                         }
                     }
                     Section(AppText.localized("スタイル（CSS）")) {
-                        CodeTextEditor(text: configText("css"), identifier: "notetype-css", minimumHeight: 180)
+                        CodeTextEditor(text: configText("css"), shared: styling, identifier: "notetype-css", minimumHeight: 180).id("css")
                     }
                     Section {
                         Button(AppText.localized("ノートタイプを既定に戻す"), role: .destructive) {
@@ -207,7 +212,14 @@ struct NoteTypeEditorView: View {
                 // Cloze notes have more cards than templates.
                 if loaded, let openTemplate, !templates.isEmpty { templateEditor(templates.indices.contains(openTemplate) ? openTemplate : 0) }
             }
-            .background { KeyboardActions(enabled: canSave, actions: [KeyboardAction("s", .control, AppText.localized("保存"), perform: save)]) }
+            .keyboardActions([KeyboardAction("s", .control, AppText.localized("保存"), perform: save),
+                              KeyboardAction("3", .control, AppText.localized("スタイル（CSS）")) { editingStyling = true }], enabled: canSave && !cardPageShown)
+            .onChange(of: editingStyling && !cardPageShown) { _, ready in
+                guard ready else { return }
+                editingStyling = false
+                styling.focus(0)
+                scroll.scrollTo("css", anchor: .center)
+            }
             .studyThemeSurface().navigationTitle(AppText.localized("ノートタイプを編集"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("キャンセル")) { if dirty { discarding = true } else { dismiss() } } }
@@ -217,14 +229,6 @@ struct NoteTypeEditorView: View {
                 }
             }
             .interactiveDismissDisabled(dirty || busy)
-            .confirmationDialog(AppText.localized("このカードテンプレートを削除しますか？"), isPresented: Binding(get: { removingTemplate != nil }, set: { if !$0 { removingTemplate = nil } }), titleVisibility: .visible) {
-                let target = removingTemplate
-                Button(AppText.localized("削除"), role: .destructive) {
-                    guard let target, templates.indices.contains(target) else { return }
-                    var result = templates; result.remove(at: target); schema["templates"] = result; dirty = true
-                }.accessibilityIdentifier("notetype-template-delete-confirm")
-                Button(AppText.localized("キャンセル"), role: .cancel) {}
-            } message: { Text(AppText.localized("保存すると、\(removingCards)枚のカードと学習状況が削除されます。")) }
             .confirmationDialog(AppText.localized("このフィールドを削除しますか？"), isPresented: Binding(get: { !removingFields.isEmpty }, set: { if !$0 { removingFields = IndexSet() } }), titleVisibility: .visible) {
                 let targets = removingFields
                 Button(AppText.localized("削除"), role: .destructive) { removeFields(targets) }.accessibilityIdentifier("notetype-field-delete-confirm")
@@ -257,8 +261,24 @@ struct NoteTypeEditorView: View {
                     loaded = true
                     if openTemplate != nil { showingTemplate = true }
                 } catch { self.error = error.localizedDescription } }
+            }
         }
-        // Saving also works from the page of one card.
+        // These also belong to the page of one card.
+        .confirmationDialog(AppText.localized("このカードテンプレートを削除しますか？"), isPresented: Binding(get: { removingTemplate != nil }, set: { if !$0 { removingTemplate = nil } }), titleVisibility: .visible) {
+            let target = removingTemplate
+            Button(AppText.localized("削除"), role: .destructive) {
+                guard let target, templates.indices.contains(target) else { return }
+                var result = templates; result.remove(at: target); schema["templates"] = result; dirty = true
+            }.accessibilityIdentifier("notetype-template-delete-confirm")
+            Button(AppText.localized("キャンセル"), role: .cancel) {}
+        } message: { Text(AppText.localized("保存すると、\(removingCards)枚のカードと学習状況が削除されます。")) }
+        .alert(AppText.localized("カードテンプレートを追加しますか？"), isPresented: Binding(get: { addingTemplate != nil }, set: { if !$0 { addingTemplate = nil } })) {
+            Button(AppText.localized("追加")) {
+                if let addingTemplate { schema["templates"] = templates + [addingTemplate]; dirty = true }
+                addingTemplate = nil
+            }.accessibilityIdentifier("notetype-template-add-confirm")
+            Button(AppText.localized("キャンセル"), role: .cancel) { addingTemplate = nil }
+        } message: { Text(AppText.localized("保存すると、\(addingCards)枚のカードが作られます。")) }
         .confirmationDialog(AppText.localized("フィールドまたはカードの構成を変更しますか？"), isPresented: $confirmingStructure, titleVisibility: .visible) {
             Button(AppText.localized("保存")) { write() }.accessibilityIdentifier("notetype-structure-confirm")
             Button(AppText.localized("キャンセル"), role: .cancel) {}
@@ -269,7 +289,9 @@ struct NoteTypeEditorView: View {
     }
     private var canSave: Bool { loaded && !busy && !fields.isEmpty && !templates.isEmpty }
     private func templateEditor(_ index: Int) -> some View {
-        NoteTemplateEditor(model: model, schema: Binding(get: { schema }, set: { schema = $0; dirty = true }), ordinal: index, noteTypeKindIsCloze: cloze, canSave: canSave, save: save)
+        NoteTemplateEditor(model: model, schema: Binding(get: { schema }, set: { schema = $0; dirty = true }), ordinal: index, noteTypeKindIsCloze: cloze, canSave: canSave, actions: NoteTemplateActions(
+            editStyling: { editingStyling = true }, addCard: cloze ? nil : { prepareTemplate(copying: index) }, removeCard: { requestTemplateRemoval(index) }), save: save)
+            .onAppear { cardPageShown = true }.onDisappear { cardPageShown = false }
     }
     /// A new card type copies an existing one, and says how many cards it makes first.
     private var addTemplateControl: some View {
@@ -283,13 +305,6 @@ struct NoteTypeEditorView: View {
             } else { Button(AppText.localized("テンプレートを追加")) { prepareTemplate(copying: 0) } }
         }
         .accessibilityIdentifier("notetype-template-add")
-        .alert(AppText.localized("カードテンプレートを追加しますか？"), isPresented: Binding(get: { addingTemplate != nil }, set: { if !$0 { addingTemplate = nil } })) {
-            Button(AppText.localized("追加")) {
-                if let addingTemplate { schema["templates"] = templates + [addingTemplate]; dirty = true }
-                addingTemplate = nil
-            }.accessibilityIdentifier("notetype-template-add-confirm")
-            Button(AppText.localized("キャンセル"), role: .cancel) { addingTemplate = nil }
-        } message: { Text(AppText.localized("保存すると、\(addingCards)枚のカードが作られます。")) }
     }
     private func prepareTemplate(copying index: Int) {
         let template = NoteTypeDraft.newTemplate(copying: index, of: templates) { AppText.localized("カード \($0)") }

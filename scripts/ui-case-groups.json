@@ -277,7 +277,8 @@
   "KeyboardShortcutFlowTests": [
     "testDeckListAndBrowserKeys",
     "testLetterKeysStayTextWhileTyping",
-    "testNoteAndCardEditorKeys"
+    "testNoteAndCardEditorKeys",
+    "testCardEditorKeysReachNewCardsNameAndStyling"
   ],
   "SystemEntryFlowTests": [
     "testPastedPictureIsStoredAndTypingContinuesAfterIt",

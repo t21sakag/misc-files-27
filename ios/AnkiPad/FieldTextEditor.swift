@@ -45,7 +45,7 @@ final class FieldTextView: UITextView {
     override var keyCommands: [UIKeyCommand]? {
         (super.keyCommands ?? []) + (markedTextRange == nil ? shortcuts.map { $0.priorityCommand(#selector(performShortcut(_:))) } : [])
     }
-    @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.perform() }
+    @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.run(from: "field") }
     /// Set only when everything on the pasteboard is a picture, a sound or a film.
     private var pasteboardMedia: [(NSItemProvider, String)]? {
         let providers = UIPasteboard.general.itemProviders
@@ -134,11 +134,14 @@ struct FieldTextEditor: UIViewRepresentable {
         view.field = field
         view.languageHint = languageHint
         if view.font != font { view.font = font }
-        view.textColor = .label
+        if view.textColor != .label { view.textColor = .label }
         let capitalization: UITextAutocapitalizationType = capitalize ? .sentences : .none
         if view.autocapitalizationType != capitalization { view.autocapitalizationType = capitalization }
-        view.semanticContentAttribute = rightToLeft ? .forceRightToLeft : .forceLeftToRight
-        view.textAlignment = rightToLeft ? .right : .left
+        // Setting these again lays the text out again, even without a change.
+        let direction: UISemanticContentAttribute = rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        if view.semanticContentAttribute != direction { view.semanticContentAttribute = direction }
+        let alignment: NSTextAlignment = rightToLeft ? .right : .left
+        if view.textAlignment != alignment { view.textAlignment = alignment }
     }
     @MainActor final class Coordinator: NSObject, UITextViewDelegate, UITextPasteDelegate {
         var parent: FieldTextEditor
