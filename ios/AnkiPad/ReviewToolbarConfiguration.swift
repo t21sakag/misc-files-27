@@ -85,7 +85,7 @@ struct ReviewToolbarSettingsView: View {
                     .disabled(configuration.items.count >= ReviewToolbarConfiguration.maximumItems)
             }
             Section {
-                Text(AppText.localized("編集を押すと操作を並べ替え・削除できます。操作バーの位置は「学習画面のツールバー位置」の設定に従います。"))
+                Text(AppText.localized("編集を押すと操作を並べ替え・削除できます。操作バーの位置は「操作バーの表示位置」の設定に従います。"))
                 Button(AppText.localized("初期設定に戻す")) { configuration = ReviewToolbarConfiguration() }
             }
         }

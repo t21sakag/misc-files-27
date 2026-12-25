@@ -9,6 +9,10 @@ enum TemplateNodeText {
             guard let replacement = node["replacement"] as? [String: Any] else {
                 throw NSError(domain: "TemplateNodeText", code: 1, userInfo: [NSLocalizedDescriptionKey: AppText.localized("テンプレートの描画結果を読み取れませんでした。")])
             }
+            // {{tts-voices:}} lists the voices instead of showing field content.
+            if (replacement["filters"] as? [String])?.contains("tts-voices") == true {
+                return "<a href=\"tts-voices:\">" + AppText.localized("読み上げ音声を表示") + "</a>"
+            }
             if replacement["fieldName"] as? String == "FrontSide", let frontSide { return frontSide }
             // Protobuf JSON omits currentText when the field is empty.
             return replacement["currentText"] as? String ?? ""

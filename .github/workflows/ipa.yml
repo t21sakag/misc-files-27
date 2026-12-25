@@ -29,7 +29,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
       CI_MODE: ${{ inputs.mode || 'full' }}
       UI_SUITE: ${{ inputs.ui_suite || 'all' }}
-    timeout-minutes: ${{ (inputs.mode == 'compile' && 30) || (inputs.mode == 'ipa' && 30) || (inputs.mode == 'ui' && (inputs.ui_suite == 'automatic' || inputs.ui_suite == 'reminder-repair') && 60) || (inputs.mode == 'ui' && inputs.ui_suite != 'all' && 40) || 150 }}
+    timeout-minutes: ${{ (inputs.mode == 'compile' && 30) || (inputs.mode == 'ipa' && 30) || (inputs.mode == 'ui' && (inputs.ui_suite == 'automatic' || inputs.ui_suite == 'reminder-repair') && 90) || (inputs.mode == 'ui' && inputs.ui_suite != 'all' && 70) || 150 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +69,7 @@ jobs:
       - name: Test native translations and language policy
         run: |
           python3 tests/localization_resources_smoke.py
+          python3 tests/about_versions_smoke.py
           swiftc -target arm64-apple-macosx15.0 -swift-version 5 -parse-as-library ios/AnkiPad/AppText.swift tests/app_text_smoke.swift -o build/app-text-smoke
           build/app-text-smoke ios/AnkiPad/Resources
       - name: Test incoming request contracts and owned file lifetime
@@ -212,13 +213,12 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks
           xcrun simctl list runtimes
-      - name: Start requested iPadOS 27 simulator before native setup
+      - name: Create requested iPadOS 27 simulator before native setup
         id: ui-simulator
         if: env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
         run: |
           simulator_id=$(python3 scripts/ci-simulator.py create)
           echo "simulator=$simulator_id" >> "$GITHUB_OUTPUT"
-          xcrun simctl bootstatus "$simulator_id" -b > build/simulator-boot.log 2>&1 &
       - name: Identify exact native engine/toolchain
         id: native-version
         run: |
@@ -255,6 +255,13 @@ jobs:
           else
             echo 'build=false' >> "$GITHUB_OUTPUT"
           fi
+      # A booting simulator slows cache restoration and a cold native build.
+      # When the engine must be built, the prerequisite check boots it later.
+      - name: Boot simulator in the background when no native build is needed
+        if: env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all' && steps.native-plan.outputs.build != 'true'
+        env:
+          SIMULATOR_ID: ${{ steps.ui-simulator.outputs.simulator }}
+        run: xcrun simctl bootstatus "$SIMULATOR_ID" -b > build/simulator-boot.log 2>&1 &
       - name: Get pinned dependencies
         if: steps.native-plan.outputs.build == 'true'
         run: |
@@ -669,6 +676,8 @@ jobs:
           retention-days: 7
       - name: Execute selected UI cases without rebuilding
         if: env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
+        # End a stalled test before the job limit so its evidence is still uploaded.
+        timeout-minutes: ${{ (inputs.ui_suite == 'automatic' || inputs.ui_suite == 'reminder-repair') && 60 || 40 }}
         env:
           SIMULATOR_ID: ${{ steps.ui-prepare.outputs.simulator }}
         run: |
@@ -688,13 +697,18 @@ jobs:
           "${diagnostic_command[@]}" xcodebuild -project AnkiPad.xcodeproj -scheme AnkiPad -configuration Debug -sdk iphonesimulator "${ui_test_args[@]}" -parallel-testing-enabled "$parallel_ui" -parallel-testing-worker-count "$ui_workers" -maximum-concurrent-test-simulator-destinations 2 -destination "id=$SIMULATOR_ID" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath ../build/simulator -resultBundlePath ../build/UITests.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- ANKIPAD_SOURCE_COMMIT="$GITHUB_SHA" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" test-without-building
       - name: Export structured UI failures and timing
         if: always() && env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
+        timeout-minutes: 5
         run: |
           if [ -d build/UITests.xcresult ]; then
             xcrun xcresulttool get test-results summary --path build/UITests.xcresult > build/test-summary.json
             xcrun xcresulttool get test-results tests --path build/UITests.xcresult > build/test-tree.json
             python3 scripts/summarize-ui-results.py build/test-summary.json --reject-runtime-warnings
           fi
-          xcrun simctl list devices booted -j > build/booted-after-tests.json
+      - name: Record simulators left running
+        if: always() && env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
+        timeout-minutes: 2
+        continue-on-error: true
+        run: xcrun simctl list devices booted -j > build/booted-after-tests.json
       - name: Collect display process diagnostics
         if: always() && env.CI_MODE == 'ui' && (env.UI_SUITE == 'widget-isolation' || env.UI_SUITE == 'widget-gallery' || env.UI_SUITE == 'widget-settings' || env.UI_SUITE == 'widget-profile' || env.UI_SUITE == 'widget-add' || env.UI_SUITE == 'widget-analysis' || env.UI_SUITE == 'widget-decks')
         env:
@@ -702,6 +716,7 @@ jobs:
         run: python3 scripts/collect-widget-diagnostics.py --simulator "$SIMULATOR_ID"
       - name: Export simulator screenshots
         if: always() && env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
+        timeout-minutes: 5
         run: |
           if [ -f build/UITests.xcresult/Info.plist ]; then
             xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/screenshots

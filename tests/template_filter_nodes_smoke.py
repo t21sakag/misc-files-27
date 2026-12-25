@@ -29,6 +29,12 @@ with tempfile.TemporaryDirectory() as directory:
     uncommitted = engine.call('CardRenderingService.RenderUncommittedCard', {'note': note, 'cardOrd': 0, 'template': schema['templates'][0], 'fillEmpty': False})
     cases.append({'nodes': uncommitted['questionNodes'], 'expected': 'Filter content'})
     cases.append({'nodes': uncommitted['answerNodes'], 'front': 'Unsaved front', 'expected': 'Filter content<hr id=answer>Answer'})
+    # {{tts-voices:}} is an upstream app filter: the engine leaves it unapplied,
+    # and the app replaces it with a link to the voice screen.
+    schema['templates'][0]['config']['qFormat'] = '{{' + front + '}}{{tts-voices:}}'
+    voices = engine.call('CardRenderingService.RenderUncommittedCard', {'note': note, 'cardOrd': 0, 'template': schema['templates'][0], 'fillEmpty': False, 'partialRender': True})
+    assert voices['questionNodes'][1]['replacement']['filters'] == ['tts-voices'], voices
+    cases.append({'nodes': voices['questionNodes'], 'expected': 'Filter content<a href="tts-voices:">読み上げ音声を表示</a>'})
     engine.close()
 Path(sys.argv[2]).write_text(json.dumps(cases))
 print('PASS: native existing and unsaved template filter node fixtures')

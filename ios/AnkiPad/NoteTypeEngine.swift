@@ -52,7 +52,7 @@ extension Engine {
                 return cloze ? "{{c1::" + name + "}}" : name
             }
         }
-        let rendered = try call("CardRenderingService.RenderUncommittedCard", ["note": note, "cardOrd": ordinal, "template": templates[templateIndex], "fillEmpty": document == nil])
+        let rendered = try call("CardRenderingService.RenderUncommittedCard", ["note": note, "cardOrd": ordinal, "template": templates[templateIndex], "fillEmpty": document == nil, "partialRender": true])
         func html(_ key: String, front: String? = nil) throws -> String { try TemplateNodeText.render(rendered[key] as? [[String: Any]] ?? [], frontSide: front) }
         let latexSVG = (schema["config"] as? [String: Any])?["latexSvg"] as? Bool ?? false
         let question = try templateAV(html("questionNodes"), questionSide: true, latexSVG: latexSVG)

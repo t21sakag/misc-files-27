@@ -72,6 +72,9 @@ struct StudyCongratsInfo: Equatable {
         let stripped = deckDescription
             .replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&")
         return stripped.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
@@ -122,7 +125,8 @@ struct StudyCongratsInfo: Equatable {
     @Published var fullscreenControlsTemporarilyRevealed = false
     private var fullscreenRevealTask: Task<Void, Never>?
     var effectiveReviewDisplayMode: ReviewDisplayMode {
-        fullscreenControlsTemporarilyRevealed ? .buttonsAndMenu : reviewDisplayMode
+        // The finished screen has nothing to keep clear, and needs its way back.
+        fullscreenControlsTemporarilyRevealed || finished ? .buttonsAndMenu : reviewDisplayMode
     }
     func revealFullscreenControlsTemporarily() {
         guard reviewDisplayMode.isFullscreen else { return }
@@ -144,6 +148,10 @@ struct StudyCongratsInfo: Equatable {
     }
     @Published var timedReminder = false
     @Published var cardToast: String?
+    /// The rating just given. Shown apart from toasts because it must never
+    /// take a tap meant for the next card.
+    @Published var answerFeedback: String?
+    private var answerFeedbackTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     @Published var schedulerReady = true
     private var autoTask: Task<Void, Never>?
@@ -647,12 +655,12 @@ struct StudyCongratsInfo: Equatable {
         }
     }
     func stopCardAudioForRecognition() { cancelSpeechPlayback(); cardSpeech.stop() }
-    func showCardToast(_ text: String, short: Bool, durationNanoseconds: UInt64? = nil) {
+    func showCardToast(_ text: String, short: Bool) {
         toastTask?.cancel()
         cardToast = text
         UIAccessibility.post(notification: .announcement, argument: text)
         toastTask = Task {
-            do { try await Task.sleep(nanoseconds: durationNanoseconds ?? (short ? 2_000_000_000 : 3_500_000_000)) }
+            do { try await Task.sleep(nanoseconds: short ? 2_000_000_000 : 3_500_000_000) }
             catch { return }
             cardToast = nil
         }
@@ -731,8 +739,10 @@ struct StudyCongratsInfo: Equatable {
     func refresh() {
         run {
             self.decks = try await self.engine.decks()
-            // The engine decides whether the configured interval has passed.
-            try await self.engine.backup(force: false)
+            // The engine decides whether the configured interval has passed. A
+            // failed backup must not hide the deck list behind an error.
+            do { try await self.engine.backup(force: false) }
+            catch { self.showCardToast(AppText.localized("自動バックアップを作成できませんでした。") + error.localizedDescription, short: false) }
         }
     }
     func select(_ deck: Deck) {
@@ -816,7 +826,7 @@ struct StudyCongratsInfo: Equatable {
             if UserDefaults.standard.object(forKey: "showAnswerFeedback") as? Bool ?? true {
                 let labels = [AppText.localized("もう一度"), AppText.localized("難しい"), AppText.localized("普通"), AppText.localized("簡単")]
                 if labels.indices.contains(rating) {
-                    self.showCardToast(labels[rating], short: true, durationNanoseconds: 1_000_000_000)
+                    self.showAnswerFeedback(labels[rating])
                 }
             }
             self.previousCardID = card.id
@@ -824,6 +834,26 @@ struct StudyCongratsInfo: Equatable {
             try await self.loadNext()
             self.decks = try await self.engine.decks()
         }
+    }
+    private func showAnswerFeedback(_ text: String) {
+        answerFeedbackTask?.cancel()
+        answerFeedback = text
+        answerFeedbackTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.answerFeedback = nil
+        }
+    }
+    /// While the finished screen is open, learning cards come due and other
+    /// changes happen; Anki's own page asks again every minute.
+    func refreshCongrats() async {
+        guard finished, selected != nil, !busy, !reviewingInteractionBlocked else { return }
+        let engine = self.engine
+        let response = try? await engine.call("SchedulerService.CongratsInfo")
+        let cardIsReady = (try? await engine.next()) != nil
+        guard finished, selected != nil, !busy, !reviewingInteractionBlocked, engine === self.engine else { return }
+        if cardIsReady { run { try await self.loadNext() } }
+        else if let response { congratsInfo = StudyCongratsInfo(response: response) }
     }
     func redo() {
         run {

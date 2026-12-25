@@ -91,17 +91,18 @@ struct AppHelpView: View {
                     .accessibilityIdentifier("help-ankidroid-manual")
                 Link(AppText.localized("Anki マニュアル"), destination: URL(string: "https://docs.ankiweb.net/")!)
                     .accessibilityIdentifier("help-anki-manual")
-                Link(AppText.localized("よくある質問（FAQ）"), destination: URL(string: "https://faqs.ankiweb.net/")!)
+                Link(AppText.localized("よくある質問（FAQ）"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/wiki/FAQ")!)
                     .accessibilityIdentifier("help-anki-faq")
             }
             Section(AppText.localized("コミュニティと報告")) {
                 Link(AppText.localized("フォーラム"), destination: URL(string: "https://forums.ankiweb.net/")!)
                     .accessibilityIdentifier("help-forum")
-                Link(AppText.localized("不具合を報告"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/issues")!)
+                // AnkiPad problems must not be sent to AnkiDroid's tracker.
+                NavigationLink(AppText.localized("このアプリの不具合を報告（ソースの公開先）")) { OpenSourceLicensesView() }
                     .accessibilityIdentifier("help-issue-report")
             }
             Section(AppText.localized("プライバシーと規約")) {
-                Link(AppText.localized("プライバシーポリシー"), destination: URL(string: "https://ankidroid.org/privacy.html")!)
+                Link(AppText.localized("プライバシーポリシー"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/wiki/Privacy-Policy")!)
                     .accessibilityIdentifier("help-privacy-policy")
                 Link(AppText.localized("AnkiWeb 利用規約"), destination: URL(string: "https://ankiweb.net/account/terms")!)
                     .accessibilityIdentifier("help-ankiweb-terms")
@@ -122,15 +123,13 @@ struct AppSupportView: View {
                 Link(AppText.localized("OpenCollective で AnkiDroid を寄付支援"), destination: URL(string: "https://opencollective.com/ankidroid")!)
                     .accessibilityIdentifier("support-ankidroid-donate")
             }
-            Section(AppText.localized("参加とフィードバック")) {
-                Link(AppText.localized("翻訳に協力"), destination: URL(string: "https://docs.ankidroid.org/contributing.html#translating")!)
+            Section(AppText.localized("AnkiDroidの開発に参加")) {
+                Link(AppText.localized("翻訳に協力"), destination: URL(string: "https://crowdin.net/project/ankidroid")!)
                     .accessibilityIdentifier("support-ankidroid-translate")
                 Link(AppText.localized("開発に参加"), destination: URL(string: "https://github.com/ankidroid/Anki-Android")!)
                     .accessibilityIdentifier("support-ankidroid-development")
                 Link(AppText.localized("その他の貢献方法"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/wiki/Contributing")!)
                     .accessibilityIdentifier("support-ankidroid-contributing")
-                Link(AppText.localized("フィードバックを送る"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/issues")!)
-                    .accessibilityIdentifier("support-ankidroid-feedback")
             }
         }
         .studyThemeSurface()

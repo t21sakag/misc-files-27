@@ -1081,7 +1081,6 @@
 "リマインダーを削除" = "Delete Reminder";
 "リマインダーを編集" = "Edit Reminder";
 "このリマインダーを削除しますか？" = "Delete this reminder?";
-"サーバーと一致しています" = "Up to date with server";
 "通常の同期が必要です" = "Normal sync required";
 "一方向同期の確認が必要です" = "One-way sync confirmation required";
 "同期状態を確認できませんでした" = "Could not check sync status";
@@ -1097,15 +1096,12 @@
 "よくある質問（FAQ）" = "FAQ";
 "コミュニティと報告" = "Community and reporting";
 "フォーラム" = "Forum";
-"不具合を報告" = "Report an issue";
 "プライバシーと規約" = "Privacy and terms";
 "プライバシーポリシー" = "Privacy policy";
 "AnkiWeb 利用規約" = "AnkiWeb Terms of Use";
-"参加とフィードバック" = "Contribute and feedback";
 "翻訳に協力" = "Help translate";
 "開発に参加" = "Help develop";
 "その他の貢献方法" = "Other ways to contribute";
-"フィードバックを送る" = "Send feedback";
 "Ankiバックエンド" = "Anki backend";
 "OSバージョン" = "OS version";
 "デバッグ情報をコピーしました" = "Copied debug info";
@@ -1133,7 +1129,6 @@
 "メニュー内" = "In menu";
 "無効" = "Disabled";
 "上部の標準ボタン" = "Top bar buttons";
-"編集を押すと操作を並べ替え・削除できます。操作バーの位置は「学習画面のツールバー位置」の設定に従います。" = "Tap Edit to reorder or remove actions. Bar position follows the Reviewer toolbar position setting.";
 "4領域を3×3にまとめて適用" = "Apply 4 zones to 3×3 grid";
 "4領域のまとめて割り当て" = "Quick 4-zone assignment";
 "上段（0〜2）・下段（6〜8）・左（3）・右（5）へ一括設定します。中央（4）は変更しません。" = "Assigns top (0–2), bottom (6–8), left (3), and right (5). Leaves center (4) unchanged.";
@@ -1145,3 +1140,9 @@
 "外部連携URLを有効にする" = "Enable external URL integration";
 "HTML/JavaScriptのデバッグ" = "HTML/JavaScript debugging";
 "有効にすると、SafariのWebインスペクタで学習カードのHTML/JavaScriptを調べられます。" = "When enabled, you can inspect study card HTML/JavaScript with Safari Web Inspector.";
+"自動バックアップを作成できませんでした。" = "Could not create the automatic backup. ";
+"このアプリの不具合を報告（ソースの公開先）" = "Report a problem with this app (source repository)";
+"AnkiDroidの開発に参加" = "Contribute to AnkiDroid";
+"読み上げ音声は、学習画面の「読み上げ音声を選択」で選べます。" = "Choose voices while studying, with \"Choose speech voice\" in the menu.";
+"編集を押すと操作を並べ替え・削除できます。操作バーの位置は「操作バーの表示位置」の設定に従います。" = "Tap Edit to reorder or remove actions. The \"Toolbar position\" setting decides where the bar appears.";
+"サーバーと一致しています（5分以内の確認結果）" = "Up to date with the server (checked within the last 5 minutes)";

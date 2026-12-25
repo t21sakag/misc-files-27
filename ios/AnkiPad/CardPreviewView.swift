@@ -90,7 +90,8 @@ struct CardPreviewView: View {
                         cardAPI: { try await previewAPI($0, request: $1, current: card) },
                         scriptEventScope: card.mutationKey.uuidString, cardScriptEvents: scriptEvents,
                         scriptEventDelivered: { id in scriptEvents.removeAll { $0.id == id } },
-                        scriptEventError: { error = $0 })
+                        scriptEventError: { error = $0 },
+                        openSpeechVoices: { error = AppText.localized("読み上げ音声は、学習画面の「読み上げ音声を選択」で選べます。") })
                     HStack {
                         Button { move(-1) } label: { Image(systemName: "chevron.left") }.disabled(busy || (index == 0 && (!answer || answerOnly)))
                             .accessibilityLabel(AppText.localized("前のカード")).accessibilityIdentifier("preview-previous")

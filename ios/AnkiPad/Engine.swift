@@ -67,7 +67,9 @@ actor Engine {
     }
     func longCall(_ method: String, _ args: [String: Any]) async throws -> [String: Any] {
         try start()
-        let isSyncCall = method.hasPrefix("SyncService.")
+        // Asking for the server status is not part of a sync session, so an
+        // earlier failed or cancelled sync must not block it.
+        let isSyncCall = method.hasPrefix("SyncService.") && method != "SyncService.SyncStatus"
         if isSyncCall && syncAbortRequested { throw CancellationError() }
         let callID = UUID()
         if isSyncCall { activeSyncCall = callID }

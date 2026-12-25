@@ -41,6 +41,7 @@ struct ReviewTouchSettingsView: View {
         Form {
             Toggle(AppText.localized("タッチ領域を使う"), isOn: $configuration.enabled).accessibilityIdentifier("touch-enabled")
             Picker(AppText.localized("カードの面"), selection: $answer) { Text(AppText.localized("表面")).tag(false); Text(AppText.localized("裏面")).tag(true) }.pickerStyle(.segmented)
+            // Start from the zones in use, so changing one side keeps the others.
             Section {
                 actionPicker(AppText.localized("上"), selection: $fourTop, id: "touch-4zone-top")
                 actionPicker(AppText.localized("下"), selection: $fourBottom, id: "touch-4zone-bottom")
@@ -66,9 +67,17 @@ struct ReviewTouchSettingsView: View {
             }
             Section {
                 Text(AppText.localized("リンクや入力欄、ボタンのタップ、文字選択、手書き中は領域操作を行いません。3回タップと区別するため少し待ってから実行します。"))
-                Button(AppText.localized("初期設定に戻す")) { configuration = ReviewTouchConfiguration() }
+                Button(AppText.localized("初期設定に戻す")) { configuration = ReviewTouchConfiguration(); loadFourZones() }
             }
-        }.accessibilityIdentifier("touch-settings-form").studyThemeSurface().navigationTitle(AppText.localized("タッチ領域の割り当て"))
+        }
+        .onAppear { loadFourZones() }
+        .onChange(of: answer) { _, _ in loadFourZones() }
+        .accessibilityIdentifier("touch-settings-form").studyThemeSurface().navigationTitle(AppText.localized("タッチ領域の割り当て"))
+    }
+    private func loadFourZones() {
+        let zones = answer ? configuration.answer : configuration.question
+        fourTop = zones["1"] ?? .none; fourBottom = zones["7"] ?? .none
+        fourLeft = zones["3"] ?? .none; fourRight = zones["5"] ?? .none
     }
     private func actionPicker(_ title: String, selection: Binding<ReviewGestureAction>, id: String) -> some View {
         Picker(title, selection: selection) {

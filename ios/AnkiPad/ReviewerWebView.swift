@@ -151,9 +151,7 @@ struct ReviewerWebView: UIViewRepresentable {
         context.coordinator.loaded = key
         if !canReveal { context.coordinator.tapToken = UUID().uuidString }
         let audioLabel = NSRegularExpression.escapedTemplate(for: TypedAnswerMarkup.escape(AppText.localized("音声を再生")))
-        let voicesLabel = NSRegularExpression.escapedTemplate(for: TypedAnswerMarkup.escape(AppText.localized("読み上げ音声を表示")))
         var content = "<script>window.__ankiPadTapToken='" + context.coordinator.tapToken + "';</script>" + (stableReveal ?? html).replacingOccurrences(of: #"\[anki:play:([qa]):([0-9]+)\]"#, with: #"<a href="ankiplay://$1/$2" aria-label="\#(audioLabel)">▶︎</a>"#, options: .regularExpression)
-        content = content.replacingOccurrences(of: #"\{\{\s*tts-voices\s*:[^}]*\}\}|\[anki:tts-voices\]"#, with: #"<a href="ankittsvoices://open">\#(voicesLabel)</a>"#, options: .regularExpression)
         if hideAudioButtons { content = content.replacingOccurrences(of: #"<a href="ankiplay://[^"]+"[^>]*>.*?</a>"#, with: "", options: .regularExpression) }
         if !answer, let typing {
             let answerLabel = TypedAnswerMarkup.escape(AppText.localized("解答を入力"))
@@ -535,7 +533,7 @@ struct ReviewerWebView: UIViewRepresentable {
                 decisionHandler(.cancel)
                 return
             }
-            if url.scheme == "ankittsvoices" {
+            if url.scheme == "tts-voices" { // Written by TemplateNodeText, as upstream does.
                 if action.sourceFrame.isMainFrame { openSpeechVoices?() }
                 decisionHandler(.cancel)
                 return

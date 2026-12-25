@@ -2,36 +2,22 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-enum SyncServerStatus: String {
-    case noChanges = "NO_CHANGES"
-    case normalSync = "NORMAL_SYNC"
-    case fullSync = "FULL_SYNC"
-    case unknown
-    var title: String {
-        switch self {
-        case .noChanges: AppText.localized("サーバーと一致しています")
-        case .normalSync: AppText.localized("通常の同期が必要です")
-        case .fullSync: AppText.localized("一方向同期の確認が必要です")
-        case .unknown: AppText.localized("同期状態を確認できませんでした")
-        }
-    }
-}
-
 extension StudyModel {
     private static let lastCustomEndpointKey = "lastCustomSyncEndpoint"
     func lastCustomSyncEndpoint() -> String {
         UserDefaults.standard.string(forKey: profilePreferenceKey(Self.lastCustomEndpointKey)) ?? ""
     }
     func rememberCustomSyncEndpoint(_ endpoint: String?) {
-        let trimmed = endpoint?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !trimmed.isEmpty else { return }
-        UserDefaults.standard.set(trimmed, forKey: profilePreferenceKey(Self.lastCustomEndpointKey))
+        guard let custom = SyncServerAddress.custom(endpoint) else { return }
+        UserDefaults.standard.set(custom, forKey: profilePreferenceKey(Self.lastCustomEndpointKey))
     }
     func checkSyncServerStatus() async throws -> SyncServerStatus {
         guard let account else { return .unknown }
         let pem = (account.endpoint?.isEmpty == false) ? CustomSyncCertificateStore.pem() : nil
         try await engine.applyCustomSyncCertificate(pem)
         let response = try await engine.longCall("SyncService.SyncStatus", account.request)
+        // Logging out or switching profiles while waiting must not bring the account back.
+        guard self.account?.hkey == account.hkey else { return .unknown }
         if let newEndpoint = response["newEndpoint"] as? String, !newEndpoint.isEmpty, newEndpoint != account.endpoint {
             var updated = account
             updated.endpoint = newEndpoint
@@ -39,7 +25,7 @@ extension StudyModel {
             self.account = updated
             rememberCustomSyncEndpoint(newEndpoint)
         }
-        return SyncServerStatus(rawValue: response["required"] as? String ?? "") ?? .unknown
+        return SyncServerStatus(response: response)
     }
 }
 
@@ -62,7 +48,7 @@ struct AccountView: View {
         (!customServer || (["https", "http"].contains(URL(string: endpoint)?.scheme ?? "") && URL(string: endpoint)?.host != nil))
     }
     private func hasCustomEndpoint(_ account: SyncCredentials) -> Bool {
-        !(account.endpoint?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        SyncServerAddress.custom(account.endpoint) != nil
     }
     @ViewBuilder private var certificateControls: some View {
         if let certificateSummary {
@@ -87,7 +73,7 @@ struct AccountView: View {
                 if let account = model.account {
                     Section(AppText.localized("AnkiWebアカウント")) {
                         Text(account.username)
-                        LabeledContent(AppText.localized("接続先サーバー"), value: account.endpoint?.isEmpty == false ? account.endpoint! : "AnkiWeb")
+                        LabeledContent(AppText.localized("接続先サーバー"), value: SyncServerAddress.custom(account.endpoint) ?? "AnkiWeb")
                             .accessibilityIdentifier("account-sync-endpoint")
                         Text(AppText.localized("接続先サーバーを変更する場合は、一度ログアウトして再度ログインしてください。"))
                             .font(.caption).foregroundStyle(.secondary)
@@ -119,7 +105,7 @@ struct AccountView: View {
                         Button(AppText.localized("今すぐ同期")) { dismiss(); model.synchronize() }.disabled(model.busy)
                         Button(AppText.localized("ログアウト"), role: .destructive) {
                             model.rememberCustomSyncEndpoint(account.endpoint)
-                            endpoint = account.endpoint ?? model.lastCustomSyncEndpoint()
+                            endpoint = SyncServerAddress.custom(account.endpoint) ?? model.lastCustomSyncEndpoint()
                             serverStatus = nil
                             serverStatusError = nil
                             model.logout()

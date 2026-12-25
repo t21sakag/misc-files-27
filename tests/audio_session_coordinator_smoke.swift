@@ -112,6 +112,19 @@ private final class Probe: @unchecked Sendable {
         coordinator.cleanup { probe.revoked("cleanup") }
         await barrier(coordinator)
         precondition(probe.events.last == "revoked.cleanup", "Cancelled player cleanup was lost")
+        // A call or alarm ends the recording: its owner is told once, the
+        // system keeps the hardware, and a later recording starts normally.
+        let interrupted = AudioSessionLease { probe.revoked("interrupted") }
+        try await coordinator.prepare(.recording, lease: interrupted)
+        let deactivations = probe.events.filter { $0 == "deactivate" }.count
+        coordinator.interrupt()
+        await barrier(coordinator)
+        precondition(!interrupted.isValid, "An interrupted recording still looked active")
+        coordinator.release(interrupted, deactivate: false)
+        coordinator.interrupt()
+        await barrier(coordinator)
+        precondition(probe.events.filter { $0 == "revoked.interrupted" }.count == 1)
+        precondition(probe.events.filter { $0 == "deactivate" }.count == deactivations, "Interruption deactivated the caller's audio session")
         let finalLease = AudioSessionLease()
         try await coordinator.prepare(.recording, lease: finalLease)
         let finalized = coordinator.finalize { probe.revoked("file-finalized"); return 41 }
