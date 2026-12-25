@@ -536,7 +536,7 @@ struct ContentView: View {
                     Button(AppText.localized("統計"), systemImage: "chart.bar") { model.backendPage = BackendPageRequest(path: "graphs", title: AppText.localized("統計")) }.accessibilityIdentifier("statistics")
                     Button(AppText.localized("フィルターデッキを作成")) { filteredDeck = FilteredDeckRequest() }
                     Button(AppText.localized("画像穴埋めを追加"), systemImage: "rectangle.dashed") { addingOcclusion = true }.accessibilityIdentifier("add-occlusion")
-                    Button(AppText.localized("ノートタイプ"), systemImage: "rectangle.stack.badge.gearshape") { model.showingNoteTypes = true }.accessibilityIdentifier("notetypes")
+                    Button(AppText.localized("ノートタイプ"), systemImage: "square.stack.3d.up") { model.showingNoteTypes = true }.accessibilityIdentifier("notetypes")
                     Button(AppText.localized("設定"), systemImage: "gearshape") { model.showingSettings = true }
                     Button(AppText.localized("バックアップとチェック"), systemImage: "externaldrive") { model.showingMaintenance = true }
                     Button(AppText.localized("デッキを作成"), systemImage: "folder.badge.plus") { renamingDeck = nil; deckName = ""; namingDeck = true }
@@ -786,6 +786,7 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { model.openProblem != nil }, set: { if !$0, model.openProblem != nil { model.openProblem = nil } })) {
             CollectionRecoveryView(model: model, problem: model.openProblem ?? "")
         }
+        .modifier(BackupReminderPrompt(model: model) { exportRequest = ExportRequest() })
     }
     private func openDeckOptions(_ target: DeckOptionsTarget) {
         if target.filtered { filteredDeck = FilteredDeckRequest(deckID: target.id) }
@@ -1023,7 +1024,7 @@ struct ContentView: View {
         .alert(AppText.localized("自動進行"), isPresented: $model.timedReminder) { Button(AppText.localized("閉じる"), role: .cancel) {} } message: { Text(AppText.localized("カードの表示時間が終了しました。解答または評価を選んでください。")) }
     }
     private var localCollectionPresentationActive: Bool {
-        model.openProblem != nil || importing || addingOcclusion || addingTextNote || showingSharedInbox || customStudy != nil || filteredDeck != nil || deckDescription != nil
+        model.openProblem != nil || model.backupReminderDue || importing || addingOcclusion || addingTextNote || showingSharedInbox || customStudy != nil || filteredDeck != nil || deckDescription != nil
             || reminderDeck != nil || namingDeck || deletingDeck != nil || exportRequest != nil || subdeckParent != nil || !model.deckOptionsTargets.isEmpty || model.pendingCollectionImport != nil || incomingFileReview != nil
     }
     private var deckList: some View {

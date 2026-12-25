@@ -187,9 +187,7 @@ struct NoteEditorView: View {
         return requests.contains { $0 != nil } || shown.contains(true) || !formatChoices.isEmpty
     }
     /// In the browser's split view these keys belong to the browser, as upstream.
-    private var keyboardCommands: some View {
-        KeyboardActions(enabled: pane == nil && document != nil && !busy && !presentationActive, actions: keyboardActions)
-    }
+    private var keyboardActionsEnabled: Bool { pane == nil && document != nil && !busy && !presentationActive }
     private var keyboardActions: [KeyboardAction] {
         var actions: [KeyboardAction] = [
             KeyboardAction("d", .control, AppText.localized("デッキを選択")) { choosingDeck = true },
@@ -468,7 +466,7 @@ struct NoteEditorView: View {
             .confirmationDialog(AppText.localized("書式を選択"), isPresented: Binding(get: { !formatChoices.isEmpty }, set: { if !$0, !formatChoices.isEmpty { formatChoices = [] } })) {
                 ForEach(formatChoices) { item in Button(item.label) { insertInEditedField(item) } }
             }
-            .background { keyboardCommands }
+            .keyboardActions(keyboardActions, enabled: keyboardActionsEnabled)
     }
     private var mediaContent: some View {
         schemaContent

@@ -98,6 +98,8 @@ struct StudyCongratsInfo: Equatable {
     @Published var profilesReady = false
     /// Why the collection cannot be opened, while its recovery screen is shown.
     @Published var openProblem: String?
+    @Published var backupReminderDue = false
+    var checkedBackupReminder: String?
     @Published var showingProfiles = false {
         didSet { tracePresentationMutation("showingProfiles", previous: String(oldValue), current: String(showingProfiles)) }
     }
@@ -777,6 +779,7 @@ struct StudyCongratsInfo: Equatable {
             // failed backup must not hide the deck list behind an error.
             do { try await self.engine.backup(force: false) }
             catch { self.showCardToast(AppText.localized("自動バックアップを作成できませんでした。") + error.localizedDescription, short: false) }
+            await self.checkBackupReminder()
         }
     }
     func select(_ deck: Deck) {

@@ -1006,7 +1006,7 @@ class StudyFlowTestSupport: XCTestCase {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
         tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
-        app.buttons["バックアップとチェック"].tap()
+        tapTestMenuAction(titles: ["バックアップとチェック"], in: app)
         XCTAssertTrue(app.buttons["backup-create"].waitForExistence(timeout: 20))
     }
 
@@ -1043,7 +1043,7 @@ class StudyFlowTestSupport: XCTestCase {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
         tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
-        tapScreenFrame(app.buttons["設定"], in: app)
+        tapTestMenuAction(titles: ["設定"], in: app)
         let toggle = app.switches.matching(identifier: "allow-collection-card-api")
         revealSettingsControl(app.switches["allow-collection-card-api"], in: app)
         XCTAssertTrue(setTestSwitch(toggle, enabled: enabled, in: app))

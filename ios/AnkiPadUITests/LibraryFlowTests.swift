@@ -7,7 +7,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
         tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
-        app.buttons["デッキを作成"].tap()
+        tapTestMenuAction(titles: ["デッキを作成"], in: app)
         let name = app.alerts.textFields.firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 20))
         name.tap(); name.typeText("Hierarchy Parent::Nested Child")

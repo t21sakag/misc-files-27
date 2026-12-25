@@ -4,7 +4,7 @@ final class SyncSettingsFlowTests: StudyFlowTestSupport {
     private func openSettings(_ app: XCUIApplication) {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
         XCTAssertTrue(app.scrollViews["settings-form"].waitForExistence(timeout: 20))
     }
     private func setSwitch(_ app: XCUIApplication, _ id: String, enabled: Bool) {

@@ -56,7 +56,7 @@ final class TemplateAudioFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(stopped.waitForExistence(timeout: 20), app.debugDescription)
         print("Background microphone observation: " + stopped.label)
         tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
-        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
         let outer = app.switches.matching(identifier: "allow-template-audio-recording")
         revealSettingsControl(outer.firstMatch, in: app)
         let toggle = outer.children(matching: .switch).count > 0 ? outer.children(matching: .switch) : outer

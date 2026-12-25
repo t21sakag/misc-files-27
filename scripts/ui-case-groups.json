@@ -286,6 +286,7 @@
     "testHomeScreenMenuOpensTheBrowserAndTheEditor"
   ],
   "CollectionRecoveryFlowTests": [
-    "testDamagedCollectionIsRestoredFromItsBackup"
+    "testDamagedCollectionIsRestoredFromItsBackup",
+    "testBackupIsSuggestedOnceAndLeadsToTheExport"
   ]
 }

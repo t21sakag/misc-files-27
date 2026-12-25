@@ -17,7 +17,7 @@ final class DeckBackgroundFlowTests: StudyFlowTestSupport {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND selected == %@", NSNumber(value: expected)), object: item)
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, app.debugDescription)
         }
-        func settings() { tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap() }
+        func settings() { tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app) }
         func save() {
             app.buttons["settings-save"].tap()
             XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30))
@@ -45,7 +45,7 @@ final class DeckBackgroundFlowTests: StudyFlowTestSupport {
         let theme = app.buttons["app-theme-mode"]
         revealSettingsControl(theme, in: app); theme.tap(); app.buttons["ライト"].firstMatch.tap(); save()
         selected(first, true); rowPixel(236)
-        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["デッキを作成"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["デッキを作成"], in: app)
         app.alerts.textFields.firstMatch.typeText("Selection scope")
         app.alerts.buttons["保存"].tap()
         let otherRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'deck-' AND label CONTAINS 'Selection scope'"))
@@ -80,7 +80,7 @@ final class DeckBackgroundFlowTests: StudyFlowTestSupport {
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
         func settings() {
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
         }
         func openBackground() {
             let link = app.buttons["deck-background-open"]

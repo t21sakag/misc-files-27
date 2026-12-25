@@ -20,7 +20,7 @@ final class MotionFlowTests: StudyFlowTestSupport {
         }
         func settings() {
             XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
         }
         func animationToggleQuery() -> XCUIElementQuery {
             let outer = app.switches.matching(identifier: "remove-app-animations")

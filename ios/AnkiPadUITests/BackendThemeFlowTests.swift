@@ -11,7 +11,7 @@ final class BackendThemeFlowTests: StudyFlowTestSupport {
             revealSettingsControl(item, in: app); item.tap(); app.buttons[title].firstMatch.tap()
         }
         func settings(dark: Bool, night: String) {
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
             choose("app-theme-mode", dark ? "ダーク" : "ライト")
             if dark { choose("night-theme", night) }
             app.buttons["settings-save"].tap()

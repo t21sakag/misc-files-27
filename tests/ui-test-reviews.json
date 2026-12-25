@@ -13946,6 +13946,352 @@
         }
       ],
       "checked_at": "2026-12-25T17:24:12.961894+00:00"
+    },
+    {
+      "id": "20261226-shortcut-titles-and-field-keys",
+      "covers": [
+        [
+          51827634132,
+          1
+        ],
+        [
+          51827644906,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            51827634132,
+            1
+          ],
+          "kind": "harness",
+          "finding": "The recovery case looked for the backup button by its title. The hierarchy lists two: the button of the page (backup-create, enabled, (136, 416.5, 548, 52)) and the invisible button of the new Control-Shift-B shortcut (disabled, without a frame). The recovery itself was never reached."
+        },
+        {
+          "attempt": [
+            51827644906,
+            1
+          ],
+          "kind": "harness",
+          "finding": "The case tapped app.buttons['設定'] in the open menu. The sparse tree shows the menu entry in CollectionView/Cell/Button and a second Button with the same title from the new shortcut of the deck list. The other two automatic sync cases of the run passed."
+        }
+      ],
+      "root_cause": "The keyboard shortcuts added on 2026-12-26 keep one invisible button per shortcut in the hierarchy, with the title of the menu entry, although they are accessibilityHidden. 26 lookups in 17 test files used such a title alone. Two parallel runs of the same source failed for other reasons. 51827610930: application defect, iPadOS handles Control-B in a text field before the shortcut of the screen (the recording shows 'word|' becoming 'wor|d'). 51827622739: application defect, the text field never offers to paste a picture (Paste disabled in the terminal hierarchy); harness, the Dock shows a second AnkiPad icon; environment of the synthesized key, Command-V typed into the visual editor produced no key event in the application.",
+      "common_resolution": "All 26 lookups use tapTestMenuAction or an identifier. check-ui-query-predicates.py collects the shortcut titles from the application source and rejects lookups by such a title. Fields declare the shortcuts of their screen as key commands with priority, except during text conversion. FieldTextView accepts a pasteboard which holds only pictures, sounds or films. The paste cases use the paste button of the keyboard; the Home Screen case searches inside 'Home screen icons'.",
+      "next_scope": [
+        "KeyboardShortcutFlowTests/testNoteAndCardEditorKeys",
+        "SystemEntryFlowTests/testPastedPictureIsStoredAndTypingContinuesAfterIt",
+        "SystemEntryFlowTests/testPictureInTheVisualEditorIsStored",
+        "SystemEntryFlowTests/testHomeScreenMenuOpensTheBrowserAndTheEditor",
+        "CollectionRecoveryFlowTests/testDamagedCollectionIsRestoredFromItsBackup",
+        "CollectionRecoveryFlowTests/testBackupIsSuggestedOnceAndLeadsToTheExport",
+        "AutomaticSyncTests/testAutomaticSyncCanBeDisabledPersistently",
+        "LibraryFlowTests/testSubdeckCollapsePersistsAndParentReviewsChildren"
+      ],
+      "evidence": [
+        {
+          "reference": "run:51827634132/job.log",
+          "sha256": "0ab224df77d588ff159881e970d7a9ad07c4da0343b09a2717250335a2303f04"
+        },
+        {
+          "reference": "run:51827634132/diag/ui-diagnostics/test-summary.json",
+          "sha256": "2280f9da060177a4f6a0e5a90b53818a14719fc4cb71b148ae4032024b4c39cb"
+        },
+        {
+          "reference": "run:51827634132/diag/ui-diagnostics/runner-load.json",
+          "sha256": "24016906b0075409bc1d7d80d20fdf1a0c8400bffd2a20b9e9e793d3b8bceedd"
+        },
+        {
+          "reference": "run:51827634132/diag/ui-diagnostics/screenshots/873531C0-3350-45AD-A631-32A38EC4A270.txt",
+          "sha256": "3506f46eb3752c165458e675832ba86cd654c2b747eba92d3643ea9ad385f398"
+        },
+        {
+          "reference": "run:51827634132/diag/screenshots/990F424C-8F74-43D4-8517-EE17F87DC918.png",
+          "sha256": "0ac97982637d33e6762cecc8b2a9c5153c3f56b0021f636b6ccefac14e756373"
+        },
+        {
+          "reference": "run:51827644906/job.log",
+          "sha256": "8dd136ae302f536c8820dd427bcec093d0e62bd4661bd959467b6edeb9b858e1"
+        },
+        {
+          "reference": "run:51827644906/diag/ui-diagnostics/test-summary.json",
+          "sha256": "3bb989faa52b7fce368b821ac6150795450746c81e4207c0f10a10c7e79c6448"
+        },
+        {
+          "reference": "run:51827644906/diag/ui-diagnostics/runner-load.json",
+          "sha256": "3f03f52d0e96dfdefef7b130d3ed3e31ca6c1009a6fb2e4cf0831c5541940854"
+        },
+        {
+          "reference": "run:51827644906/diag/ui-diagnostics/screenshots/EF829B31-F287-4375-A9ED-FB68E60B69F0.txt",
+          "sha256": "ae7725f3031d6a7b12cfea605af5fda282b264c5930a36ba01dd77d2607392cd"
+        },
+        {
+          "reference": "run:51827610930/job.log",
+          "sha256": "a1716f895fa25cb4c1637e2075cbb7180d7c24340d3053ac558bffa546dd0e74"
+        },
+        {
+          "reference": "run:51827610930/diag/ui-diagnostics/test-summary.json",
+          "sha256": "04398219201d784249a9be787945cfb2c27f6f48192b1a63b2c9c3a1a810b8df"
+        },
+        {
+          "reference": "run:51827610930/diag/ui-diagnostics/runner-load.json",
+          "sha256": "5b29d668c9bd27b333fde3ba0e321cf65046079fc52c493867dcce04650d337a"
+        },
+        {
+          "reference": "run:51827610930/diag/ui-diagnostics/screenshots/57F74E21-3819-4C0B-9762-0F50453ED152.txt",
+          "sha256": "1ff092b8ec7917f691674179a4d3975b1dede0d5affd55b764ff30a52d7df218"
+        },
+        {
+          "reference": "run:51827610930/diag/screenshots/74B13D0B-5642-4C07-A498-076D43689A84.mp4",
+          "sha256": "2375c2a4b1b20062c867db5e3bb2a58d3c71e588793b81d25483a28ea0bbf2a9"
+        },
+        {
+          "reference": "run:51827622739/job.log",
+          "sha256": "628b76775ca680a447329f71c5282eef3b6d6ea3e2efc2bd19d0a2a3ec1f08c7"
+        },
+        {
+          "reference": "run:51827622739/diag/ui-diagnostics/test-summary.json",
+          "sha256": "3787f50c5401e8f8a19ef4e53735c7a882bc1872ae98241e9d866f3ebdf9bef3"
+        },
+        {
+          "reference": "run:51827622739/diag/ui-diagnostics/runner-load.json",
+          "sha256": "32677380b6d4f30e01982f9e0c3400baa818af6359c35b292541f12eff0b801d"
+        },
+        {
+          "reference": "run:51827622739/diag/ui-diagnostics/screenshots/F22500A8-BD63-4255-A720-63F708FDCAD9.txt",
+          "sha256": "824d4cf55fedc9b0da66d24386a202ecfdd8cfb95067854f2c83d478697574db"
+        },
+        {
+          "reference": "run:51827622739/diag/ui-diagnostics/screenshots/73991FD1-B237-4D9F-8784-0FED1A69BBFC.txt",
+          "sha256": "1d0b1dfc5a5498fb7b43aaa5aab47865d210591dba824ff5ab007fc9117e2e62"
+        },
+        {
+          "reference": "run:51827622739/diag/screenshots/68D9B6CD-AF2B-459B-8247-7102880156D8.mp4",
+          "sha256": "b087e387cb0044e3c164ba51e2170a74c6cb2f89348170a04a528243507af462"
+        },
+        {
+          "reference": "run:51827622739/diag/screenshots/B7BAA54A-38F7-4303-8506-834307BE56F7.mp4",
+          "sha256": "63691b568c3d48baf9ccee57f2c8704dcd003891e6dcd7b4cc0980227112e4ad"
+        },
+        {
+          "reference": "run:51827622739/diag/ui-diagnostics/widget-diagnostics/live.log",
+          "sha256": "ca83b1cd0ac73ada4040cd20ea501980c008f8a0042271b0343f2b153da5d0da"
+        }
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: menu entries are still matched by their complete title, but only inside the menu's own CollectionView/Cell/Button structure.",
+        "foreground_scope": "Strengthened: an app icon is looked up inside 'Home screen icons'. Evidence: F22500A8 lists AnkiPad at (506, 252.5) on the page and at (561.5, 1084.5) in the Dock.",
+        "unique_reads_and_actions": "Strengthened: a title shared with a shortcut is never enough. Evidence: 873531C0 and EF829B31 each list exactly two matches, one of them without identifier and frame. The static check covers every shortcut title of the application.",
+        "live_state": "Checked: no failure depended on a state that had not arrived; the terminal hierarchies show the expected screens with the duplicate still present.",
+        "keyboard_and_scroll": "Strengthened: the rule now separates a shortcut taken by iPadOS from a synthesized key that was never delivered, and names the log line which decides it. Evidence: recording 74B13D0B from 25 to 29 s, and live.log of 51827622739 without a key event after 18:42:31.",
+        "environment": "Checked: three runners settled after 953 to 1015 s. 51827634132 stopped waiting at its limit of 1181 s with a last cpu sample of 40.9; its two other cases passed. No failure is attributed to load.",
+        "first_failure_evidence": "Applied: hierarchies, recordings and device logs of all six failures were compared before the edit. The disabled paste button and the lost Command-V looked like one failure at first; the key events in the logs and the keyboard in the recordings showed two different causes.",
+        "failure_classification": "Applied: two application defects (Control keys, pasting pictures) are kept apart from four harness failures. That the page of the visual editor stores a pasted picture has not been observed yet and is not counted as working.",
+        "runtime_warnings": "Applied: three logs repeat 'No symbol named rectangle.stack.badge.gearshape'; the note type entry of the menu now uses an existing symbol. No SwiftUI state or publishing warnings were found.",
+        "device_evidence": "Checked: shortcuts with a hardware keyboard, pasting and dropping files, the Home Screen menu and whether VoiceOver reads the invisible shortcut buttons remain unverified on a real iPad."
+      },
+      "files": {
+        "tests/ui-test-rules.json": "e8d6dd94c5087a3153591165be28d571de143789800642f348c221a2abffd46e",
+        "scripts/check-ui-query-predicates.py": "0c5619b5d17f656e600438f65ff74e7a3738d0bc4935db8c4430cc58bdac273b",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "43be040f0b4a1fbc56f2fcefc4f85c005cd98b3c0699cc89f8799866c77acfa2",
+        "ios/AnkiPadUITests/KeyboardShortcutFlowTests.swift": "c4ba71532224cdc2a1857bc1917cb2e48a2a31053e99752fa488edd1c7adee9f",
+        "ios/AnkiPadUITests/SystemEntryFlowTests.swift": "62437261179246557326817b1bf9919713ea40b663f69540001fcac736186c26",
+        "ios/AnkiPadUITests/CollectionRecoveryFlowTests.swift": "123ababdf18dacb477f3e3a73ac3feabccf54b7d62c8bc647d9ca7bf34e120cb",
+        "ios/AnkiPadUITests/AutomaticSyncTests.swift": "9b82202f7ebfe4f6af488a2560a97204003449bc848350de923a64de2376438f",
+        "ios/AnkiPadUITests/LibraryFlowTests.swift": "e372f13bb4497d6c4e6c954e1bcbf1a8ec224b91ddbea8bf2c1069866c1978f7",
+        "ios/AnkiPad/KeyboardActions.swift": "de3446a3d6a24d7739bbc3b88ddd73c4c3474caa2474bb268ba939f1aacb8eb7",
+        "ios/AnkiPad/FieldTextEditor.swift": "34a133e1f3a61c1788a7f539d4d59098c4aab6b81bce532a488359e56f75e563",
+        "ios/AnkiPad/RichFieldEditor.swift": "1f45d56cd8ee4448ddd5af6764b10fb4dc714cc57d0442a98903614603d1e760",
+        "ios/AnkiPad/ContentView.swift": "278405cea32d5603fc8c5196624a7c7648150b49fd6a0b034684e752e0d09845"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "1fc6104bf82af68fb6d305be82529994cb4d8f155ae03d25fdc21bf04309610f"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "064b26caaa78c948c5143a5e8edcaf940e140eb9187c2ffe0bafed37701528ca"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e3d98a80bfd94b3525622a290d98e8b996e1b933110466431ab74bfef650d52d"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "f6119dc9029a63b8d990bb32a56117e194c25d5f2695243a1d8ec583ab690008"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e49d7931395fca82e2d65448147789b3e0f1b45debed40e5ae8199fd44256c25"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e8db41610c06b908d96fc9e22fbf74df9a4f612b652cbe4c4572e98bd21b405b"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        },
+        {
+          "name": "presentation_bindings",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9fdface511432e6d9aca93f58baa4bb186982f49d74a521e5c3ec284c66f7229"
+        },
+        {
+          "name": "runner_load",
+          "argv": [
+            "python3",
+            "tests/runner_load_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4705078416f8b780ca57a97150e5c07dbe3e6369c67fa46564f448821819bfe2"
+        },
+        {
+          "name": "ui_types",
+          "argv": [
+            "python3",
+            "scripts/check-ui-test-types.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "0c55b317d3f0a3fdc777bad14a0c6588ca0d89c0fd8d006b50c6a7d11f4d0376"
+        }
+      ],
+      "checked_at": "2026-12-25T19:17:31.498623+00:00"
     }
   ]
 }

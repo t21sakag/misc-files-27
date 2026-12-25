@@ -80,3 +80,9 @@ build/local-swift/deck-tree-smoke
 
 "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/TagSelectionState.swift tests/tag_selection_smoke.swift -o build/local-swift/tag-selection-smoke
 build/local-swift/tag-selection-smoke
+
+"$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/BackupReminder.swift tests/backup_reminder_smoke.swift -o build/local-swift/backup-reminder-smoke
+build/local-swift/backup-reminder-smoke
+
+"$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/PaneShare.swift tests/pane_share_smoke.swift -o build/local-swift/pane-share-smoke
+build/local-swift/pane-share-smoke

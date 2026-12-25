@@ -11,7 +11,7 @@ final class AnswerLayoutFlowTests: StudyFlowTestSupport {
         let originalHeight = reveal.frame.height
         tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         func settings() {
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
             let position = app.buttons["answer-position"]
             revealSettingsControl(position, in: app)
         }

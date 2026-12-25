@@ -14,7 +14,7 @@ final class LanguageFlowTests: StudyFlowTestSupport {
 
         func settings(_ title: String) {
             XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons[title].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: [title], in: app)
             XCTAssertTrue(app.scrollViews["settings-form"].waitForExistence(timeout: 20), app.debugDescription)
         }
         func choose(_ title: String) {

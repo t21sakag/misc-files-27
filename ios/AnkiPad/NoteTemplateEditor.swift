@@ -43,7 +43,7 @@ struct NoteTemplateEditor: View {
                 Button(AppText.localized("保存"), action: save).disabled(!canSave).accessibilityIdentifier("template-save")
             }
         }
-        .background { KeyboardActions(enabled: !choosingDeck && !preview && !restoreBrowser && !editingBrowserAppearance && error == nil, actions: keyboardActions) }
+        .keyboardActions(keyboardActions, enabled: !choosingDeck && !preview && !restoreBrowser && !editingBrowserAppearance && error == nil)
     }
     /// Upstream's keys, as far as they belong to one card. Styling has its own place on the page before this one.
     private var keyboardActions: [KeyboardAction] {

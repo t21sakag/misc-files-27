@@ -1230,3 +1230,10 @@
 "%@より後の変更は含まれません。" = "Changes made after %@ are not included.";
 "最後の同期より後の変更は含まれません。" = "Changes made after the last sync are not included.";
 "カードと学習履歴は空になります。" = "Cards and review history will be empty.";
+"コレクションをバックアップしましょう" = "Back up your collection";
+"しばらくバックアップしていません。データを失わないように、今のうちに保存してください。" = "You haven’t backed up your collection in a while. You should do this now to prevent data loss.";
+"今後は表示しない" = "Don’t show again";
+"あとで" = "Later";
+"今後は表示しませんか？" = "Stop showing this reminder?";
+"アプリを削除すると、コレクションと自動バックアップもiPadから消えます。" = "Deleting the app also removes your collection and its automatic backups from this iPad.";
+"AnkiWebのアカウントを削除" = "Remove AnkiWeb account";

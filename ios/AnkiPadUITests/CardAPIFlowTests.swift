@@ -137,7 +137,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser-card-")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         row.press(forDuration: 1)
-        app.buttons["プレビュー"].tap()
+        tapTestMenuAction(titles: ["プレビュー"], in: app)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.staticTexts["AnkiDroid API metadata verified"].waitForExistence(timeout: 30), app.debugDescription)
         let probe = web.buttons["Preview API check"]
@@ -161,7 +161,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20)); search.tap(); search.typeText("Rust")
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser-card-'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 30)); row.press(forDuration: 1); app.buttons["プレビュー"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 30)); row.press(forDuration: 1); tapTestMenuAction(titles: ["プレビュー"], in: app)
         let web = app.webViews.firstMatch
         let toast = web.buttons["Preview native toast"]
         XCTAssertTrue(toast.waitForExistence(timeout: 30)); toast.tap()
@@ -215,7 +215,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         func openPreview() {
             XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
             row.press(forDuration: 1)
-            app.buttons["プレビュー"].tap()
+            tapTestMenuAction(titles: ["プレビュー"], in: app)
             let flags = app.buttons["preview-flags"]
             XCTAssertTrue(flags.waitForExistence(timeout: 30), app.debugDescription)
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: flags)

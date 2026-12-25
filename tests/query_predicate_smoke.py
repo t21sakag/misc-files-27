@@ -50,6 +50,14 @@ for source in ['if custom.isHittable { break }; web.swipeUp()', 'if !save.waitFo
     assert module.swipe_past_search(source) == [], source
 print('PASS: flick-until-hittable searches in native forms rejected before CI')
 
+titles = module.shortcut_titles('KeyboardAction("p", [], AppText.localized("設定")) { open() },\nKeyboardAction("a", .control, AppText.localized("書き出す"), perform: export)\nButton(AppText.localized("保存"))')
+assert titles == {'設定', '書き出す'}, titles
+for source in ['app.buttons["設定"].tap()', 'tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", "書き出す")), in: app)']:
+    assert module.shortcut_title_lookups(source, titles) == [1], source
+for source in ['tapTestMenuAction(titles: ["設定"], in: app)', 'app.navigationBars["設定"].buttons["キャンセル"].tap()', 'app.buttons["保存"].tap()', 'app.buttons["設定を開く"].tap()']:
+    assert module.shortcut_title_lookups(source, titles) == [], source
+print('PASS: buttons found only by a shortcut title rejected before CI; menus, containers and identifiers remain allowed')
+
 dup_source = '''class SampleTests: XCTestCase {
     func foo(_ x: XCUIElementQuery, in y: XCUIElement) {}
     func foo(_ x: XCUIElement, in y: XCUIElement) {}

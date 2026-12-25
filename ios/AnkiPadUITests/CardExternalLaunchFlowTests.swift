@@ -27,7 +27,7 @@ final class CardExternalLaunchFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(denied.label.contains("許可されていません"))
         XCTAssertEqual(app.state, .runningForeground)
         tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
-        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
         let outer = app.switches.matching(identifier: "allow-card-external-launch")
         revealSettingsControl(outer.firstMatch, in: app)
         let toggle = outer.children(matching: .switch).count > 0 ? outer.children(matching: .switch) : outer

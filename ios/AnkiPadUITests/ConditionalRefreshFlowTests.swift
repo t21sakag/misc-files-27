@@ -6,7 +6,7 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
         app.launchArguments += ["--uitest-reminders"]
         app.launch()
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["デッキを作成"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["デッキを作成"], in: app)
         let dialog = app.alerts["デッキを作成"]
         XCTAssertTrue(dialog.waitForExistence(timeout: 20))
         dialog.textFields.firstMatch.tap(); dialog.textFields.firstMatch.typeText("Empty reminder scope")
@@ -20,7 +20,7 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
             guard waitForTestControl(app.buttons.matching(identifier: "collection-menu"), in: app) != nil else { return }
             XCTAssertTrue(counter.exists)
             beforeSettings = counter.value as? String ?? "0"
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
             let link = app.buttons["reminder-open"]
             revealSettingsControl(link, in: app); link.tap()
             openTestReminderForm(in: app)

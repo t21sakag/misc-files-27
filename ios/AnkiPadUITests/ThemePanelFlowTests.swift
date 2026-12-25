@@ -27,7 +27,7 @@ final class ThemePanelFlowTests: StudyFlowTestSupport {
             XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 20), .completed, "Actual \(identifier) pixel: \(pixel())")
         }
         for (title, expected) in [("ダーク", 48), ("ブラック", 0)] {
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
             let mode = app.buttons["app-theme-mode"]
             revealSettingsControl(mode, in: app); mode.tap(); app.buttons["ダーク"].firstMatch.tap()
             let night = app.buttons["night-theme"]

@@ -148,6 +148,10 @@ struct AccountView: View {
                             serverStatusError = nil
                             model.logout()
                         }.accessibilityIdentifier("logout").disabled(model.busy)
+                        if !hasCustomEndpoint(account) {
+                            Link(AppText.localized("AnkiWebのアカウントを削除"), destination: URL(string: "https://ankiweb.net/account/remove-account")!)
+                                .accessibilityIdentifier("account-remove")
+                        }
                     }
                     if hasCustomEndpoint(account) {
                         Section(AppText.localized("独自同期サーバーの証明書")) {

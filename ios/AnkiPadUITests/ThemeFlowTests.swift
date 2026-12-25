@@ -16,7 +16,7 @@ final class ThemeFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30)); app.buttons["note-close"].tap()
         func openSettings() {
             XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
         }
         func pick(_ identifier: String, _ title: String) {
             let picker = app.buttons[identifier]

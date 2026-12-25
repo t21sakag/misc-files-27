@@ -8,7 +8,7 @@ final class CollectionRecoveryFlowTests: TypographyTestSupport {
         tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         tapTestMenuAction(titles: ["バックアップとチェック"], in: app)
         let maintenance = app.collectionViews["maintenance-form"]
-        tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", "今すぐバックアップ")), in: app, form: maintenance)
+        tapTestControl(app.buttons.matching(identifier: "backup-create"), in: app, form: maintenance)
         let share = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "backup-share-"))
         requireTestCondition("A backup is listed", in: app) { share.count >= 1 }
         tapTestControl(app.buttons.matching(identifier: "maintenance-close"), in: app)
@@ -33,5 +33,22 @@ final class CollectionRecoveryFlowTests: TypographyTestSupport {
         _ = waitForTestControl(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "browser-front-", "Recovered note")),
                                in: app, purpose: .observation)
         capture("Note after restoring the backup", in: app)
+    }
+
+    func testBackupIsSuggestedOnceAndLeadsToTheExport() throws {
+        let app = application()
+        try addNote(front: "Worth keeping", in: app)
+        app.terminate()
+        app.launchEnvironment["ANKIPAD_UI_TEST_BACKUP_REMINDER"] = "1"
+        app.launch()
+        guard waitForTestControl(app.alerts, in: app, keyboard: .keep, purpose: .observation) != nil else { return }
+        capture("Backup reminder", in: app)
+        tapTestAlertAction(titles: ["書き出す"], in: app.alerts, application: app)
+        _ = waitForTestControl(app.navigationBars.matching(identifier: "書き出す"), in: app, purpose: .observation)
+        capture("Export after the reminder", in: app)
+        app.terminate()
+        app.launch()
+        _ = waitForTestControl(app.buttons.matching(identifier: "add-note"), in: app)
+        XCTAssertEqual(app.alerts.count, 0, "The reminder waits about two weeks")
     }
 }

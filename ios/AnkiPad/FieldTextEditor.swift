@@ -39,6 +39,29 @@ final class FieldTextView: UITextView {
     var field = 0
     var languageHint: String?
     var appeared: (FieldTextView) -> Void = { _ in }
+    var shortcuts: [KeyboardAction] = []
+    var receiveMedia: ((NSItemProvider, String) -> Void)?
+    /// Control keys also belong to Japanese conversion while it is running.
+    override var keyCommands: [UIKeyCommand]? {
+        (super.keyCommands ?? []) + (markedTextRange == nil ? shortcuts.map { $0.priorityCommand(#selector(performShortcut(_:))) } : [])
+    }
+    @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.perform() }
+    /// Set only when everything on the pasteboard is a picture, a sound or a film.
+    private var pasteboardMedia: [(NSItemProvider, String)]? {
+        let providers = UIPasteboard.general.itemProviders
+        let media = providers.compactMap { provider in ShareProviderFile.mediaType(provider).map { (provider, $0) } }
+        return media.isEmpty || media.count < providers.count ? nil : media
+    }
+    /// A plain text view offers to paste text only, whatever its paste configuration accepts.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(performShortcut(_:)) { return true }
+        if action == #selector(paste(_:)), isEditable, receiveMedia != nil, pasteboardMedia != nil { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+    override func paste(_ sender: Any?) {
+        guard let receiveMedia, let media = pasteboardMedia else { super.paste(sender); return }
+        for (provider, type) in media { receiveMedia(provider, type) }
+    }
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { appeared(self) }
@@ -95,6 +118,8 @@ struct FieldTextEditor: UIViewRepresentable {
     }
     func updateUIView(_ view: FieldTextView, context: Context) {
         context.coordinator.parent = self
+        view.shortcuts = context.environment.fieldShortcuts
+        view.receiveMedia = receiveMedia
         // Replacing text during Japanese conversion would cancel it.
         if view.markedTextRange == nil, view.text != text { view.text = text }
         configure(view)
@@ -117,7 +142,7 @@ struct FieldTextEditor: UIViewRepresentable {
     }
     @MainActor final class Coordinator: NSObject, UITextViewDelegate, UITextPasteDelegate {
         var parent: FieldTextEditor
-        /// Used for both paste and drop.
+        /// Used for a drop, and for pasting text together with files.
         func textPasteConfigurationSupporting(_ textPasteConfigurationSupporting: UITextPasteConfigurationSupporting, transform item: UITextPasteItem) {
             guard let receive = parent.receiveMedia, let type = ShareProviderFile.mediaType(item.itemProvider) else { item.setDefaultResult(); return }
             item.setNoResult()

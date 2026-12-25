@@ -7,7 +7,7 @@ final class ReviewHeaderFlowTests: StudyFlowTestSupport {
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
         func settings() {
-            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); tapTestMenuAction(titles: ["設定"], in: app)
             XCTAssertTrue(app.buttons["settings-save"].waitForExistence(timeout: 20))
         }
         func toggle(_ identifier: String, on: Bool) {

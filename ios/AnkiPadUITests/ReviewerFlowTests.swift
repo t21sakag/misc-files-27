@@ -98,7 +98,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
         tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
-        app.buttons["設定"].tap()
+        tapTestMenuAction(titles: ["設定"], in: app)
         let mode = app.buttons["review-display-mode"]
         revealSettingsControl(mode, in: app)
         mode.tap()

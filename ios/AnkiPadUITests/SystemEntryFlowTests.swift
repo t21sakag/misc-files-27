@@ -8,6 +8,11 @@ final class SystemEntryFlowTests: TypographyTestSupport {
         let picture = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="))
         UIPasteboard.general.setData(picture, forPasteboardType: "public.png")
     }
+    /// The keyboard's paste button is only enabled if the field takes what was copied.
+    /// A synthesized Command-V right after typing never reached the app (51827622739).
+    private func pasteFromKeyboard(_ app: XCUIApplication) {
+        tapTestControl(app.buttons.matching(identifier: "assistantPaste:forEvent:"), in: app, keyboard: .keep)
+    }
     private func showsStoredPicture(_ html: String) -> Bool {
         html.range(of: "<img src=\"[^\":]+\\.png\"", options: .regularExpression) != nil
     }
@@ -19,7 +24,7 @@ final class SystemEntryFlowTests: TypographyTestSupport {
         let fields = app.textViews.matching(identifier: "note-field-0")
         guard let field = typeInEmptyTestField(fields, text: "before", in: app, form: app.collectionViews["note-form"]) else { return }
         func value() -> String { fields.count == 1 ? fields.element.value as? String ?? "" : "" }
-        field.typeKey("v", modifierFlags: .command)
+        pasteFromKeyboard(app)
         requireTestCondition("The picture is stored and shown as a tag", in: app) { value().hasPrefix("before<img") && self.showsStoredPicture(value()) }
         field.typeText("after")
         requireTestCondition("Typing continues behind the picture", in: app) { value().hasPrefix("before<img") && value().hasSuffix(">after") }
@@ -41,7 +46,7 @@ final class SystemEntryFlowTests: TypographyTestSupport {
         guard let visual = waitForTestControl(roots, in: app, purpose: .observation) else { return }
         guard let field = tapTestControl(visual.textViews.matching(NSPredicate(format: "label == %@", "note-field-0")), in: app) else { return }
         field.typeText("before")
-        field.typeKey("v", modifierFlags: .command)
+        pasteFromKeyboard(app)
         requireTestCondition("The page shows the picture", in: app) { visual.images.count == 1 }
         capture("Pasted picture in the visual editor", in: app)
         switchEditor()
@@ -69,7 +74,9 @@ final class SystemEntryFlowTests: TypographyTestSupport {
         func choose(_ title: String) {
             XCUIDevice.shared.press(.home)
             XCTAssertTrue(home.wait(for: .runningForeground, timeout: 20))
-            let icon = home.icons.matching(NSPredicate(format: "identifier == %@ AND (value == nil OR value != %@)", "AnkiPad", "Widget"))
+            // The Dock also suggests the app which was open last.
+            let icon = home.otherElements.matching(identifier: "Home screen icons").icons
+                .matching(NSPredicate(format: "identifier == %@ AND (value == nil OR value != %@)", "AnkiPad", "Widget"))
             guard let shown = waitForTestControl(icon, in: home, keyboard: .keep) else { return }
             shown.press(forDuration: 1.3)
             capture("Home Screen menu", in: home)

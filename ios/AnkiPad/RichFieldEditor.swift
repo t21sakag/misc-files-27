@@ -66,6 +66,18 @@ struct RichFieldEditor: View {
         Button { commands.perform(command) } label: { Image(systemName: icon).frame(minWidth: 28, minHeight: 32) }.accessibilityLabel(label)
     }
 }
+private final class ShortcutWebView: WKWebView {
+    var shortcuts: [KeyboardAction] = []
+    /// The page's text input is a view of its own inside the scroll view.
+    private var converting: Bool { scrollView.subviews.contains { ($0 as? UITextInput)?.markedTextRange != nil } }
+    override var keyCommands: [UIKeyCommand]? {
+        (super.keyCommands ?? []) + (converting ? [] : shortcuts.map { $0.priorityCommand(#selector(performShortcut(_:))) })
+    }
+    @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.perform() }
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        action == #selector(performShortcut(_:)) || super.canPerformAction(action, withSender: sender)
+    }
+}
 private struct RichFieldWebView: UIViewRepresentable {
     @Binding var text: String
     let media: URL
@@ -96,7 +108,7 @@ private struct RichFieldWebView: UIViewRepresentable {
     document.addEventListener('drop',event=>receive(event,event.dataTransfer));})();
     """
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> ShortcutWebView {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(MediaHandler(root: media), forURLScheme: "ankimedia")
         configuration.userContentController.add(context.coordinator, name: "fieldChanged")
@@ -106,7 +118,7 @@ private struct RichFieldWebView: UIViewRepresentable {
         }
         context.coordinator.receiveMedia = receiveMedia
         context.coordinator.commands = commands
-        let view = WKWebView(frame: .zero, configuration: configuration)
+        let view = ShortcutWebView(frame: .zero, configuration: configuration)
         view.accessibilityIdentifier = label + "-web"
         view.navigationDelegate = context.coordinator
         view.isOpaque = false
@@ -125,7 +137,8 @@ private struct RichFieldWebView: UIViewRepresentable {
         """, baseURL: URL(string: "ankimedia://collection/"))
         return view
     }
-    func updateUIView(_ view: WKWebView, context: Context) {
+    func updateUIView(_ view: ShortcutWebView, context: Context) {
+        view.shortcuts = context.environment.fieldShortcuts
         view.accessibilityIdentifier = label + "-web"
         context.coordinator.text = $text
         context.coordinator.receiveMedia = receiveMedia
@@ -138,7 +151,7 @@ private struct RichFieldWebView: UIViewRepresentable {
         context.coordinator.capitalize = capitalize
         if needsUpdate { context.coordinator.apply(view) }
     }
-    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ view: ShortcutWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "fieldChanged")
         view.stopLoading()
     }
