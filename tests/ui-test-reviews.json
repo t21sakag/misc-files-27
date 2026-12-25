@@ -14630,6 +14630,340 @@
         }
       ],
       "checked_at": "2026-12-25T22:14:52.002768+00:00"
+    },
+    {
+      "id": "20261226-keyboard-click-and-card-zoom",
+      "covers": [
+        [
+          51856709837,
+          1
+        ],
+        [
+          51856719058,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            51856709837,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Four of seven cases passed in 2262 s. The fifth was running when the step reached its limit of 40 minutes. No assertion failed."
+        },
+        {
+          "attempt": [
+            51856719058,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Six of seven cases passed. The seventh double tapped beside a button in the middle of the card, and WebKit pressed that button. The same tap also zoomed the card although an action was bound to it, which is a defect of the application found by this run."
+        }
+      ],
+      "root_cause": "A suite of long browser cases was not measured before it was put together. The gesture case assumed an empty middle of a card which has buttons there. In the application, WebKit kept its double tap zoom beside the bound action, and positions were computed from the unzoomed page.",
+      "common_resolution": "The browser suite is split. The gesture case taps an empty place beside a plain line and checks that the card keeps its size. The bound double tap now comes before the zoom of WebKit, and positions refer to the visible part of the page. Parallel runs of the same source also led to: Control-Return left to the editor in both editors, a visible test picture, and a cursor which is not published during an update.",
+      "next_scope": [
+        "KeyboardShortcutFlowTests/testNoteAndCardEditorKeys",
+        "KeyboardShortcutFlowTests/testControlReturnSavesFromTheVisualEditor",
+        "KeyboardShortcutFlowTests/testCardEditorKeysReachNewCardsNameAndStyling",
+        "SystemEntryFlowTests/testPictureInTheVisualEditorIsStored",
+        "CardGestureFlowTests/testDoubleTapAndTwoFingerTapRunTheirActions",
+        "BrowserToolsFlowTests/testFlagNameCancelEmptySaveAndRelaunchKeepNumericSearch",
+        "BrowserToolsFlowTests/testBrowserPreviewAllResultsAndContextStartKeepBothCards",
+        "BrowserSearchHistoryFlowTests/testCommittedSearchHistoryReuseCancelAndRelaunch"
+      ],
+      "evidence": [
+        {
+          "reference": "run:51856709837/job-160321963102.log",
+          "sha256": "4d7a67aa55854edcfdd0e75a52cfc679d5f182b005733ccfbb7b17db509ebc61"
+        },
+        {
+          "reference": "run:51856719058/job-160321992224.log",
+          "sha256": "e2240a7b91232788b5b079c7e6ec1f5476d18f31f1e13f680b261d133c3459c3"
+        },
+        {
+          "reference": "run:51856719058/diag/ui-diagnostics/test-summary.json",
+          "sha256": "83b200202f984f7f826d4fbc084ca4effc807866c7296a909f5893184eca3282"
+        },
+        {
+          "reference": "run:51856719058/diag/ui-diagnostics/runner-load.json",
+          "sha256": "4856d23e11af4d286730f65eafb6f0b0dea8b15f7a1d8a15b0fcb122442ab854"
+        },
+        {
+          "reference": "run:51856719058/diag/ui-diagnostics/screenshots/49E82BE0-35FB-47CA-A7E8-B236D94E8D9A.txt",
+          "sha256": "aeb113dee3cd0444231e431e83328f3847072a3d3a250ea46975b5ab02487d4c"
+        },
+        {
+          "reference": "run:51856719058/diag/screenshots/3554FC8D-2B13-473F-8438-CB2EEFFB37B3.mp4",
+          "sha256": "0d6bc29ab6933ef44eecd70da7df7e5a2ba2bf1dfa27b356696b63a12175b6cc"
+        },
+        {
+          "reference": "run:51856719058/logs/app-1.txt",
+          "sha256": "2e43eedfe008523f6bef156bbc0ddc9448001b8aeb6a3a275130c430baae352c"
+        },
+        {
+          "reference": "run:51856691844/job-160321906656.log",
+          "sha256": "726f32c00764c00b502cbf6ac3ef3840801302486b243f407e401c4575d1141c"
+        },
+        {
+          "reference": "run:51856691844/diag/ui-diagnostics/test-summary.json",
+          "sha256": "02687e75c1c49a65df5d4b0a65f28dba346b5e146bcba90eba3ee0e3c0420e71"
+        },
+        {
+          "reference": "run:51856691844/diag/ui-diagnostics/widget-diagnostics/live.log",
+          "sha256": "38fcbe61fff62fe52133d62d15a30ba9dadb79a9c428fb408961063f34d42dc6"
+        },
+        {
+          "reference": "run:51856691844/diag/screenshots/F56D0ED8-ABFA-4A42-B0B7-F20C0DC53953.mp4",
+          "sha256": "878535c605f147f6f6a7387211a5b2d6696190b500ef75e3e515696d713241a1"
+        },
+        {
+          "reference": "run:51856691844/logs/app-1.txt",
+          "sha256": "a17eb3d88085758885b02fb0f58f459ff0c5b00992b33ced195e39a3dab0c525"
+        },
+        {
+          "reference": "run:51856700983/job-160321934636.log",
+          "sha256": "e2181133e181dd858807500f190b3ef71c832611032ea33db941fa461e75f717"
+        },
+        {
+          "reference": "run:51856700983/diag/ui-diagnostics/test-summary.json",
+          "sha256": "99f9601f1644df75ffa76eef1feb802b2e20764a254390ddc93d5580ff558fe4"
+        },
+        {
+          "reference": "run:51856700983/diag/ui-diagnostics/screenshots/250FB656-433B-4246-B189-E5AADF92562E.txt",
+          "sha256": "655cef8bb78867787547f9a74a20567ef0722e1c0fcc64cf4f12c50ad32802fc"
+        },
+        {
+          "reference": "run:51856700983/diag/screenshots/737C1E52-146C-4775-B077-7D41193759EE.png",
+          "sha256": "34336495d542582a75e2fa3a8dc715865858fcc3a826b97e131c0e983c53cef0"
+        }
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: no label matching changed. The menu entries of the editor and of the gesture page are matched by their complete titles as before.",
+        "foreground_scope": "Checked: the new visual editor case finds its field inside the web view of field 0, as the existing picture case does.",
+        "unique_reads_and_actions": "Changed: the double tap had aimed at the computed middle of a card which has two buttons there. The recording shows the toast of the left button before the zoom. The rule now asks for an empty part at the height of a plain line near the side.",
+        "live_state": "Changed: the hierarchy shows the field value \"before\" followed by U+FFFC, so the picture was on the page while no image element existed. The copied picture was one pixel large. It is 48 pixels now and the text itself is read.",
+        "keyboard_and_scroll": "Changed: Control-Return reached the window in both runs, yet neither pressesBegan nor a command of the field ran, unlike Control-S in the same field. A public report with a debugger trace names the recognizer keyPressClickDriver of the text view as the taker. The application turns it off where the key is its own. The workaround of the last review did nothing and is removed.",
+        "environment": "Changed: the browser suite needs more than 40 minutes (four cases took 2262 s). It is two suites now; the three cases without a result run next. No wait or limit was raised.",
+        "first_failure_evidence": "Followed: hierarchy, recording, live log and the output of the application were read before any change. For the double tap it stays open whether the recognizer fired; the application now writes one line for each whole-card gesture.",
+        "failure_classification": "Followed: Control-Return, the zoom under a bound double tap and the published cursor are defects of the application. The tapped place, the one pixel picture and the suite length are defects of the tests. The two pages which had hung or failed to close passed (169.8 s, 103.6 s, 361.2 s and 443.1 s).",
+        "runtime_warnings": "Changed: one warning in testNoteAndCardEditorKeys. A field which the list added while drawing took the cursor at once and published it. It waits for the next turn now.",
+        "device_evidence": "Unchanged: the hardware keyboard, several fingers on glass, and pasting from another application remain for a device."
+      },
+      "files": {
+        "tests/ui-test-rules.json": "41472851d79bb0eaef0dcb684379f7477a08d303145bc5116faba8986c422f60",
+        "scripts/check-ui-query-predicates.py": "0c5619b5d17f656e600438f65ff74e7a3738d0bc4935db8c4430cc58bdac273b",
+        "scripts/ui_fixtures.py": "4ba88e733c059d2714c86a479abe3a0d084444f6c4d4d9eb2c57ff206b6c779e",
+        "scripts/ui-prerequisites.py": "3ac43cce7c8c23dc85804f5fde83c0d6f36e65911b363b4194b35285728aa861",
+        "scripts/select-ui-tests.py": "7f1e1fd7dea2dc898279092325cda1d797e04db72362a9e78c994279cc79b962",
+        ".github/workflows/ipa.yml": "827ab95d16035da59c395457f138b64ab34715246d5898575bcc19603e21c271",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "43be040f0b4a1fbc56f2fcefc4f85c005cd98b3c0699cc89f8799866c77acfa2",
+        "ios/AnkiPadUITests/KeyboardShortcutFlowTests.swift": "cbf19a975ae8b529d1d3cc47485f3070c437f405ce3724b2b0f1ca8cdb07dff0",
+        "ios/AnkiPadUITests/SystemEntryFlowTests.swift": "ae00940c4913e887aeb398dca9edd7b8b13878838ee46815c730eac13ec6dc99",
+        "ios/AnkiPadUITests/CardGestureFlowTests.swift": "451bd5e910bac274508cbc0c4000dc36101c3d4f9f80b07b68ccf6850ed25703",
+        "ios/AnkiPad/KeyboardActions.swift": "e25511567b19e42b2acf45b6c2e27a67c2e86c1658e3cacb0ebe341edfb8064a",
+        "ios/AnkiPad/KeyCommandTrace.swift": "e5d290483a628e3205cb8988270d38f07cb5261c2bb39776ecebb2062a849081",
+        "ios/AnkiPad/FieldTextEditor.swift": "cf31f6a7800afe978067b9dea3b75dabf6dbdcacd9a5914206eea449c1bfc252",
+        "ios/AnkiPad/RichFieldEditor.swift": "378e2efe6b58a63473b5b1e1e5672782f9a450328cf214dc097944c7f6ddb4c1",
+        "ios/AnkiPad/ReviewerWebView.swift": "717a07bb147baec1a899ffaa76b3f639acd2c2c67a62c7df6e14c7c34fea142f"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "42cec978f28ae5a85a6dd17224b61ffe26be05339558721da833d496a5e0bd36"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a2c8c8073dd9ddf908c88d27c3e14f9eadc80a369fcebedf4019fc7506ebbb8c"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9f8ad9e2a051cb14e7d654f5a2f1eb7f9298de06489c79341e6412425fc08289"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e04a3fb8fb09d0886be5993b4b1cf78b9347e320b8e1d3bfd350b0e80767c1b"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e49d7931395fca82e2d65448147789b3e0f1b45debed40e5ae8199fd44256c25"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9504f54488b5288ed5ffa46763f27f53434949b4d26fd1a5505df71faea3dae0"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        },
+        {
+          "name": "presentation_bindings",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6038f7707eb03a55892d21f2699374134688114d6c1476ff658db61337030d24"
+        },
+        {
+          "name": "runner_load",
+          "argv": [
+            "python3",
+            "tests/runner_load_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4705078416f8b780ca57a97150e5c07dbe3e6369c67fa46564f448821819bfe2"
+        },
+        {
+          "name": "ui_types",
+          "argv": [
+            "python3",
+            "scripts/check-ui-test-types.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d34aab0391ff5e5bbea1d73c9d52cf3c1fe80635c777df2e4d02c8017db55d"
+        },
+        {
+          "name": "touch_bridge",
+          "argv": [
+            "node",
+            "tests/review_touch_bridge_smoke.js"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9429732dd1c494e20bb80d8d68809a3f9784b44dd1d69b39588f3a3796308525"
+        }
+      ],
+      "checked_at": "2026-12-25T23:51:34.607235+00:00"
     }
   ]
 }
