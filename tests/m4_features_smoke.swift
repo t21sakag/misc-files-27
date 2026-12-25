@@ -15,7 +15,12 @@ enum AppText {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        precondition(ReviewerFrameStyle.allCases.map(\.rawValue) == ["none", "card", "box"])
+        precondition(ReviewerFrameStyle.allCases.map(\.rawValue) == ["card", "box"])
+        precondition(ReviewerFrameStyle.resolve("none") == .box)
+        precondition(ReviewerFrameStyle.resolve("box") == .box)
+        precondition(ReviewerFrameStyle.resolve("card") == .card)
+        precondition(ReviewerFrameStyle.resolve(nil) == .card)
+        precondition(ReviewerFrameStyle.resolve("unknown") == .card)
         precondition(ReviewerFrameStyle.card.title == "カード枠")
         precondition(ReviewerToolbarPosition.allCases.map(\.rawValue) == ["top", "bottom", "none"])
         precondition(ReviewerToolbarPosition.bottom.title == "下部")

@@ -2,6 +2,47 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+enum SyncServerStatus: String {
+    case noChanges = "NO_CHANGES"
+    case normalSync = "NORMAL_SYNC"
+    case fullSync = "FULL_SYNC"
+    case unknown
+    var title: String {
+        switch self {
+        case .noChanges: AppText.localized("サーバーと一致しています")
+        case .normalSync: AppText.localized("通常の同期が必要です")
+        case .fullSync: AppText.localized("一方向同期の確認が必要です")
+        case .unknown: AppText.localized("同期状態を確認できませんでした")
+        }
+    }
+}
+
+extension StudyModel {
+    private static let lastCustomEndpointKey = "lastCustomSyncEndpoint"
+    func lastCustomSyncEndpoint() -> String {
+        UserDefaults.standard.string(forKey: profilePreferenceKey(Self.lastCustomEndpointKey)) ?? ""
+    }
+    func rememberCustomSyncEndpoint(_ endpoint: String?) {
+        let trimmed = endpoint?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else { return }
+        UserDefaults.standard.set(trimmed, forKey: profilePreferenceKey(Self.lastCustomEndpointKey))
+    }
+    func checkSyncServerStatus() async throws -> SyncServerStatus {
+        guard let account else { return .unknown }
+        let pem = (account.endpoint?.isEmpty == false) ? CustomSyncCertificateStore.pem() : nil
+        try await engine.applyCustomSyncCertificate(pem)
+        let response = try await engine.longCall("SyncService.SyncStatus", account.request)
+        if let newEndpoint = response["newEndpoint"] as? String, !newEndpoint.isEmpty, newEndpoint != account.endpoint {
+            var updated = account
+            updated.endpoint = newEndpoint
+            try? AccountStore.save(updated, profileID: currentProfileID)
+            self.account = updated
+            rememberCustomSyncEndpoint(newEndpoint)
+        }
+        return SyncServerStatus(rawValue: response["required"] as? String ?? "") ?? .unknown
+    }
+}
+
 struct AccountView: View {
     @ObservedObject var model: StudyModel
     @Environment(\.dismiss) private var dismiss
@@ -77,6 +118,7 @@ struct AccountView: View {
                         .accessibilityIdentifier("account-check-server-status")
                         Button(AppText.localized("今すぐ同期")) { dismiss(); model.synchronize() }.disabled(model.busy)
                         Button(AppText.localized("ログアウト"), role: .destructive) {
+                            model.rememberCustomSyncEndpoint(account.endpoint)
                             endpoint = account.endpoint ?? model.lastCustomSyncEndpoint()
                             serverStatus = nil
                             serverStatusError = nil
