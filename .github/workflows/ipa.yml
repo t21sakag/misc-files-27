@@ -182,6 +182,7 @@ jobs:
       - name: Test case partition and compiled product transfer
         run: |
           python3 tests/ui_batch_transfer_smoke.py
+          python3 tests/runner_load_smoke.py
           python3 tests/collection_page_scan_smoke.py
           python3 tests/ui_batch_runner_smoke.py
           python3 tests/notification_preflight_smoke.py
@@ -255,13 +256,6 @@ jobs:
           else
             echo 'build=false' >> "$GITHUB_OUTPUT"
           fi
-      # A booting simulator slows cache restoration and a cold native build.
-      # When the engine must be built, the prerequisite check boots it later.
-      - name: Boot simulator in the background when no native build is needed
-        if: env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all' && steps.native-plan.outputs.build != 'true'
-        env:
-          SIMULATOR_ID: ${{ steps.ui-simulator.outputs.simulator }}
-        run: xcrun simctl bootstatus "$SIMULATOR_ID" -b > build/simulator-boot.log 2>&1 &
       - name: Get pinned dependencies
         if: steps.native-plan.outputs.build == 'true'
         run: |
@@ -612,21 +606,13 @@ jobs:
           cd ios
           xcodegen generate
           echo "simulator=$SIMULATOR_ID" >> "$GITHUB_OUTPUT"
-      - name: Check simulator and external UI prerequisites
-        id: ui-prerequisites
-        if: env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
-        env:
-          SIMULATOR_ID: ${{ steps.ui-prepare.outputs.simulator }}
-        run: |
-          xcrun simctl bootstatus "$SIMULATOR_ID" -b
-          if [ -f build/occlusion-fixture.png ]; then xcrun simctl addmedia "$SIMULATOR_ID" build/occlusion-fixture.png; fi
-          python3 scripts/ui-prerequisites.py --simulator "$SIMULATOR_ID" --selections build/ui-test-arguments.txt
       - name: Restore identical generated project and fixture timestamps
         if: env.CI_MODE == 'full' || env.CI_MODE == 'ui'
         run: python3 scripts/xcode-input-mtimes.py restore
       - name: Build signed simulator app and UI test targets
         id: ui-build
         if: env.CI_MODE == 'full' || env.CI_MODE == 'ui'
+        timeout-minutes: 20
         env:
           SIMULATOR_ID: ${{ steps.ui-prepare.outputs.simulator }}
         run: |
@@ -674,6 +660,19 @@ jobs:
             build/ui-products.tar.gz
             build/ui-products.json
           retention-days: 7
+      # The first boot of a new simulator can starve the runner for minutes, so
+      # it starts only after the build and must settle before the tests.
+      - name: Check simulator and external UI prerequisites
+        id: ui-prerequisites
+        if: env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
+        timeout-minutes: 15
+        env:
+          SIMULATOR_ID: ${{ steps.ui-prepare.outputs.simulator }}
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b 2>&1 | tee build/simulator-boot.log
+          python3 scripts/wait-for-idle-runner.py --output build/runner-load.json
+          if [ -f build/occlusion-fixture.png ]; then xcrun simctl addmedia "$SIMULATOR_ID" build/occlusion-fixture.png; fi
+          python3 scripts/ui-prerequisites.py --simulator "$SIMULATOR_ID" --selections build/ui-test-arguments.txt
       - name: Execute selected UI cases without rebuilding
         if: env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
         # End a stalled test before the job limit so its evidence is still uploaded.
@@ -760,6 +759,10 @@ jobs:
             build/booted-before-tests.json
             build/ui-prerequisites.json
             build/booted-after-tests.json
+            build/runner-load.json
+            build/simulator-boot.log
+            build/simulator-build.json
+            build/simulator-build.log
             build/screenshots/manifest.json
             build/screenshots/*.txt
             build/screenshots/*.ips
