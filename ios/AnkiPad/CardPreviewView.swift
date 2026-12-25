@@ -72,6 +72,7 @@ struct CardPreviewView: View {
     @State private var scriptEvents: [CardScriptEvent] = []
     @State private var loadGeneration = UUID()
     @AppStorage("previewKeyboardConfiguration") private var previewKeyboardData = Data()
+    @AppStorage("reviewGamepadConfiguration") private var gamepadData = Data()
     init(model: StudyModel, request: CardPreviewRequest) {
         self.model = model
         self.request = request
@@ -81,8 +82,8 @@ struct CardPreviewView: View {
         NavigationStack {
             VStack {
                 if let card {
-                    ReviewerWebView(html: answer ? answerHTML ?? card.rendering.answer : card.rendering.question, css: card.rendering.css,
-                        cardID: card.id, ordinal: card.ordinal, typing: card.typing, hideAudioButtons: card.options.hideAudioButtons,
+                    ReviewerWebView(html: answer ? answerHTML ?? card.rendering.answer : TypedAnswerMarkup.replace(in: card.rendering.question, with: ""), css: card.rendering.css,
+                        cardID: card.id, ordinal: card.ordinal, typing: nil, hideAudioButtons: card.options.hideAudioButtons,
                         typedAnswer: $typed, answer: answer, media: model.engine.media,
                         playTag: { isAnswer, offset in
                             let tags = isAnswer ? card.rendering.answerAV : card.rendering.questionAV
@@ -118,6 +119,7 @@ struct CardPreviewView: View {
                 else { ProgressView() }
             }
             .background { previewKeyboardCommands }
+            .background { previewGamepadCommands }
             .overlay(alignment: .bottom) {
                 if let toast {
                     Text(toast).multilineTextAlignment(.center).padding()
@@ -315,10 +317,15 @@ struct CardPreviewView: View {
             ForEach(configuration.bindings) { binding in
                 Button(binding.action.title) { performPreviewAction(binding.action) }
                     .keyboardShortcut(binding.shortcut)
-                    .disabled(binding.action == .none || card == nil || busy || editor != nil || tagRequest != nil
-                        || (!answer && card?.typing != nil && !binding.worksWhileTyping))
+                    .disabled(binding.action == .none || card == nil || busy || editor != nil || tagRequest != nil)
             }
         }.frame(width: 0, height: 0).clipped().opacity(0).accessibilityHidden(true)
+    }
+    private var previewGamepadCommands: some View {
+        let configuration = ReviewGamepadConfiguration.load(gamepadData)
+        return ReviewGamepadInput(enabled: configuration.enabled && visible && card != nil && !busy && editor == nil && tagRequest == nil && scenePhase == .active) {
+            performPreviewAction(configuration.previewAction(for: $0))
+        }.frame(width: 0, height: 0).accessibilityHidden(true)
     }
     private func performPreviewAction(_ action: PreviewAction) {
         guard visible, let card, !busy, editor == nil, tagRequest == nil else { return }

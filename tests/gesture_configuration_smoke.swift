@@ -46,6 +46,15 @@ import Foundation
         let customKeyboard = ReviewKeyboardConfiguration.load(try JSONEncoder().encode(keyboard))
         precondition(customKeyboard.custom == keyboard.custom && customKeyboard.custom?.map(\.isValid) == [true, false])
         precondition(customKeyboard.custom?.first?.title == "Option＋K")
+        let arrow = CustomReviewKey(character: "", named: .upArrow, shift: true, action: ReviewGestureAction.undo)
+        let function = CustomReviewKey(character: "", named: .f12, action: ReviewGestureAction.replay)
+        precondition(arrow.isValid && arrow.title == "Shift＋↑" && !arrow.worksWhileTyping && function.title == "F12" && function.worksWhileTyping)
+        precondition(NamedReviewKey.allCases.compactMap(\.functionNumber) == Array(1...12))
+        keyboard.custom = [arrow, function]
+        let restoredKeys = ReviewKeyboardConfiguration.load(try JSONEncoder().encode(keyboard))
+        precondition(restoredKeys.custom == [arrow, function])
+        let earlierKey = #"{"actions":{},"custom":[{"id":"11111111-1111-4111-8111-111111111111","character":"k","control":false,"option":true,"shift":false,"command":false,"action":"deleteNote"}]}"#
+        precondition(ReviewKeyboardConfiguration.load(Data(earlierKey.utf8)).custom?.first?.title == "Option＋K", "Keys saved by earlier builds still decode")
         precondition(ReviewKeyboardConfiguration.load(Data(#"{"actions":{"r":"user9"}}"#.utf8)).action(for: .r) == .user9, "Earlier saved keys still decode")
         precondition(Set(ReviewKey.allCases.map(\.rawValue)).count == ReviewKey.allCases.count)
         var gamepad = ReviewGamepadConfiguration.load(Data("invalid".utf8))
@@ -55,6 +64,11 @@ import Foundation
         let earlier = ReviewGamepadConfiguration.load(Data(#"{"enabled":true,"actions":{"y":"undo"}}"#.utf8))
         precondition(earlier.enabled && earlier.action(for: .a) == .flipOrGood && earlier.action(for: .b) == .flipOrAgain && earlier.action(for: .y) == .undo,
                      "Settings saved before the layout change keep their buttons")
+        precondition(gamepad.previewAction(for: .left) == .previousCard && gamepad.previewAction(for: .right) == .nextCard && gamepad.previewAction(for: .a) == .none)
+        precondition(earlier.previewAction(for: .left) == .previousCard, "Settings saved before preview buttons still decode")
+        gamepad.preview = [ReviewGamepadButton.a.rawValue: .toggleSide]
+        let restoredPad = ReviewGamepadConfiguration.load(try JSONEncoder().encode(gamepad))
+        precondition(restoredPad.previewAction(for: .a) == .toggleSide)
         gamepad.enabled = true
         gamepad.actions[ReviewGamepadButton.a.rawValue] = ReviewGestureAction.none
         gamepad.actions[ReviewGamepadButton.leftTrigger.rawValue] = .user9

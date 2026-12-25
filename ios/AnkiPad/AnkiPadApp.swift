@@ -710,7 +710,7 @@ struct StudyCongratsInfo: Equatable {
     /// As upstream's standard study screen, the question names the note first.
     func askToDeleteCurrentNote() {
         guard let card, !busy else { return }
-        let text = (try? LegacySpeechText.parse(card.rendering.question, localized: false))?.map(\.text).joined(separator: " ") ?? ""
+        let text = (try? LegacySpeechText.parse(TypedAnswerMarkup.replace(in: card.question, with: ""), localized: false))?.map(\.text).joined(separator: " ") ?? ""
         noteDeletion = NoteDeletionRequest(cardKey: card.mutationKey, question: text.count > 200 ? String(text.prefix(200)) + "…" : text)
     }
     func deleteNote(_ request: NoteDeletionRequest) {

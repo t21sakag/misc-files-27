@@ -65,19 +65,49 @@ enum ReviewKey: String, CaseIterable, Identifiable {
         }
     }
 }
+/// Keys without a character of their own.
+enum NamedReviewKey: String, Codable, CaseIterable, Identifiable {
+    case upArrow, downArrow, leftArrow, rightArrow, tab, escape, delete, home, end, pageUp, pageDown
+    case f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .upArrow: "↑"; case .downArrow: "↓"; case .leftArrow: "←"; case .rightArrow: "→"
+        case .tab: "Tab"; case .escape: "Esc"; case .delete: "Delete"; case .home: "Home"; case .end: "End"
+        case .pageUp: "Page Up"; case .pageDown: "Page Down"
+        default: rawValue.uppercased()
+        }
+    }
+    /// The other keys move or edit the text of a typed answer.
+    var worksWhileTyping: Bool { functionNumber != nil || [.escape, .pageUp, .pageDown].contains(self) }
+    var functionNumber: Int? { rawValue.hasPrefix("f") ? Int(rawValue.dropFirst()) : nil }
+    #if os(iOS) || ANKIPAD_PARSE_UI
+    var equivalent: KeyEquivalent {
+        switch self {
+        case .upArrow: .upArrow; case .downArrow: .downArrow; case .leftArrow: .leftArrow; case .rightArrow: .rightArrow
+        case .tab: .tab; case .escape: .escape; case .delete: .delete; case .home: .home; case .end: .end
+        case .pageUp: .pageUp; case .pageDown: .pageDown
+        default: KeyEquivalent(Character(UnicodeScalar(UInt16(0xF703 + (functionNumber ?? 1))) ?? " ")) // NSF1FunctionKey is 0xF704
+        }
+    }
+    #endif
+}
 /// A key which is not in the fixed list, entered in settings.
 struct CustomReviewKey<Action: Codable & Equatable>: Codable, Equatable, Identifiable {
     var id = UUID()
     var character: String
+    /// Used instead of the character; absent in settings saved by earlier builds.
+    var named: NamedReviewKey?
     var control = false
     var option = false
     var shift = false
     var command = false
     var action: Action
-    var isValid: Bool { character.count == 1 && !character.unicodeScalars.contains { CharacterSet.whitespacesAndNewlines.contains($0) } }
+    var isValid: Bool { named != nil || character.count == 1 && !character.unicodeScalars.contains { CharacterSet.whitespacesAndNewlines.contains($0) } }
     var title: String {
-        (control ? "Ctrl＋" : "") + (option ? "Option＋" : "") + (shift ? "Shift＋" : "") + (command ? "Command＋" : "") + character.uppercased()
+        (control ? "Ctrl＋" : "") + (option ? "Option＋" : "") + (shift ? "Shift＋" : "") + (command ? "Command＋" : "") + (named?.title ?? character.uppercased())
     }
+    var worksWhileTyping: Bool { control || option || command || named?.worksWhileTyping == true }
     #if os(iOS) || ANKIPAD_PARSE_UI
     var shortcut: KeyboardShortcut {
         var modifiers: EventModifiers = []
@@ -85,7 +115,7 @@ struct CustomReviewKey<Action: Codable & Equatable>: Codable, Equatable, Identif
         if option { modifiers.insert(.option) }
         if shift { modifiers.insert(.shift) }
         if command { modifiers.insert(.command) }
-        return KeyboardShortcut(KeyEquivalent(Character(character.lowercased())), modifiers: modifiers)
+        return KeyboardShortcut(named?.equivalent ?? KeyEquivalent(Character(character.lowercased())), modifiers: modifiers)
     }
     #endif
 }
@@ -103,7 +133,7 @@ struct ReviewKeyboardConfiguration: Codable, Equatable {
     var bindings: [KeyBinding] {
         let added = (custom ?? []).filter(\.isValid)
         let taken = Set(added.map(\.shortcut))
-        var result = added.map { KeyBinding(id: $0.id.uuidString, shortcut: $0.shortcut, action: $0.action, worksWhileTyping: $0.control || $0.option || $0.command) }
+        var result = added.map { KeyBinding(id: $0.id.uuidString, shortcut: $0.shortcut, action: $0.action, worksWhileTyping: $0.worksWhileTyping) }
         for key in ReviewKey.allCases where !taken.contains(key.shortcut) {
             let typing = key == .enter || key.rawValue.hasPrefix("control") || [.f5, .pageUp, .pageDown].contains(key)
             result.append(KeyBinding(id: key.rawValue, shortcut: key.shortcut, action: action(for: key), worksWhileTyping: typing))
@@ -204,7 +234,7 @@ struct PreviewKeyboardConfiguration: Codable, Equatable {
     var bindings: [KeyBinding] {
         let added = (custom ?? []).filter(\.isValid)
         let taken = Set(added.map(\.shortcut))
-        var result = added.map { KeyBinding(id: $0.id.uuidString, shortcut: $0.shortcut, action: $0.action, worksWhileTyping: $0.control || $0.option || $0.command) }
+        var result = added.map { KeyBinding(id: $0.id.uuidString, shortcut: $0.shortcut, action: $0.action, worksWhileTyping: $0.worksWhileTyping) }
         for key in PreviewKey.allCases where !taken.contains(key.shortcut) {
             result.append(KeyBinding(id: key.rawValue, shortcut: key.shortcut, action: action(for: key), worksWhileTyping: key == .enter || key.rawValue.hasPrefix("control")))
             if key == .star { result.append(KeyBinding(id: "star-shift", shortcut: KeyboardShortcut("*", modifiers: .shift), action: action(for: key), worksWhileTyping: false)) }
@@ -274,8 +304,14 @@ private struct CustomReviewKeySection<Action: Codable & Hashable & Identifiable>
             ForEach($keys) { $key in
                 VStack(alignment: .leading) {
                     HStack {
-                        TextField(AppText.localized("キー（1文字）"), text: Binding(get: { key.character }, set: { key.character = String($0.suffix(1)) }))
-                            .textInputAutocapitalization(.never).autocorrectionDisabled().frame(maxWidth: 120)
+                        Picker(AppText.localized("キーの種類"), selection: $key.named) {
+                            Text(AppText.localized("文字")).tag(NamedReviewKey?.none)
+                            ForEach(NamedReviewKey.allCases) { Text($0.title).tag(NamedReviewKey?.some($0)) }
+                        }.labelsHidden().accessibilityIdentifier(identifier + "-kind")
+                        if key.named == nil {
+                            TextField(AppText.localized("キー（1文字）"), text: Binding(get: { key.character }, set: { key.character = String($0.suffix(1)) }))
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().frame(maxWidth: 120)
+                        }
                         Picker(key.title, selection: $key.action) { ForEach(actions) { Text($0[keyPath: actionTitle]).tag($0) } }
                     }
                     HStack {

@@ -1156,3 +1156,6 @@
 "手動で非表示にしたカード" = "Manually Buried Cards";
 "関連カードとして非表示になったカード" = "Buried Siblings";
 "すべての非表示カード" = "All Buried Cards";
+"キーの種類" = "Key type";
+"プレビューのボタン割り当て" = "Preview button assignments";
+"文字" = "Character";

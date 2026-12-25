@@ -22,8 +22,14 @@ enum ReviewGamepadButton: String, CaseIterable, Identifiable {
 struct ReviewGamepadConfiguration: Codable {
     var enabled = false
     var actions: [String: ReviewGestureAction] = [:]
+    /// Optional so that configurations saved by earlier builds still decode.
+    var preview: [String: PreviewAction]?
     private var layout: Int? = 2
     func action(for button: ReviewGamepadButton) -> ReviewGestureAction { actions[button.rawValue] ?? button.defaultAction }
+    /// As upstream, only the pad's left and right are assigned at first.
+    func previewAction(for button: ReviewGamepadButton) -> PreviewAction {
+        preview?[button.rawValue] ?? (button == .left ? .previousCard : button == .right ? .nextCard : .none)
+    }
     static func load(_ data: Data? = UserDefaults.standard.data(forKey: "reviewGamepadConfiguration")) -> Self {
         guard let data, var value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
         if value.layout == nil {
@@ -45,6 +51,13 @@ struct ReviewGamepadSettingsView: View {
                 ForEach(ReviewGamepadButton.allCases) { button in
                     Picker(button.title, selection: Binding(get: { configuration.action(for: button) }, set: { configuration.actions[button.rawValue] = $0 })) {
                         ForEach(ReviewGestureAction.allCases) { action in Text(action.title).tag(action) }
+                    }
+                }
+            }
+            Section(AppText.localized("プレビューのボタン割り当て")) {
+                ForEach(ReviewGamepadButton.allCases) { button in
+                    Picker(button.title, selection: Binding(get: { configuration.previewAction(for: button) }, set: { configuration.preview = (configuration.preview ?? [:]).merging([button.rawValue: $0]) { $1 } })) {
+                        ForEach(PreviewAction.allCases) { action in Text(action.title).tag(action) }
                     }
                 }
             }
