@@ -14,6 +14,8 @@ extension StudyTheme {
             root.dataset.bsTheme = '\(backendIsDark ? "dark" : "light")';
             root.dataset.studyBackendTheme = '\(rawValue)';
             root.style.fontSize = '18px';
+            // The pages leave the font to the app that shows them; without one iPadOS uses a serif font.
+            root.style.fontFamily = '-apple-system, sans-serif';
             root.style.colorScheme = '\(backendIsDark ? "dark" : "light")';
             root.style.setProperty('--canvas', '\(canvas)');
             root.style.setProperty('--canvas-inset', '\(canvas)');

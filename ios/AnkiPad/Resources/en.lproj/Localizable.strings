@@ -1202,3 +1202,4 @@
 "フィールドの数が多すぎます。このノートタイプのフィールドは%@個です。" = "Too many fields. This note type has %@ fields.";
 "フィルターデッキにはノートを追加できません。" = "Notes cannot be added to a filtered deck.";
 "ノートを追加できませんでした。" = "The note could not be added.";
+"編集画面の設定" = "Editor options";

@@ -90,6 +90,22 @@ struct NoteEditorView: View {
         return CGFloat(StudyTypography.editorFontSize(authored: authored, override: editorFontSize,
                                                       dynamicScale: Double(editorReferenceSize / 17)))
     }
+    /// As upstream, how the editor looks is a matter of its menu, so the first field is in view when it opens.
+    private var editorOptions: some View {
+        Menu {
+            Toggle(AppText.localized("ビジュアル編集"), isOn: $visualEditor)
+            Toggle(AppText.localized("書式バーを表示"), isOn: $showEditorToolbar).accessibilityIdentifier("note-show-toolbar")
+            if showEditorToolbar {
+                Toggle(AppText.localized("書式バーを1行でスクロール"), isOn: $scrollEditorToolbar).accessibilityIdentifier("note-scroll-toolbar")
+            }
+            Toggle(AppText.localized("文頭を自動で大文字にする"), isOn: $capitalizeEditor)
+            Button(AppText.localized("編集時の文字サイズ: ") + (editorFontSize > 0 ? String(editorFontSize) : AppText.localized("既定"))) {
+                fontSizeDraft = editorFontSize > 0 ? String(editorFontSize) : ""
+                changingEditorFontSize = true
+            }
+        } label: { Image(systemName: "ellipsis.circle") }
+            .accessibilityLabel(AppText.localized("編集画面の設定")).accessibilityIdentifier("note-editor-options")
+    }
     private var editorForm: some View {
             Form {
                 if let current = document {
@@ -130,23 +146,6 @@ struct NoteEditorView: View {
                         Button { choosingDeck = true } label: {
                             LabeledContent(AppText.localized("デッキ"), value: model.decks.first(where: { $0.id == current.deckID })?.fullName ?? current.deckID)
                         }.accessibilityIdentifier("note-deck-select")
-                    }
-                    Toggle(AppText.localized("ビジュアル編集"), isOn: $visualEditor)
-                    Toggle(AppText.localized("書式バーを表示"), isOn: $showEditorToolbar).accessibilityIdentifier("note-show-toolbar")
-                    if showEditorToolbar {
-                        Toggle(AppText.localized("書式バーを1行でスクロール"), isOn: $scrollEditorToolbar).accessibilityIdentifier("note-scroll-toolbar")
-                    }
-                    Toggle(AppText.localized("文頭を自動で大文字にする"), isOn: $capitalizeEditor)
-                    Button(AppText.localized("編集時の文字サイズ: ") + (editorFontSize > 0 ? String(editorFontSize) : AppText.localized("既定"))) {
-                        fontSizeDraft = editorFontSize > 0 ? String(editorFontSize) : ""
-                        changingEditorFontSize = true
-                    }
-                    .alert(AppText.localized("編集時の文字サイズ"), isPresented: $changingEditorFontSize) {
-                        TextField("1〜99", text: $fontSizeDraft).keyboardType(.numberPad)
-                        Button(AppText.localized("適用")) { if let size = Int(fontSizeDraft), (1...99).contains(size) { editorFontSize = size } }
-                            .disabled(Int(fontSizeDraft).map { !(1...99).contains($0) } ?? true)
-                        Button(AppText.localized("既定に戻す")) { editorFontSize = 0 }
-                        Button(AppText.localized("キャンセル"), role: .cancel) {}
                     }
                     ForEach(current.fields.indices.filter { !hiddenFields.contains($0) }, id: \.self) { index in
                         Section {
@@ -247,6 +246,13 @@ struct NoteEditorView: View {
                 } else { ProgressView() }
                 if busy { ProgressView(AppText.localized("保存中…")) }
             }.accessibilityIdentifier("note-form")
+            .alert(AppText.localized("編集時の文字サイズ"), isPresented: $changingEditorFontSize) {
+                TextField("1〜99", text: $fontSizeDraft).keyboardType(.numberPad)
+                Button(AppText.localized("適用")) { if let size = Int(fontSizeDraft), (1...99).contains(size) { editorFontSize = size } }
+                    .disabled(Int(fontSizeDraft).map { !(1...99).contains($0) } ?? true)
+                Button(AppText.localized("既定に戻す")) { editorFontSize = 0 }
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            }
     }
     private var navigationContent: some View {
         SidePreviewLayout(shown: inlinePreview) { editorForm } preview: {
@@ -265,6 +271,7 @@ struct NoteEditorView: View {
             .studyThemeSurface().navigationTitle(request.isNew ? AppText.localized("ノートを追加") : AppText.localized("ノートを編集"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(request.isNew ? AppText.localized("閉じる") : AppText.localized("キャンセル")) { if dirty { showDiscard = true } else { finish() } }.disabled(busy).accessibilityIdentifier("note-close") }
+                ToolbarItem(placement: .topBarTrailing) { editorOptions }
                 ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("保存")) { save() }.disabled(document == nil || busy || !extraFieldIndices.isEmpty || (request.isNew && isOcclusion)).accessibilityIdentifier("note-save") }
             }
             .interactiveDismissDisabled(dirty || busy)

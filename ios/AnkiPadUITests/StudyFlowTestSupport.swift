@@ -654,7 +654,8 @@ class StudyFlowTestSupport: XCTestCase {
             ControlLabelMatch.pattern(["学習進捗も読み込む"]), "0", "1"))
         guard let option = waitForTestControl(progress, in: app, purpose: .observation) else { return false }
         let desired = learningProgress ? "1" : "0"
-        if option.value as? String != desired { tapScreenFrame(option, in: app) }
+        // The web page reports the whole row as the switch, but only its right end reacts.
+        if option.value as? String != desired { tapScreenFrame(option, in: app, normalizedOffset: CGVector(dx: 0.94, dy: 0.5)) }
         guard requireTestCondition("Learning progress option reaches \(desired)", in: app, condition: {
             progress.count == 1 && progress.element.value as? String == desired
         }), let start = waitForTestControl(load, in: app) else { return false }
@@ -986,9 +987,7 @@ class StudyFlowTestSupport: XCTestCase {
 
     func addUnsyncedNote(_ app: XCUIApplication, frontText: String = "Automatic sync verification") {
         tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
-        let front = app.textViews["note-field-0"]
-        XCTAssertTrue(front.waitForExistence(timeout: 20), app.debugDescription)
-        front.tap(); front.typeText(frontText)
+        typeInEmptyTestField(app.textViews.matching(identifier: "note-field-0"), text: frontText, in: app, form: app.collectionViews["note-form"])
         app.buttons["note-save"].tap()
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30), app.debugDescription)
         app.buttons["note-close"].tap()

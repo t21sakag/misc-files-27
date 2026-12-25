@@ -73,10 +73,12 @@ final class TypographyFlowTests: TypographyTestSupport {
         let form = app.collectionViews["note-form"]
         let original = "<b>English sentence</b> 日本語の文章"
         typeInEmptyTestField(app.textViews.matching(identifier: "note-field-0"), text: original, in: app, form: form)
-        let toggle = app.switches.matching(NSPredicate(format: "label == %@", "ビジュアル編集"))
-        waitForTestControl(toggle, in: app, form: form, purpose: .observation)
+        func switchEditor() {
+            tapTestControl(app.buttons.matching(identifier: "note-editor-options"), in: app)
+            tapTestMenuAction(titles: ["ビジュアル編集"], in: app)
+        }
         capture("Before visual editor font layout", in: app)
-        setTestSwitch(toggle, enabled: true, in: app)
+        switchEditor()
         let roots = app.descendants(matching: .other).children(matching: .webView).matching(identifier: "note-field-0-web")
         let visual = try XCTUnwrap(waitForTestControl(roots, in: app, purpose: .observation))
         XCTAssertGreaterThanOrEqual(visual.frame.height, 150)
@@ -87,8 +89,7 @@ final class TypographyFlowTests: TypographyTestSupport {
             return value.contains("English sentence") && value.contains("日本語の文章")
         }
         capture("Readable visual editor", in: app)
-        waitForTestControl(toggle, in: app, form: form, purpose: .observation)
-        setTestSwitch(toggle, enabled: false, in: app)
+        switchEditor()
         let raw = try XCTUnwrap(waitForTestControl(app.textViews.matching(identifier: "note-field-0"), in: app, form: form, purpose: .observation))
         XCTAssertEqual(raw.value as? String, original)
         typeInEmptyTestField(app.textViews.matching(identifier: "note-field-1"), text: "日本語の意味", in: app, form: form)

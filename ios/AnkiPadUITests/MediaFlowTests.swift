@@ -197,11 +197,9 @@ final class MediaFlowTests: StudyFlowTestSupport {
             return web
         }
         func maskCount() -> Int {
-            let field = app.textViews["note-field-0"]
-            let form = app.collectionViews["note-form"]
-            for _ in 0..<8 { if field.exists && field.isHittable { break }; form.swipeUp() }
-            XCTAssertTrue(field.waitForExistence(timeout: 20), app.debugDescription)
-            return (field.value as? String ?? "").components(separatedBy: "image-occlusion:").count - 1
+            let field = waitForTestControl(app.textViews.matching(identifier: "note-field-0"), in: app,
+                                           form: app.collectionViews["note-form"], purpose: .observation)
+            return (field?.value as? String ?? "").components(separatedBy: "image-occlusion:").count - 1
         }
         openNote()
         XCTAssertEqual(maskCount(), 1)
