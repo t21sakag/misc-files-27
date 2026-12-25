@@ -13634,6 +13634,318 @@
         }
       ],
       "checked_at": "2026-12-25T11:10:14.889123+00:00"
+    },
+    {
+      "id": "20261226-hidden-mask-field-and-web-switch",
+      "covers": [
+        [
+          51813664766,
+          1
+        ],
+        [
+          51813674903,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            51813664766,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Creating the note from a photo passed. The mask copy case then looked for note-field-0, which the editor no longer shows: since 2026-12-25 it hides the mask and image fields of image occlusion notes, as upstream does. The recording shows 'Header' as the first field; the flick loop then ran to the end of the form and only a timeout was reported."
+        },
+        {
+          "attempt": [
+            51813674903,
+            1
+          ],
+          "kind": "harness",
+          "finding": "The import page was open with learning progress on. The helper pressed the middle of the 467 pt row at (405.5, 484.5), between the title and the switch; the terminal hierarchy still shows value 1. In Anki's SwitchRow the label ignores presses, so only the input at the right end reacts. The structured filters run of the same source (51813645656) passed because the option was already off and nothing had to be pressed."
+        }
+      ],
+      "root_cause": "Two cases kept assumptions about screens that had changed on 2026-12-25: the raw mask field in the note editor and native import options replaced by Anki's own page. The parallel failure of the same source (51813655345) was an application defect: five editor settings stood above the fields, so the first field was outside the sheet when adding a note.",
+      "common_resolution": "The switch of a bundled page is pressed at its right end and its value verified. The mask case counts masks in the browser row, after saving, after relaunch and after discarding. Flick-until-hittable loops in native forms were replaced by the shared helpers in all remaining cases and are rejected by check-ui-query-predicates.py. The editor settings moved to a menu, as upstream, so the first field is in view.",
+      "next_scope": [
+        "IncomingDocumentImportFlowTests/testReceivedAPKGImportsAfterOriginalIsRemovedAndPreservesExistingNotes",
+        "IncomingDocumentImportFlowTests/testReceivedTSVSurvivesSourceRemovalAndImportsThroughBundledWebInterface",
+        "MediaFlowTests/testImageOcclusionMaskCopyPersistsAndDiscardPreservesSavedMasks",
+        "BackendThemeFlowTests/testBundledPagesUseNativeNightThemeAndRemainInteractive",
+        "LibraryFlowTests/testZZSharedDeckCanBeDownloadedAndImported",
+        "TypographyFlowTests/testVisualEditorLargerTextPreservesOriginalHTML",
+        "LibraryFlowTests/testNoteCanBeCreatedAndFoundInBrowser",
+        "ReviewerFlowTests/testReviewVoicePanelClosesWithoutChangingCard",
+        "SyncSettingsFlowTests/testRequestedOneWaySyncPresentsSafeDirectionChoice",
+        "AutomaticSyncTests/testAutomaticSyncRunsAtStartupAndForeground",
+        "AutomaticSyncTests/testAutomaticSyncPushesChangesInBackground",
+        "AutomaticSyncTests/testAutomaticSyncCanBeDisabledPersistently"
+      ],
+      "evidence": [
+        {
+          "reference": "run:51813664766/job.log",
+          "sha256": "42377752d21f3f39279e51e65c8132403d484f888a188693a63f02948cd0a36b"
+        },
+        {
+          "reference": "run:51813664766/diag/ui-diagnostics/test-summary.json",
+          "sha256": "9b877e02be468b8837e15fdeb26aff8da38663074ed3d8592a3f4a1e4b820db3"
+        },
+        {
+          "reference": "run:51813664766/diag/ui-diagnostics/runner-load.json",
+          "sha256": "c5887d2e244e292c70fdb7aea6a29dc462e504ebf2cb75afd12e490aa96bcacd"
+        },
+        {
+          "reference": "run:51813664766/diag/screenshots/763FA8F6-DAD7-4E52-8DC7-B2084D72B69F.mp4",
+          "sha256": "4ac3e4717e5b25f11e64dceef96b999cddce4777e2d37d60e89fe56b27141c34"
+        },
+        {
+          "reference": "run:51813664766/diag/ui-diagnostics/screenshots/4011E728-FB38-433D-B692-C28EE38F3EE2.txt",
+          "sha256": "85e5065a9995c224027e0b7369289906ec6f09bed1063eadffec7d4ce6d0d8f9"
+        },
+        {
+          "reference": "run:51813674903/job.log",
+          "sha256": "c20ed7cfaa10d726ea30b9f6625b164413d1069256ae98264e7062f07e8bbc60"
+        },
+        {
+          "reference": "run:51813674903/diag/ui-diagnostics/test-summary.json",
+          "sha256": "f25bd86aeb545afd4d42e378dbcc11dcace8590a7749667a861b94928e3a5c84"
+        },
+        {
+          "reference": "run:51813674903/diag/ui-diagnostics/runner-load.json",
+          "sha256": "3ae1660b1021fc772e24e8ed35c07caf5a3f6f484baa984bf3fd102dd024557f"
+        },
+        {
+          "reference": "run:51813674903/diag/screenshots/0356B52B-1066-4E74-9B1F-1AD3C7FFF589.png",
+          "sha256": "942b319b8fa1844333e782db1fc5ed11c7945084e556748583634c5224250243"
+        },
+        {
+          "reference": "run:51813674903/diag/ui-diagnostics/screenshots/BEFF1825-D252-4791-B235-DD313261F0D5.txt",
+          "sha256": "3c278d04e866e087308fe43ab0e2c9fe02c44d94c6f9d69b60f65c55e02207f7"
+        },
+        {
+          "reference": "run:51813655345/job.log",
+          "sha256": "8f332c34f2f1f143f052b0aebda43136c5f72dcc5439a52575794e2f8c9b6ea0"
+        },
+        {
+          "reference": "run:51813655345/diag/ui-diagnostics/test-summary.json",
+          "sha256": "3be32ede3e91a1f0d78db4303fb07d4f80b46901c8fc37d6ecc3ef491017ce4e"
+        },
+        {
+          "reference": "run:51813655345/diag/screenshots/4F663E26-B91B-4D74-8464-8FBAAFE2CAC7.mp4",
+          "sha256": "179d70b6df827394485edbd6e6c3127af0675689ed52362ee8fcf41be4741d26"
+        }
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: the import option and the visual editing item are matched by their complete titles; no label rule changed.",
+        "foreground_scope": "Checked: the browser rows are read only after the note editor has closed; the import switch is resolved inside the foreground card web view.",
+        "unique_reads_and_actions": "Strengthened: the rule now states where switches of Anki's bundled pages react. Evidence: BEFF1825 lists one Switch of the whole row {{172, 470}, {467, 29}}, the screenshot shows the control at its right end, and the bundled SwitchRow source sets preventMouseClick on the label.",
+        "live_state": "Checked: the mask count waits for the complete expected count in every visible browser row, so a list that has not refreshed yet is not accepted.",
+        "keyboard_and_scroll": "Strengthened: native forms are searched only through form: of the shared helpers. Four flick loops were removed (MediaFlowTests, LibraryFlowTests, ReviewerFlowTests, SyncSettingsFlowTests) and a static check rejects new ones.",
+        "environment": "Checked: all three runners waited until the fresh simulator was idle (889 to 1177 s; last cpu samples 58, 71 and 149.5 with a limit of 150) before testing on iPadOS 27.2; no failure depended on load.",
+        "first_failure_evidence": "Applied: recordings, terminal hierarchies, tap coordinates and logs were compared before the final edit. A first explanation, that the flick had passed the field, was dropped when the recording from 187 to 193 s and the editor source showed that the field is hidden.",
+        "failure_classification": "Applied: two harness failures are kept separate from the application defect of 51813655345. No failure is attributed to the environment.",
+        "runtime_warnings": "Checked: the logs of the three runs contain no SwiftUI state or publishing warnings.",
+        "device_evidence": "Checked: the editor menu, the first field and the font of the bundled pages remain unverified on a real iPad."
+      },
+      "files": {
+        "tests/ui-test-rules.json": "9f58757af9bba784acf2281c5c5d3aa21d330a6057b2591722c8d447c4c04a46",
+        "scripts/check-ui-query-predicates.py": "bb8fe3ccd2b217a97c32ccbeb7b9a7d8bacb0ad821221708231530648ed360ea",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "e58694f889e07e15ba74437a219785bfc1bfe6e061f1061b516d2675351dd43f",
+        "ios/AnkiPadUITests/MediaFlowTests.swift": "b1e3994b08e8144e43566ab6faf68c80656e657fdc14f61fddf4d494ee73ca5c",
+        "ios/AnkiPadUITests/LibraryFlowTests.swift": "09c906068618340ce55b8820f5b483bc5d37a91261c2ed118b1efaea04c7c247",
+        "ios/AnkiPadUITests/ReviewerFlowTests.swift": "47c8ee4e8939b7633652eff9acf98c427667665499f9ad73f81ad4461341918a",
+        "ios/AnkiPadUITests/SyncSettingsFlowTests.swift": "a9c6e28af973306b14aa722111a16042a38d11c1c74f51ce311a6d9cc3fedc51",
+        "ios/AnkiPadUITests/TypographyFlowTests.swift": "7348230414a4c86291dbdf0dfc2d2715422225c70df08b895e7aa6bd9ceaf9d3",
+        "ios/AnkiPad/NoteEditorView.swift": "040cbd2843417ba463be49081642fd6a5468048531424568f408132e5d2940f4",
+        "ios/AnkiPad/BackendTheme.swift": "134e505f9a26bca98c1c6ebbc2463d9d9dbb36e0a83f5dadd5f5a20c2ba1a5fc"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6df0a17db0b47bbe786dda3866adc1fdeaa849d6247ace80fc4b56924873e50"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "c3c69a70c4ad9d646eeee16c82b40e6438606bf21619b6af1fdd5532be36c20b"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "f4a1cba6b92d3e95772470663ee81452388f680d56536a6840b136ec4dbce1f8"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "30fc66505763c481d2b95d4b43990585951e711043095ced2e27d3967ca51b24"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9aea4d23f62e02b0e889472699b3d558346a71c1efbf71116d6b5c349e7013db"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "27f1a47b32a9df010abbe68f1284d3234652ae906f549f752140bd274a29586a"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        },
+        {
+          "name": "presentation_bindings",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9fdface511432e6d9aca93f58baa4bb186982f49d74a521e5c3ec284c66f7229"
+        },
+        {
+          "name": "runner_load",
+          "argv": [
+            "python3",
+            "tests/runner_load_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4705078416f8b780ca57a97150e5c07dbe3e6369c67fa46564f448821819bfe2"
+        },
+        {
+          "name": "ui_types",
+          "argv": [
+            "python3",
+            "scripts/check-ui-test-types.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "73d70e1ef072722b6bc9e01935cef06a562b672c0946c32695ee07e3340a9c34"
+        }
+      ],
+      "checked_at": "2026-12-25T17:24:12.961894+00:00"
     }
   ]
 }

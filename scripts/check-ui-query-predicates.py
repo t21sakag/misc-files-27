@@ -44,6 +44,15 @@ def reveal_form_control_first_match(source):
     return [source[:match.start()].count('\n') + 1 for match in re.finditer(pattern, source)]
 
 
+def swipe_past_search(source):
+    # Such a loop ends the same way for a passed, a hidden and a missing control
+    # (51813664766). Forms use form: of the shared helpers, which drag by the
+    # measured distance and report the form. Bundled web pages ("web") are
+    # outside this check.
+    pattern = r"isHittable\s*\{\s*break\s*\}[;\s]*(?![;\s]|web\.)[^\n;{}]*\.swipe(?:Up|Down)\s*\("
+    return [source[:match.start()].count('\n') + 1 for match in re.finditer(pattern, source)]
+
+
 def alerts_first_match_exists(source):
     # Checking .alerts.firstMatch.exists triggers lazy Alert (First Match)
     # AX traversal and 30s-per-retry snapshot timeouts under 5-runner load;
@@ -136,6 +145,8 @@ if __name__ == '__main__':
                for path in files for line in chained_switch_first_match(path.read_text())]
     errors += [f'{path.relative_to(root)}:{line}: pass an XCUIElementQuery or non-firstMatch element to revealFormControl instead of .firstMatch'
                for path in files for line in reveal_form_control_first_match(path.read_text())]
+    errors += [f'{path.relative_to(root)}:{line}: pass form: to the shared helpers instead of flicking until a control is hittable'
+               for path in files for line in swipe_past_search(path.read_text())]
     errors += [f'{path.relative_to(root)}:{line}: assert bulk .alerts.count == 0 instead of lazy .alerts.firstMatch.exists'
                for path in files for line in alerts_first_match_exists(path.read_text())]
     errors += [f'{path.relative_to(root)}:{line}: duplicate Objective-C selector {selector} in XCTestCase subclass (previously declared on line {first_line}); use a distinct argument label or @nonobjc'

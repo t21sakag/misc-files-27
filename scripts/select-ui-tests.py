@@ -275,6 +275,7 @@ suites = {
     'template-editor': ['testTemplatePreviewBesideTheEditorFollowsChanges', 'testFieldIsInsertedAtTheCursorOfTheTemplate'],
     'card-storage': ['testCardLocalStorageSurvivesRelaunch'],
     'import-repair': ['testReceivedAPKGImportsAfterOriginalIsRemovedAndPreservesExistingNotes', 'testReceivedTSVSurvivesSourceRemovalAndImportsThroughBundledWebInterface'],
+    'form-scroll': ['testNoteCanBeCreatedAndFoundInBrowser', 'testReviewVoicePanelClosesWithoutChangingCard', 'testRequestedOneWaySyncPresentsSafeDirectionChoice'],
     'occlusion-copy': ['testImageOcclusionMaskCopyPersistsAndDiscardPreservesSavedMasks'],
     'automatic-core': ['testAutomaticSyncRunsAtStartupAndForeground', 'testAutomaticSyncPushesChangesInBackground', 'testAutomaticSyncCanBeDisabledPersistently'],
     'side-preview': ['testTemplatePreviewBesideTheEditorFollowsChanges', 'testNotePreviewOpensBesideTheEditorAndFollowsTyping'],

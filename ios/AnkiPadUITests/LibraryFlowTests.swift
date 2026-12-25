@@ -105,20 +105,9 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         let add = app.buttons["add-note"]
         XCTAssertTrue(add.waitForExistence(timeout: 30))
         tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
-        let front = app.textViews["note-field-0"]
-        XCTAssertTrue(front.waitForExistence(timeout: 20), app.debugDescription)
-        front.tap()
-        front.typeText("Created on iPad")
-        XCTAssertTrue((front.value as? String ?? "").contains("Created on iPad"), app.debugDescription)
-        let back = app.textViews["note-field-1"]
-        for _ in 0..<8 {
-            if back.exists && back.isHittable { break }
-            app.collectionViews["note-form"].swipeUp()
-        }
-        XCTAssertTrue(back.waitForExistence(timeout: 15), app.debugDescription)
-        back.tap()
-        back.typeText("Edited with native engine")
-        XCTAssertTrue((back.value as? String ?? "").contains("Edited with native engine"), app.debugDescription)
+        let form = app.collectionViews["note-form"]
+        typeInEmptyTestField(app.textViews.matching(identifier: "note-field-0"), text: "Created on iPad", in: app, form: form)
+        typeInEmptyTestField(app.textViews.matching(identifier: "note-field-1"), text: "Edited with native engine", in: app, form: form)
         app.buttons["note-save"].tap()
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30), app.debugDescription)
         app.buttons["note-close"].tap()

@@ -45,11 +45,7 @@ final class SyncSettingsFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(app.staticTexts["同期しました"].waitForExistence(timeout: 60), app.debugDescription)
         openSettings(app)
         let oneWay = app.buttons["sync-force-one-way"]
-        for _ in 0..<5 {
-            if oneWay.exists && oneWay.isHittable { break }
-            app.scrollViews["settings-form"].swipeUp()
-        }
-        waitUntilHittable(oneWay); oneWay.tap()
+        tapTestControl(app.buttons.matching(identifier: "sync-force-one-way"), in: app, form: app.scrollViews["settings-form"])
         let prompt = app.alerts["次回の同期を一方向にしますか？"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 20))
         prompt.buttons["キャンセル"].tap()

@@ -160,7 +160,7 @@ final class MediaFlowTests: StudyFlowTestSupport {
     }
     func testImageOcclusionMaskCopyPersistsAndDiscardPreservesSavedMasks() {
         let app = createOcclusionFromPhoto()
-        func openNote() {
+        func findNote() {
             let menu = app.buttons["collection-menu"]
             XCTAssertTrue(menu.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["browser-open"].tap()
             let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
@@ -170,6 +170,8 @@ final class MediaFlowTests: StudyFlowTestSupport {
             search.typeText("image-occlusion")
             let searched = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "image-occlusion"), object: app.staticTexts["browser-results"])
             XCTAssertEqual(XCTWaiter.wait(for: [searched], timeout: 20), .completed)
+        }
+        func openNote() {
             let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser-card-'")).firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription); row.tap()
             XCTAssertTrue(app.buttons["occlusion-edit"].waitForExistence(timeout: 20), app.debugDescription)
@@ -196,13 +198,17 @@ final class MediaFlowTests: StudyFlowTestSupport {
             })
             return web
         }
-        func maskCount() -> Int {
-            let field = waitForTestControl(app.textViews.matching(identifier: "note-field-0"), in: app,
-                                           form: app.collectionViews["note-form"], purpose: .observation)
-            return (field?.value as? String ?? "").components(separatedBy: "image-occlusion:").count - 1
+        // The note editor hides the mask field, as upstream does; the browser row shows its text.
+        func requireMasks(_ count: Int, _ reason: String) {
+            let fronts = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser-front-"))
+            requireTestCondition("Browser shows \(count) saved masks: \(reason)", in: app) {
+                let labels = fronts.allElementsBoundByIndex.map(\.label)
+                return !labels.isEmpty && labels.allSatisfy { $0.components(separatedBy: "image-occlusion:").count - 1 == count }
+            }
         }
+        findNote()
+        requireMasks(1, "one mask was drawn")
         openNote()
-        XCTAssertEqual(maskCount(), 1)
         let web = openMasks()
         guard let image = web.images.allElementsBoundByIndex.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { XCTFail(app.debugDescription); return }
         image.coordinate(withNormalizedOffset: CGVector(dx: 0.37, dy: 0.37)).tap()
@@ -210,12 +216,13 @@ final class MediaFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(duplicate.waitForExistence(timeout: 20), app.debugDescription); duplicate.tap()
         app.buttons["occlusion-save"].tap()
         XCTAssertTrue(web.waitForNonExistence(timeout: 30), app.debugDescription)
-        XCTAssertEqual(maskCount(), 2, "Copied masks must be saved to the actual note")
-        app.buttons["note-save"].tap()
+        tapTestControl(app.buttons.matching(identifier: "note-save"), in: app)
         XCTAssertTrue(app.navigationBars["ノートを編集"].waitForNonExistence(timeout: 30))
+        requireMasks(2, "copied masks are saved to the actual note")
         app.terminate(); app.launchArguments = []; app.launch()
+        findNote()
+        requireMasks(2, "the copy persists across app relaunch")
         openNote()
-        XCTAssertEqual(maskCount(), 2, "Mask copy must persist across app relaunch")
         let reopened = openMasks()
         guard let again = reopened.images.allElementsBoundByIndex.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { XCTFail(app.debugDescription); return }
         again.coordinate(withNormalizedOffset: CGVector(dx: 0.37, dy: 0.37)).tap()
@@ -226,7 +233,9 @@ final class MediaFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(reopened.exists, "Cancel discard must keep the editor open")
         app.buttons["backend-close"].tap(); app.buttons["occlusion-discard"].firstMatch.tap()
         XCTAssertTrue(reopened.waitForNonExistence(timeout: 30))
-        XCTAssertEqual(maskCount(), 2, "Discard must not replace saved masks")
+        tapTestControl(app.buttons.matching(identifier: "note-close"), in: app)
+        XCTAssertTrue(app.navigationBars["ノートを編集"].waitForNonExistence(timeout: 30))
+        requireMasks(2, "discard does not replace saved masks")
         XCTAssertEqual(app.alerts.count, 0)
     }
 

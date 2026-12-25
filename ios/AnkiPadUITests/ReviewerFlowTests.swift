@@ -13,15 +13,9 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         let options = web.buttons["API options"]
         XCTAssertTrue(options.waitForExistence(timeout: 30))
         options.tap()
-        let voice = app.buttons["review-option-voice"]
         let list = app.collectionViews["reviewer-options-list"]
         XCTAssertTrue(list.waitForExistence(timeout: 20), app.debugDescription)
-        for _ in 0..<6 {
-            if voice.exists && voice.isHittable { break }
-            list.swipeUp()
-        }
-        XCTAssertTrue(voice.waitForExistence(timeout: 20), app.debugDescription)
-        voice.tap()
+        tapTestControl(app.buttons.matching(identifier: "review-option-voice"), in: app, form: list)
         let voiceClose = app.buttons.matching(identifier: "voice-close")
         let voiceRecord = app.buttons.matching(identifier: "voice-record")
         let voiceReplay = app.buttons.matching(identifier: "voice-replay")

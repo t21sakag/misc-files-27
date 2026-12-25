@@ -43,6 +43,13 @@ for source in ['XCTAssertEqual(app.alerts.count, 0)', 'XCTAssertTrue(app.alerts.
     assert module.alerts_first_match_exists(source) == [], source
 print('PASS: lazy .alerts.firstMatch.exists rejected before CI; bulk .alerts.count and waitForExistence remain allowed')
 
+for source in ['for _ in 0..<8 { if field.exists && field.isHittable { break }; form.swipeUp() }',
+               'if back.isHittable { break }\n            app.collectionViews["note-form"].swipeUp()']:
+    assert module.swipe_past_search(source) == [1], source
+for source in ['if custom.isHittable { break }; web.swipeUp()', 'if !save.waitForExistence(timeout: 10) { app.swipeUp() }']:
+    assert module.swipe_past_search(source) == [], source
+print('PASS: flick-until-hittable searches in native forms rejected before CI')
+
 dup_source = '''class SampleTests: XCTestCase {
     func foo(_ x: XCUIElementQuery, in y: XCUIElement) {}
     func foo(_ x: XCUIElement, in y: XCUIElement) {}
