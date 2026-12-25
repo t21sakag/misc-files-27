@@ -85,6 +85,10 @@ struct NoteEditorView: View {
                             Picker(AppText.localized("ノートタイプ"), selection: $typeID) { ForEach(types) { Text($0.name).tag($0.id) } }
                                 .accessibilityIdentifier("note-type")
                                 .onChange(of: typeID) { _, next in load(type: next) }
+                            if isOcclusion {
+                                Text(AppText.localized("画像穴埋めのノートは、デッキ一覧の「画像穴埋めを追加」で画像を選んで作ります。"))
+                                    .font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("note-occlusion-hint")
+                            }
                         } else {
                             LabeledContent(AppText.localized("ノートタイプ"), value: types.first(where: { $0.id == current.typeID })?.name ?? "")
                             if isOcclusion {
@@ -150,6 +154,7 @@ struct NoteEditorView: View {
                                             languageHint: FieldLanguageHint.language(fieldConfig(current, index)),
                                             minimumHeight: max(140, fieldFontSize(current, index: index) * 4.5))
                             }
+                            HStack {
                             Menu {
                                 Button(AppText.localized("ファイルから画像・音声を追加"), systemImage: "folder") { mediaField = index; importingMedia = true }
                                 Button(AppText.localized("写真ライブラリから追加"), systemImage: "photo.on.rectangle") { mediaField = index; choosingPhoto = true }.accessibilityIdentifier("note-photo-\(index)")
@@ -169,6 +174,13 @@ struct NoteEditorView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())
                             }.buttonStyle(.borderless).accessibilityIdentifier("note-attachment-\(index)")
+                            if request.isNew {
+                                let kept = fieldConfig(current, index)["sticky"] as? Bool == true
+                                Button { keepFieldValue(index, keep: !kept) } label: { Image(systemName: kept ? "pin.fill" : "pin").frame(minWidth: 44, minHeight: 36) }
+                                    .buttonStyle(.borderless).accessibilityLabel(AppText.localized("追加時に値を保持"))
+                                    .accessibilityAddTraits(kept ? .isSelected : []).accessibilityIdentifier("note-pin-\(index)")
+                            }
+                            }
                             if current.fieldConfigs.indices.contains(index), let description = current.fieldConfigs[index]["description"] as? String, !description.isEmpty { Text(description).font(.footnote).foregroundStyle(.secondary) }
                             if index == 0, fieldState == "DUPLICATE" {
                                 Label(AppText.localized("同じ最初のフィールドを持つノートがあります。"), systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
@@ -235,7 +247,7 @@ struct NoteEditorView: View {
             .studyThemeSurface().navigationTitle(request.isNew ? AppText.localized("ノートを追加") : AppText.localized("ノートを編集"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(request.isNew ? AppText.localized("閉じる") : AppText.localized("キャンセル")) { if dirty { showDiscard = true } else { finish() } }.disabled(busy).accessibilityIdentifier("note-close") }
-                ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("保存")) { save() }.disabled(document == nil || busy || !extraFieldIndices.isEmpty).accessibilityIdentifier("note-save") }
+                ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("保存")) { save() }.disabled(document == nil || busy || !extraFieldIndices.isEmpty || (request.isNew && isOcclusion)).accessibilityIdentifier("note-save") }
             }
             .interactiveDismissDisabled(dirty || busy)
             .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $showDiscard) { Button(AppText.localized("破棄"), role: .destructive) { dirty = false; finish() } }
@@ -468,6 +480,18 @@ struct NoteEditorView: View {
         var updated = source
         updated.fields = updated.fields.map { NoteFieldNewlineCoding.toHTML($0, replaceNewlines: true) }
         return updated
+    }
+    private func keepFieldValue(_ index: Int, keep: Bool) {
+        guard !busy, let target = document?.typeID else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await engine.keepFieldValue(typeID: target, field: index, keep: keep)
+                guard document?.typeID == target, document?.fieldConfigs.indices.contains(index) == true else { return }
+                document?.fieldConfigs[index]["sticky"] = keep
+            } catch { self.error = error.localizedDescription }
+        }
     }
     private func save(force: Bool = false) {
         guard let currentDocument = document, !busy, extraFieldIndices.isEmpty else { return }

@@ -10,6 +10,16 @@ struct TemplatePreview {
 extension Engine {
     func noteType(_ id: String) throws -> [String: Any] { try call("NotetypesService.GetNotetype", ["ntid": id]) }
     func saveNoteType(_ value: [String: Any]) throws { try backup(); _ = try call("NotetypesService.UpdateNotetype", value) }
+    /// Not a structural change, so neither a backup nor a one-way sync is needed.
+    func keepFieldValue(typeID: String, field: Int, keep: Bool) throws {
+        var value = try noteType(typeID)
+        guard var fields = value["fields"] as? [[String: Any]], fields.indices.contains(field) else { return }
+        var config = fields[field]["config"] as? [String: Any] ?? [:]
+        config["sticky"] = keep
+        fields[field]["config"] = config
+        value["fields"] = fields
+        _ = try call("NotetypesService.UpdateNotetype", value)
+    }
     func deleteNoteType(_ id: String) throws { try backup(); _ = try call("NotetypesService.RemoveNotetype", ["ntid": id]) }
     func copyNoteType(_ id: String, name: String) throws {
         var value = try noteType(id)

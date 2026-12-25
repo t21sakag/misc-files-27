@@ -25,7 +25,8 @@ struct NoteTemplateEditor: View {
     }
     var body: some View {
         Form {
-            Section(AppText.localized("名前")) { TextField(AppText.localized("カード名"), text: text("name", config: false)) }
+            // Cloze cards are named by their number.
+            if !noteTypeKindIsCloze { Section(AppText.localized("名前")) { TextField(AppText.localized("カード名"), text: text("name", config: false)) } }
             Section(AppText.localized("表面のテンプレート")) { TextEditor(text: text("qFormat"), selection: selection("qFormat")).focused($activeTemplate, equals: "qFormat").font(.system(.body, design: .monospaced)).frame(minHeight: 200) }
             Section(AppText.localized("裏面のテンプレート")) { TextEditor(text: text("aFormat"), selection: selection("aFormat")).focused($activeTemplate, equals: "aFormat").font(.system(.body, design: .monospaced)).frame(minHeight: 200) }
             if !noteTypeKindIsCloze { // As upstream, cloze cards have no deck override.

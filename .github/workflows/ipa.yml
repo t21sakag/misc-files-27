@@ -29,7 +29,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
       CI_MODE: ${{ inputs.mode || 'full' }}
       UI_SUITE: ${{ inputs.ui_suite || 'all' }}
-    timeout-minutes: ${{ (inputs.mode == 'compile' && 30) || (inputs.mode == 'ipa' && 30) || (inputs.mode == 'ui' && (inputs.ui_suite == 'automatic' || inputs.ui_suite == 'reminder-repair') && 90) || (inputs.mode == 'ui' && inputs.ui_suite != 'all' && 70) || 150 }}
+    timeout-minutes: ${{ (inputs.mode == 'compile' && 30) || (inputs.mode == 'ipa' && 30) || (inputs.mode == 'ui' && (inputs.ui_suite == 'automatic' || inputs.ui_suite == 'reminder-repair') && 110) || (inputs.mode == 'ui' && inputs.ui_suite != 'all' && 90) || 150 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -471,6 +471,7 @@ jobs:
         run: |
           python3 tests/local_sync_state_smoke.py build/native/host/libankipad_bridge.dylib
           python3 tests/adding_deck_engine_smoke.py build/native/host/libankipad_bridge.dylib
+          python3 tests/sticky_field_engine_smoke.py build/native/host/libankipad_bridge.dylib
       - name: Test which note types hide their mask fields
         if: env.CI_MODE == 'full' || env.CI_MODE == 'ui'
         run: |
@@ -668,17 +669,17 @@ jobs:
             build/ui-products.tar.gz
             build/ui-products.json
           retention-days: 7
-      # The first boot of a new simulator can starve the runner for minutes, so
-      # it starts only after the build and must settle before the tests.
+      # The first boot of a new simulator starves the runner for 10-15 minutes,
+      # so it starts only after the build and must settle before the tests.
       - name: Check simulator and external UI prerequisites
         id: ui-prerequisites
         if: env.CI_MODE == 'ui' && env.UI_SUITE != 'batch-check' && !startsWith(env.UI_SUITE, 'native-') && env.UI_SUITE != 'all'
-        timeout-minutes: 15
+        timeout-minutes: 30
         env:
           SIMULATOR_ID: ${{ steps.ui-prepare.outputs.simulator }}
         run: |
           xcrun simctl bootstatus "$SIMULATOR_ID" -b 2>&1 | tee build/simulator-boot.log
-          python3 scripts/wait-for-idle-runner.py --output build/runner-load.json
+          python3 scripts/wait-for-idle-runner.py --limit 1200 --interval 20 --output build/runner-load.json
           if [ -f build/occlusion-fixture.png ]; then xcrun simctl addmedia "$SIMULATOR_ID" build/occlusion-fixture.png; fi
           python3 scripts/ui-prerequisites.py --simulator "$SIMULATOR_ID" --selections build/ui-test-arguments.txt
       - name: Execute selected UI cases without rebuilding
@@ -851,9 +852,11 @@ jobs:
           simulator_id=$(python3 scripts/ci-simulator.py create)
           echo "id=$simulator_id" >> "$GITHUB_OUTPUT"
           xcrun simctl bootstatus "$simulator_id" -b
+          python3 scripts/wait-for-idle-runner.py --limit 1200 --interval 20 --output build/runner-load.json
           xcrun simctl addmedia "$simulator_id" build/occlusion-fixture.png
           xcrun simctl shutdown "$simulator_id"
           xcrun simctl bootstatus "$simulator_id" -b
+          python3 scripts/wait-for-idle-runner.py --limit 600 --interval 20 --output build/runner-load-second-boot.json
       - name: Execute assigned cases without compiling
         env:
           BATCH_INDEX: ${{ matrix.batch }}
@@ -877,6 +880,8 @@ jobs:
             build/test-summary.json
             build/test-tree.json
             build/ui-prerequisites.json
+            build/runner-load.json
+            build/runner-load-second-boot.json
             build/UITests.xcresult/database.sqlite3
             build/batch-ui-selections.txt
             build/batch-launch.json

@@ -16,6 +16,19 @@ order = [build_job.index('- name: ' + name + '\n') for name in (
     'Execute selected UI cases without rebuilding')]
 assert order == sorted(order), 'The simulator must boot between the build and the tests'
 assert build_job.count('simctl bootstatus') == 1, 'Nothing else may boot a simulator during the build'
+lines = [line.strip() for line in workflow.splitlines()]
+boots = [index for index, line in enumerate(lines) if line.startswith('xcrun simctl bootstatus')]
+assert len(boots) == 3 and all('wait-for-idle-runner.py' in lines[index + 1] for index in boots), 'Every boot must settle first'
+
+def select(versions):
+    inventory = {'devices': {'com.apple.CoreSimulator.SimRuntime.iOS-' + version: [
+        {'udid': version, 'name': name, 'isAvailable': True}] for version, name in versions}}
+    return subprocess.run([sys.executable, str(ROOT / 'scripts/select-ipad-simulator.py')], input=json.dumps(inventory),
+                          capture_output=True, text=True)
+A16 = 'iPad (A16)'
+assert select([('27-0', A16), ('27-1', 'iPhone Duo'), ('27-2', A16), ('27-3', A16)]).stdout.strip() == '27-2'
+assert select([('27-0', A16)]).stdout.strip() == '27-0', 'Older images only have 27.0'
+assert select([('26-5', A16)]).returncode != 0, 'An older generation is never a substitute'
 
 with tempfile.TemporaryDirectory() as temporary:
     base = Path(temporary)

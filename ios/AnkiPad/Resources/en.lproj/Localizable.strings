@@ -1149,3 +1149,4 @@
 "このフィールドを削除しますか？" = "Delete this field?";
 "保存すると、このノートタイプのすべてのノートから、このフィールドの内容が消えます。" = "Saving removes the contents of this field from every note of this note type.";
 "範囲の選択を解除" = "Clear selection";
+"画像穴埋めのノートは、デッキ一覧の「画像穴埋めを追加」で画像を選んで作ります。" = "Create image occlusion notes by choosing a picture with “Add image occlusion” in the deck list.";
