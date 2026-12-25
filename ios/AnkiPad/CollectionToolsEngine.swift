@@ -107,7 +107,7 @@ extension Engine {
         let names = decks.filter { direct.contains($0.id) }.map(\.fullName)
         return Set(decks.filter { deck in names.contains { $0 == deck.fullName || $0.hasPrefix(deck.fullName + "::") } }.map(\.id))
     }
-    func unburyDeck(_ id: String) throws { _ = try call("SchedulerService.UnburyDeck", ["deckId": id, "mode": "ALL"]) }
+    func unburyDeck(_ id: String, mode: String = "ALL") throws { _ = try call("SchedulerService.UnburyDeck", ["deckId": id, "mode": mode]) }
     private func cardQueues(_ ids: [String]) throws -> [Int] {
         try ids.map { try call("CardsService.GetCard", ["cid": $0])["queue"] as? Int ?? 0 }
     }

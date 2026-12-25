@@ -45,6 +45,11 @@ struct AnkiPadApp: App {
     }
 }
 
+struct NoteDeletionRequest {
+    let cardKey: String
+    let question: String
+}
+
 struct StudyCongratsInfo: Equatable {
     let learnRemaining: Int
     let secsUntilNextLearn: Int
@@ -147,6 +152,7 @@ struct StudyCongratsInfo: Equatable {
         didSet { UserDefaults.standard.set(showReviewTopbar, forKey: "showReviewTopbar") }
     }
     @Published var timedReminder = false
+    @Published var noteDeletion: NoteDeletionRequest?
     @Published var cardToast: String?
     /// The rating just given. Shown apart from toasts because it must never
     /// take a tap meant for the next card.
@@ -555,7 +561,7 @@ struct StudyCongratsInfo: Equatable {
         if selected != nil { audio.stop(); try await loadNext() }
     }
     var reviewingInteractionBlocked: Bool {
-        nonSpeechPresentationBlocked || speechPreparing || speechRequest != nil || timeboxReport != nil
+        nonSpeechPresentationBlocked || speechPreparing || speechRequest != nil || timeboxReport != nil || noteDeletion != nil
     }
     var nonSpeechPresentationBlocked: Bool {
         !reviewSceneActive || cardDialogPresented || showingAccount || showingBrowser || showingSharedDecks || showingProfiles || showingSettings || showingMaintenance || showingNoteTypes
@@ -701,8 +707,15 @@ struct StudyCongratsInfo: Equatable {
             self.decks = try await self.engine.decks()
         }
     }
-    /// Undo restores the note, so upstream deletes it without another question.
-    func deleteCurrentNote() {
+    /// As upstream's standard study screen, the question names the note first.
+    func askToDeleteCurrentNote() {
+        guard let card, !busy else { return }
+        let text = (try? LegacySpeechText.parse(card.rendering.question, localized: false))?.map(\.text).joined(separator: " ") ?? ""
+        noteDeletion = NoteDeletionRequest(cardKey: card.mutationKey, question: text.count > 200 ? String(text.prefix(200)) + "…" : text)
+    }
+    func deleteNote(_ request: NoteDeletionRequest) {
+        noteDeletion = nil
+        guard card?.mutationKey == request.cardKey else { return }
         modifyCurrent {
             try await self.engine.removeNotes([$0.noteID])
             self.showCardToast(AppText.localized("ノートを削除しました。取り消すと元に戻せます。"), short: false)

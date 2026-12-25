@@ -28,7 +28,7 @@ extension StudyModel {
         busy = true
         defer { busy = false; scheduleConditionalReminderRefresh(); showInterruptedSyncIfNeeded(); processPendingAutomaticSync() }
         leave() // Stops media/callbacks; its refresh is suppressed by the busy gate.
-        typedAnswer = ""; answerOverride = nil; revealed = false; finished = false; timedReminder = false
+        typedAnswer = ""; answerOverride = nil; revealed = false; finished = false; timedReminder = false; noteDeletion = nil
         let previous = engine
         let replacement = Engine(root: try profileStore.root(for: id))
         do {

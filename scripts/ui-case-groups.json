@@ -256,5 +256,8 @@
   ],
   "NoteFormatBarFlowTests": [
     "testBoldButtonPlacesTypedTextInsideItsTags"
+  ],
+  "ReviewDeleteNoteFlowTests": [
+    "testDeletingStudiedNoteAsksFirst"
   ]
 }

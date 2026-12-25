@@ -268,6 +268,7 @@ suites = {
     'reminder-list': ['testAddingSecondReminderKeepsBothAfterRelaunch', 'testEditingSecondReminderLeavesFirstUnchanged', 'testDeletingSecondReminderKeepsFirstScheduled'],
     'browser-reposition': ['testNewCardsAreRepositionedInSelectionOrder'],
     'note-format-bar': ['testBoldButtonPlacesTypedTextInsideItsTags'],
+    'review-delete-note': ['testDeletingStudiedNoteAsksFirst'],
     'all': [],
 }
 suite, mode = sys.argv[1:]

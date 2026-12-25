@@ -60,5 +60,20 @@ final class BrowserSplitEditorFlowTests: TypographyTestSupport {
         open(first)
         expectField(first)
         XCTAssertEqual(app.alerts.count, 0, "A discarded draft must not ask again or be saved")
+
+        let again = try XCTUnwrap(tapTestControl(fields, in: app, form: form))
+        again.typeText("Kept")
+        requireTestCondition("Side editor holds the change to keep", in: app) {
+            (fields.element.value as? String ?? "").contains("Kept")
+        }
+        let kept = try XCTUnwrap(fields.element.value as? String)
+        open(second)
+        tapTestAlertAction(titles: ["保存"], in: prompt, application: app)
+        requireTestCondition("Saving closes the confirmation", in: app) { prompt.count == 0 }
+        expectField(second)
+        // The saved text is now part of the row that opens the note.
+        let saved = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "browser-card-", "Kept"))
+        tapTestControl(saved, in: app, form: app.collectionViews["browser-card-list"])
+        expectField(kept)
     }
 }

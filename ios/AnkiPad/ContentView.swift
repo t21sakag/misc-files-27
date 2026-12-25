@@ -65,6 +65,7 @@ struct ContentView: View {
     @State private var undoStatus = BrowserUndoStatus()
     @State private var whiteboardCardKey: String?
     @State private var brushToDelete: Int?
+    @State private var choosingUnbury = false
     @State private var deckSearch = ""
     @State private var uploadConfirmation = ""
     @State private var namingDeck = false
@@ -365,7 +366,9 @@ struct ContentView: View {
                         }
                         Button(model.card?.marked == true ? AppText.localized("マークを外す") : AppText.localized("マークを付ける"), systemImage: model.card?.marked == true ? "star.fill" : "star") { model.toggleCurrentMark() }
                         Button(AppText.localized("ノートを編集")) { if let card = model.card { model.editorRequest = EditorRequest(cardID: card.id, deckID: card.deckID) } }.accessibilityIdentifier("review-edit-note")
-                        Toggle(AppText.localized("自動進行"), isOn: Binding(get: { model.autoAdvance }, set: { if $0 != model.autoAdvance { model.toggleAutoAdvance() } })).accessibilityIdentifier("auto-advance-toggle")
+                        if model.autoAdvance || model.card.map({ $0.options.questionSeconds > 0 || $0.options.answerSeconds > 0 }) == true {
+                            Toggle(AppText.localized("自動進行"), isOn: Binding(get: { model.autoAdvance }, set: { if $0 != model.autoAdvance { model.toggleAutoAdvance() } })).accessibilityIdentifier("auto-advance-toggle")
+                        }
                         Button(AppText.localized("ユーザー操作")) {
                             templateActionKey = model.card?.mutationKey
                             model.showingTemplateActions = true
@@ -387,7 +390,7 @@ struct ContentView: View {
                         Menu(AppText.localized("フラグ")) {
                             ForEach(0..<8, id: \.self) { flag in Button(model.flagLabels.name(flag)) { model.setCurrentFlag(flag) } }
                         }
-                        Button(AppText.localized("ノートを削除"), systemImage: "trash", role: .destructive) { model.deleteCurrentNote() }.accessibilityIdentifier("review-delete-note")
+                        Button(AppText.localized("ノートを削除"), systemImage: "trash", role: .destructive) { model.askToDeleteCurrentNote() }.accessibilityIdentifier("review-delete-note")
                     }.disabled(model.card == nil)
                 } label: { Image(systemName: "ellipsis.circle") }.disabled(model.busy).accessibilityIdentifier("reviewer-menu")
             } else {
@@ -452,7 +455,7 @@ struct ContentView: View {
         case .info: if let card = model.card { model.backendPage = BackendPageRequest(path: "card-info/" + card.id, title: AppText.localized("カード情報")) }
         case .previousInfo: model.showPreviousCardInfo()
         case .deckOptions: model.openDeckOptionsForReview()
-        case .delete: model.deleteCurrentNote()
+        case .delete: model.askToDeleteCurrentNote()
         case .mark: model.toggleCurrentMark()
         case .suspend: model.modifyCurrent { try await model.engine.suspend([$0.id]) }
         case .suspendNote: model.suspendCurrentNote()
@@ -849,6 +852,10 @@ struct ContentView: View {
             Button(AppText.localized("続ける")) { model.timeboxReport = nil }.accessibilityIdentifier("timebox-continue")
             Button(AppText.localized("学習を終了")) { model.leave() }.accessibilityIdentifier("timebox-finish")
         } message: { Text(model.timeboxReport?.message ?? "") }
+        .alert(AppText.localized("ノートを削除しますか？"), isPresented: Binding(get: { model.noteDeletion != nil }, set: { if !$0 { model.noteDeletion = nil } }), presenting: model.noteDeletion) { request in
+            Button(AppText.localized("削除"), role: .destructive) { model.deleteNote(request) }.accessibilityIdentifier("review-delete-confirm")
+            Button(AppText.localized("キャンセル"), role: .cancel) {}
+        } message: { Text(AppText.localized("このノートとすべてのカードを削除します。") + ($0.question.isEmpty ? "" : "\n" + $0.question)) }
         .alert(AppText.localized("自動進行"), isPresented: $model.timedReminder) { Button(AppText.localized("閉じる"), role: .cancel) {} } message: { Text(AppText.localized("カードの表示時間が終了しました。解答または評価を選んでください。")) }
     }
     private var localCollectionPresentationActive: Bool {
@@ -1200,9 +1207,15 @@ struct ContentView: View {
                             }
                             if hasBuried {
                                 Button(AppText.localized("今日非表示にしたカードを戻す")) {
-                                    model.run { try await model.engine.unburyDeck(deck.id); try await model.reloadAfterEditing() }
+                                    if info?.haveUserBuried == true, info?.haveSchedBuried == true { choosingUnbury = true }
+                                    else { unbury(deck.id, mode: "ALL") }
                                 }
                                 .accessibilityIdentifier("finished-unbury")
+                                .confirmationDialog(AppText.localized("どのカードを戻しますか？"), isPresented: $choosingUnbury, titleVisibility: .visible) {
+                                    Button(AppText.localized("手動で非表示にしたカード")) { unbury(deck.id, mode: "USER_ONLY") }
+                                    Button(AppText.localized("関連カードとして非表示になったカード")) { unbury(deck.id, mode: "SCHED_ONLY") }
+                                    Button(AppText.localized("すべての非表示カード")) { unbury(deck.id, mode: "ALL") }
+                                }
                             }
                             Button(AppText.localized("デッキオプション")) {
                                 openDeckOptions(DeckOptionsTarget(id: deck.id, name: deck.fullName, filtered: deck.filtered))
@@ -1292,6 +1305,9 @@ private extension ContentView {
         }
     }
     /// Upstream undoes the last whiteboard stroke before undoing a review while the whiteboard is shown.
+    private func unbury(_ deckID: String, mode: String) {
+        model.run { try await model.engine.unburyDeck(deckID, mode: mode); try await model.reloadAfterEditing() }
+    }
     private func undoStrokeOrReview() {
         if whiteboard, model.card != nil, whiteboardHistory.canUndo { undoWhiteboardStroke() } else { model.undo() }
     }
@@ -1328,7 +1344,7 @@ private extension ContentView {
         case .suspendNote: model.suspendCurrentNote()
         case .previousCardInfo: model.showPreviousCardInfo()
         case .deckOptions: model.openDeckOptionsForReview()
-        case .deleteNote: model.deleteCurrentNote()
+        case .deleteNote: model.askToDeleteCurrentNote()
         case .whiteboard: updateWhiteboard { $0.toggleEnabled() }
         case .whiteboardVisibility: updateWhiteboard { $0.toggleVisible() }
         case .eraser: if whiteboard { eraser.toggle() }

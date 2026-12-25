@@ -11,6 +11,7 @@ struct BrowserView: View {
     @State private var inlineEditor: EditorRequest?
     @StateObject private var editorPane = NoteEditorPane()
     @State private var pendingLeave: BrowserPendingLeave?
+    @State private var leaveAfterSaving: BrowserPendingLeave?
     @ScaledMetric(relativeTo: .body) private var primarySize: CGFloat = 17
     @ScaledMetric(relativeTo: .body) private var secondarySize: CGFloat = 16
     @ScaledMetric(relativeTo: .body) private var metadataSize: CGFloat = 14
@@ -106,10 +107,15 @@ struct BrowserView: View {
                     // A saved note stays open with its stored contents, as in upstream's split view.
                     inlineEditor = saved ? inlineEditor.map { EditorRequest(cardID: $0.cardID, noteID: $0.noteID, deckID: $0.deckID) } : nil
                     revision += 1
+                    let next = leaveAfterSaving
+                    leaveAfterSaving = nil
+                    if saved, let next { leaveEditor(next) }
                 }
+                editorPane.stay = { leaveAfterSaving = nil }
             }
             .alert(AppText.localized("変更を破棄しますか？"), isPresented: Binding(get: { pendingLeave != nil }, set: { if !$0 { pendingLeave = nil } })) {
                 Button(AppText.localized("破棄"), role: .destructive) { let next = pendingLeave; pendingLeave = nil; editorPane.dirty = false; if let next { leaveEditor(next) } }
+                Button(AppText.localized("保存")) { leaveAfterSaving = pendingLeave; pendingLeave = nil; editorPane.save() }
                 Button(AppText.localized("編集を続ける"), role: .cancel) { pendingLeave = nil }
             }
             .task(id: searchTaskIdentity) { await search() }

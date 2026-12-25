@@ -7,6 +7,8 @@ import ImageIO
 @MainActor final class NoteEditorPane: ObservableObject {
     @Published var dirty = false
     var save: () -> Void = {}
+    /// Saving stopped for a question or an error, so the editor stays open.
+    var stay: () -> Void = {}
     /// `saved` is false when the changes were abandoned.
     var close: (_ saved: Bool) -> Void = { _ in }
 }
@@ -494,7 +496,7 @@ struct NoteEditorView: View {
         }
     }
     private func save(force: Bool = false) {
-        guard let currentDocument = document, !busy, extraFieldIndices.isEmpty else { return }
+        guard let currentDocument = document, !busy, extraFieldIndices.isEmpty else { pane?.stay(); return }
         let document = saveReadyDocument(currentDocument)
         busy = true
         Task {
@@ -507,6 +509,7 @@ struct NoteEditorView: View {
                     // may be added after confirmation, other states cannot create cards.
                     if state != "DUPLICATE", let warning = warnings[state] {
                         if request.isNew && state != "MISSING_CLOZE" { blockedReason = warning } else { fieldWarning = warning }
+                        pane?.stay()
                         return
                     }
                 }
@@ -526,7 +529,7 @@ struct NoteEditorView: View {
                     expandFields(next)
                     added = true
                 } else { finish(saved: true) }
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = error.localizedDescription; pane?.stay() }
         }
     }
     private func openFieldImage(_ reference: FieldImageReference, selection: FieldImageSelection) {

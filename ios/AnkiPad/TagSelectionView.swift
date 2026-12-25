@@ -17,6 +17,7 @@ struct TagSelectionRequest: Identifiable {
     private let profileID: String
     @Environment(\.dismiss) private var dismiss
     @State private var state: TagSelectionState
+    @State private var original: TagSelectionState?
     @State private var loaded = false
     @State private var busy = false
     @State private var active = true
@@ -195,6 +196,7 @@ struct TagSelectionRequest: Identifiable {
             )
             try ensureProfile()
             state = loadedState
+            original = loadedState
             loaded = true
         } catch {
             self.error = error.localizedDescription
@@ -214,6 +216,12 @@ struct TagSelectionRequest: Identifiable {
             } catch {
                 self.error = error.localizedDescription
             }
+            return
+        }
+        // As upstream, an unchanged selection neither backs up nor redraws the card.
+        if extraCheckedTags.isEmpty, let original, original.checkedTags == state.checkedTags, original.partiallySelectedTags == state.partiallySelectedTags {
+            active = false
+            dismiss()
             return
         }
         busy = true

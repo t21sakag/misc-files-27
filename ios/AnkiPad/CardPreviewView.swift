@@ -62,6 +62,8 @@ struct CardPreviewView: View {
     @State private var toastTask: Task<Void, Never>?
     @State private var revision = 0
     @State private var keepAnswer = false
+    /// Returning from an editor must not replay the audio.
+    @State private var keepQuiet = false
     @State private var sliderPosition: Double?
     @State private var audio = CardAudio()
     @State private var visible = true
@@ -148,8 +150,8 @@ struct CardPreviewView: View {
                     }
                 }
             }
-            .sheet(item: $tagRequest, onDismiss: { keepAnswer = answer; revision += 1 }) { ReviewCardActionsView(model: model, request: $0) }
-            .sheet(item: $editor, onDismiss: { keepAnswer = answer; revision += 1 }) { NoteEditorView(model: model, request: $0) }
+            .sheet(item: $tagRequest, onDismiss: { keepAnswer = answer; keepQuiet = true; revision += 1 }) { ReviewCardActionsView(model: model, request: $0) }
+            .sheet(item: $editor, onDismiss: { keepAnswer = answer; keepQuiet = true; revision += 1 }) { NoteEditorView(model: model, request: $0) }
             .task(id: "\(index)-\(revision)") { await load() }
             .onAppear { visible = true }
             .onDisappear { visible = false; stopScriptAudio(); audio.stop() }
@@ -416,14 +418,16 @@ struct CardPreviewView: View {
             card = loaded
             let restoreAnswer = keepAnswer
             keepAnswer = false
+            let quiet = keepQuiet
+            keepQuiet = false
             if answerOnly || restoreAnswer {
                 let compared = try await engine.comparePreview(loaded, provided: "")
                 try Task.checkCancellation()
                 guard visible, loadGeneration == generation else { return }
                 answerHTML = compared
                 answer = true
-                if loaded.options.autoplay, !restoreAnswer { audio.play(loaded.rendering.questionAV + loaded.rendering.answerAV, media: model.engine.media) }
-            } else if loaded.options.autoplay { audio.play(loaded.rendering.questionAV, media: model.engine.media) }
+                if loaded.options.autoplay, !restoreAnswer, !quiet { audio.play(loaded.rendering.questionAV + loaded.rendering.answerAV, media: model.engine.media) }
+            } else if loaded.options.autoplay, !quiet { audio.play(loaded.rendering.questionAV, media: model.engine.media) }
         } catch is CancellationError {} catch {
             if visible, loadGeneration == generation { self.error = error.localizedDescription }
         }
