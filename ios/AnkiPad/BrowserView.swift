@@ -7,7 +7,10 @@ struct BrowserView: View {
     @AppStorage("relativeCardBrowserFontSize") private var fontPercent = 100
     @AppStorage("card_browser_show_media_filenames") private var showMediaFilenames = false
     @AppStorage("browserSplitNoteEditor") private var splitNoteEditor = false
+    @AppStorage("browserNoSorting") private var noSorting = false
     @State private var inlineEditor: EditorRequest?
+    @StateObject private var editorPane = NoteEditorPane()
+    @State private var pendingLeave: BrowserPendingLeave?
     @ScaledMetric(relativeTo: .body) private var primarySize: CGFloat = 17
     @ScaledMetric(relativeTo: .body) private var secondarySize: CGFloat = 16
     @ScaledMetric(relativeTo: .body) private var metadataSize: CGFloat = 14
@@ -34,7 +37,9 @@ struct BrowserView: View {
     @State private var filteredDeck: FilteredDeckRequest?
     @State private var forgettingCards: BrowserForgetRequest?
     @State private var findReplace: FindReplaceRequest?
-    @State private var selectionExport: SelectionExportRequest?
+    @State private var selectionExport: ExportRequest?
+    @State private var gradePrompt = false
+    @State private var notice = ""
     @State private var busy = false
     @State private var searchInFlight: UUID?
     private var interactionBlocked: Bool { busy || searchInFlight != nil }
@@ -59,11 +64,11 @@ struct BrowserView: View {
     @State private var manageSearches = false
     @State private var removedSearchNames: Set<BrowserSavedSearchName> = []
     @State private var managingTags = false
-    @State private var repositionPrompt = false
-    @State private var position = 1
-    @State private var positionStep = 1
-    @State private var randomPosition = false
-    @State private var shiftPosition = true
+    @State private var repositioning: RepositionRequest?
+    @State private var removingSearch: BrowserSavedSearchName?
+    /// Shown above the results while typing; an alert would interrupt an unfinished search.
+    @State private var searchError: String?
+    @State private var submittedQuery: String?
     @State private var revision = 0
     init(model: StudyModel, initialSearch: String? = nil) {
         self.model = model
@@ -94,6 +99,18 @@ struct BrowserView: View {
             .onAppear { traceSelection("appear") }
             .onChange(of: editMode.isEditing) { _, _ in traceSelection("editing.changed") }
             .onDisappear { savePosition() }
+            .interactiveDismissDisabled(editorPane.dirty)
+            .onAppear {
+                editorPane.close = { saved in
+                    // A saved note stays open with its stored contents, as in upstream's split view.
+                    inlineEditor = saved ? inlineEditor.map { EditorRequest(cardID: $0.cardID, noteID: $0.noteID, deckID: $0.deckID) } : nil
+                    revision += 1
+                }
+            }
+            .alert(AppText.localized("変更を破棄しますか？"), isPresented: Binding(get: { pendingLeave != nil }, set: { if !$0 { pendingLeave = nil } })) {
+                Button(AppText.localized("破棄"), role: .destructive) { let next = pendingLeave; pendingLeave = nil; editorPane.dirty = false; if let next { leaveEditor(next) } }
+                Button(AppText.localized("編集を続ける"), role: .cancel) { pendingLeave = nil }
+            }
             .task(id: searchTaskIdentity) { await search() }
     }
     private var list: some View {
@@ -102,6 +119,7 @@ struct BrowserView: View {
             updateSelection(next)
         })) {
             if effectiveSearchRequest.hasFilters { activeFilterSummary }
+            if let searchError { Label(searchError, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("browser-search-error") }
             Section {
                 ForEach(rows) { row in
                     Group {
@@ -113,7 +131,9 @@ struct BrowserView: View {
                         Button(AppText.localized("編集")) { edit(row) }
                         Button(AppText.localized("プレビュー")) { openPreview(selected: [row.id]) }.disabled(row.cardIDs.isEmpty)
                         Button(row.suspended ? AppText.localized("保留を解除") : AppText.localized("保留")) { mutate { if row.suspended { try await model.engine.restoreCards(row.cardIDs) } else { try await model.engine.suspend(row.cardIDs) } } }
-                        Button(AppText.localized("今日は表示しない")) { mutate { try await model.engine.bury(row.cardIDs) } }
+                        Button(AppText.localized("今日は表示しないを切り替え")) { mutate { try await model.engine.toggleBuried(row.cardIDs) } }
+                        Button(AppText.localized("マークを切り替え")) { mutate { try await model.engine.toggleMarked([row.noteID]) } }
+                        Button(AppText.localized("カード情報")) { showCardInfo(row.cardIDs.first) }.disabled(row.cardIDs.isEmpty)
                     }
                 }
                 if rows.count < ids.count { Button(AppText.localized("さらに表示（\(rows.count) / \(ids.count)）"), action: loadMore).disabled(interactionBlocked) }
@@ -128,7 +148,7 @@ struct BrowserView: View {
         .accessibilityIdentifier("browser-card-list")
         .environment(\.editMode, $editMode)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: AppText.localized("検索（deck:、tag:、is:due など）"))
-        .onSubmit(of: .search) { rememberSearch() }
+        .onSubmit(of: .search) { submittedQuery = query; if searchError != nil { error = searchError } else { rememberSearch() } }
         .studyThemeSurface()
         .navigationTitle(config.notesMode ? AppText.localized("ノートブラウザー") : AppText.localized("カードブラウザー"))
         .toolbar { toolbar }
@@ -145,7 +165,7 @@ struct BrowserView: View {
         ScrollView(.horizontal) {
             HStack {
                 if !effectiveSearchRequest.deckIDs.isEmpty {
-                    filterChip(AppText.localized("デッキ"), names: effectiveSearchRequest.deckIDs.map { id in model.decks.first(where: { $0.id == id })?.name ?? id }, key: \.deckIDs, id: "decks")
+                    filterChip(AppText.localized("デッキ"), names: effectiveSearchRequest.deckIDs.map { id in model.decks.first(where: { $0.id == id })?.fullName ?? id }, key: \.deckIDs, id: "decks")
                 }
                 if !effectiveSearchRequest.flags.isEmpty {
                     filterChip(AppText.localized("フラグ"), names: effectiveSearchRequest.flags.map { model.flagLabels.name($0.rawValue) }, key: \.flags, id: "flags")
@@ -174,7 +194,7 @@ struct BrowserView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 if row.suspended { Image(systemName: "pause.circle").foregroundStyle(.orange) }
-                if row.flag > 0 { Image(systemName: "flag.fill").foregroundStyle(flagColor(row.flag)) }
+                if row.flag > 0 { Image(systemName: "flag.fill").foregroundStyle(Color.cardFlag(row.flag)) }
                 Text(row.front.isEmpty ? AppText.localized("（空のフィールド）") : row.front).font(.system(size: max(19, primarySize) * fontScale)).lineLimit(truncateRows ? 3 : nil).lineSpacing(3).fixedSize(horizontal: false, vertical: true).foregroundStyle(.primary)
                     .accessibilityIdentifier("browser-front-\(row.id)")
             }
@@ -194,10 +214,10 @@ struct BrowserView: View {
         }.padding(.vertical, 8)
     }
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("閉じる")) { dismiss() } }
+        ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("閉じる")) { if editorPane.dirty { pendingLeave = .close } else { dismiss() } } }
         ToolbarItemGroup(placement: .topBarTrailing) {
             EditButton().environment(\.editMode, $editMode).accessibilityIdentifier("browser-edit-mode")
-            Button { editor = EditorRequest() } label: { Image(systemName: "plus") }.accessibilityLabel(AppText.localized("ノートを追加"))
+            Button { editor = newNoteRequest } label: { Image(systemName: "plus") }.accessibilityLabel(AppText.localized("ノートを追加"))
             filterMenu
             actionsMenu
         }
@@ -211,7 +231,12 @@ struct BrowserView: View {
             Button(AppText.localized("表示する列")) { columnPicker = true }
             Menu(AppText.localized("並べ替え")) {
                 ForEach(columns.filter { config.notesMode ? $0.sortsNotes : $0.sortsCards }) { column in
-                    Button(columnLabel(column.id)) { config.sortColumn = column.id; saveConfig() }
+                    Button { noSorting = false; config.sortColumn = column.id; saveConfig() } label: {
+                        if !noSorting && config.sortColumn == column.id { Label(columnLabel(column.id), systemImage: "checkmark") } else { Text(columnLabel(column.id)) }
+                    }
+                }
+                Button { noSorting = true; revision += 1 } label: {
+                    if noSorting { Label(AppText.localized("並べ替えなし"), systemImage: "checkmark") } else { Text(AppText.localized("並べ替えなし")) }
                 }
                 Toggle(AppText.localized("逆順"), isOn: $config.backwards).onChange(of: config.backwards) { _, _ in saveConfig() }
             }
@@ -231,7 +256,7 @@ struct BrowserView: View {
                 Button(AppText.localized("保留")) { updateFilter(\.cardStates, values: [.suspended]) }; Button(AppText.localized("今日非表示")) { updateFilter(\.cardStates, values: [.buried]) }
                 Button(AppText.localized("マーク付き")) { updateFilter(\.tags, values: ["marked"]) }
             }
-            Menu(AppText.localized("デッキ")) { ForEach(model.decks) { deck in Button(deck.name) { updateFilter(\.deckIDs, values: [deck.id]) } } }
+            Menu(AppText.localized("デッキ")) { ForEach(model.decks) { deck in Button(deck.fullName) { updateFilter(\.deckIDs, values: [deck.id]) } } }
             Menu(AppText.localized("タグ")) {
                 Button(AppText.localized("タグ管理")) { managingTags = true }
                 ForEach(tags, id: \.self) { tag in Button(tag) { updateFilter(\.tags, values: [tag]) } }
@@ -282,13 +307,16 @@ struct BrowserView: View {
                 Button(AppText.localized("編集")) {
                     if let id = selected.first { editor = config.notesMode ? EditorRequest(noteID: id) : EditorRequest(cardID: id) }
                 }.disabled(selected.count != 1)
-                Button(AppText.localized("保留")) { performCards { try await model.engine.suspend($0) } }
+                Button(AppText.localized("カード情報")) { mutateOpening { showCardInfo(try await chosenCards().first) } }.disabled(selected.count != 1).accessibilityIdentifier("browser-card-info")
+                Button(AppText.localized("マークを切り替え")) { performNotes { try await model.engine.toggleMarked($0) } }.accessibilityIdentifier("browser-toggle-mark")
+                Button(AppText.localized("保留を切り替え")) { performCards { try await model.engine.toggleSuspended($0) } }.accessibilityIdentifier("browser-toggle-suspend")
                 Button(AppText.localized("保留・非表示を解除")) { performCards { try await model.engine.restoreCards($0) } }
-                Button(AppText.localized("今日は表示しない")) { performCards { try await model.engine.bury($0) } }
+                Button(AppText.localized("今日は表示しないを切り替え")) { performCards { try await model.engine.toggleBuried($0) } }.accessibilityIdentifier("browser-toggle-bury")
+                Button(AppText.localized("今すぐ評価")) { gradePrompt = true }.accessibilityIdentifier("browser-grade-now")
                 Menu(AppText.localized("フラグ")) { ForEach(0..<8, id: \.self) { flag in Button(model.flagLabels.name(flag)) { performCards { try await model.engine.setFlag($0, flag: flag) } } } }
                 Button(AppText.localized("デッキを移動")) { movePrompt = true }
                 Button(AppText.localized("ノートタイプを変更"), action: changeType)
-                Button(AppText.localized("書き出す")) { mutateOpening { selectionExport = SelectionExportRequest(cardIDs: try await chosenCards()) } }
+                Button(AppText.localized("書き出す")) { mutateOpening { selectionExport = ExportRequest(scope: config.notesMode ? .notes(try await chosenNotes()) : .cards(try await chosenCards())) } }
                 Button(AppText.localized("検索と置換")) { mutateOpening { findReplace = FindReplaceRequest(noteIDs: try await chosenNotes()) } }
                 Button(AppText.localized("タグを編集")) {
                     mutateOpening {
@@ -296,8 +324,8 @@ struct BrowserView: View {
                     }
                 }.accessibilityIdentifier("browser-edit-tags")
                 Button(AppText.localized("タグを追加・削除")) { tagPrompt = true }
-                Button(AppText.localized("期日を変更")) { duePrompt = true }
-                Button(AppText.localized("新規カードの順番を変更")) { repositionPrompt = true }
+                Button(AppText.localized("期日を変更")) { days = ""; duePrompt = true }
+                Button(AppText.localized("新規カードの順番を変更")) { openReposition() }.accessibilityIdentifier("browser-reposition")
                 Button(AppText.localized("新規カードに戻す")) { openForgetCards() }.accessibilityIdentifier("browser-forget-open")
                 Button(AppText.localized("ノートを削除"), role: .destructive) { deleteConfirm = true }
             }.disabled(selected.isEmpty)
@@ -308,7 +336,7 @@ struct BrowserView: View {
             list
             if splitNoteEditor, let inlineEditor {
                 Divider()
-                NoteEditorView(model: model, request: inlineEditor)
+                NoteEditorView(model: model, request: inlineEditor, pane: editorPane)
                     .id(inlineEditor.id)
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("browser-split-editor")
@@ -316,7 +344,7 @@ struct BrowserView: View {
         }
             .sheet(item: $changingType, onDismiss: { revision += 1 }) { BackendPageView(model: model, request: $0) }
             .sheet(item: $editor, onDismiss: { revision += 1 }) { NoteEditorView(model: model, request: $0) }
-            .sheet(item: $selectionExport) { SelectionExportView(model: model, request: $0) }
+            .sheet(item: $selectionExport) { ExportView(model: model, request: $0) }
             .sheet(item: $forgettingCards) { request in
                 BrowserForgetCardsView(model: model, request: request) { updateSelection([]); revision += 1 }
             }
@@ -362,7 +390,7 @@ struct BrowserView: View {
                 }
             }
             .sheet(isPresented: $searchFilters) {
-                BrowserSearchFiltersView(model: model, request: effectiveSearchRequest, tags: tags, noteTypes: types) { entry, _ in
+                BrowserSearchFiltersView(model: model, request: effectiveSearchRequest, noteTypes: types) { entry, _ in
                     try commitSearch(entry)
                 }
             }
@@ -374,7 +402,12 @@ struct BrowserView: View {
                     config = saved; revision += 1
                 }
             }) { BrowserOptionsView(model: model) }
-            .sheet(isPresented: $columnPicker, onDismiss: saveConfig) { BrowserColumnPicker(columns: columns, config: $config) }
+            .sheet(isPresented: $columnPicker) { BrowserColumnPicker(columns: columns, config: config) { config.columns = $0; saveConfig() } }
+            .sheet(isPresented: $movePrompt) {
+                DeckSelectionView(model: model, currentID: nil, engine: model.engine, profileID: openingProfileID) { deck in
+                    if let deck { performCards { try await model.engine.moveCards($0, deck: deck) } }
+                }
+            }
             .sheet(isPresented: $manageSearches, onDismiss: {
                 let names = removedSearchNames.map(\.value), engine = model.engine
                 removedSearchNames = []
@@ -398,37 +431,55 @@ struct BrowserView: View {
                         .accessibilityIdentifier("browser-saved-select-" + Data(name.value.utf8).base64EncodedString())
                     }.onDelete { offsets in
                         let names = BrowserSavedSearchName.displaySorted(config.savedSearches.keys)
-                        for index in offsets {
-                            removedSearchNames.insert(names[index])
-                            config.savedSearches.removeValue(forKey: names[index])
-                        }
+                        removingSearch = offsets.first.map { names[$0] }
                     } }
                     .accessibilityIdentifier("browser-saved-search-list")
+                    .confirmationDialog(AppText.localized("保存した検索「\(String(removingSearch?.value ?? ""))」を削除しますか？"), isPresented: Binding(get: { removingSearch != nil }, set: { if !$0 { removingSearch = nil } }), titleVisibility: .visible) {
+                        Button(AppText.localized("削除"), role: .destructive) {
+                            guard let name = removingSearch else { return }
+                            removedSearchNames.insert(name); config.savedSearches.removeValue(forKey: name); removingSearch = nil
+                        }.accessibilityIdentifier("browser-saved-search-delete-confirm")
+                        Button(AppText.localized("キャンセル"), role: .cancel) { removingSearch = nil }
+                    }
                     .disabled(busy)
                     .studyThemeSurface().navigationTitle(AppText.localized("保存した検索")).toolbar { ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("閉じる")) { manageSearches = false }.disabled(busy) } }
                 }.interactiveDismissDisabled(busy)
             }
-            .sheet(isPresented: $repositionPrompt) {
-                NavigationStack {
-                    Form {
-                        Stepper(AppText.localized("開始位置: \(position)"), value: $position, in: 0...1_000_000)
-                        Stepper(AppText.localized("増分: \(positionStep)"), value: $positionStep, in: 1...1000)
-                        Toggle(AppText.localized("無作為に並べる"), isOn: $randomPosition); Toggle(AppText.localized("既存カードを後ろにずらす"), isOn: $shiftPosition)
-                    }.studyThemeSurface().navigationTitle(AppText.localized("新規カードの順番"))
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("キャンセル")) { repositionPrompt = false } }
-                        ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("適用")) { repositionPrompt = false; performCards { try await model.engine.reposition($0, start: position, step: positionStep, random: randomPosition, shift: shiftPosition) } } }
+            .sheet(item: $repositioning) { request in
+                RepositionView(request: request) { start, step, random, shift in
+                    mutate {
+                        try requireOpeningProfile()
+                        let count = try await model.engine.reposition(request.cardIDs, start: start, step: step, random: random, shift: shift)
+                        notice = AppText.localized("\(count)枚の順番を変更しました。")
+                        UIAccessibility.post(notification: .announcement, argument: notice)
                     }
                 }
             }
     }
     private var dialogs: some View {
         sheets
+            .overlay(alignment: .bottom) {
+                if !notice.isEmpty {
+                    Text(notice).padding().background(.regularMaterial, in: Capsule()).padding().accessibilityIdentifier("browser-notice")
+                        .task(id: notice) {
+                            do { try await Task.sleep(nanoseconds: 3_500_000_000); notice = "" } catch {}
+                        }
+                }
+            }
+            .confirmationDialog(AppText.localized("今すぐ評価"), isPresented: $gradePrompt, titleVisibility: .visible) {
+                ForEach(Array([AppText.localized("もう一度"), AppText.localized("難しい"), AppText.localized("普通"), AppText.localized("簡単")].enumerated()), id: \.offset) { rating, title in
+                    Button(title) {
+                        performCards {
+                            try await model.engine.gradeNow($0, rating: rating)
+                            notice = AppText.localized("\($0.count)枚を評価しました。")
+                            UIAccessibility.post(notification: .announcement, argument: notice)
+                        }
+                    }.accessibilityIdentifier("browser-grade-\(rating)")
+                }
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { Text(AppText.localized("選択したカードを、いま学習したものとして評価します。")) }
             .confirmationDialog(AppText.localized("選択したノートとすべての関連カードを削除しますか？"), isPresented: $deleteConfirm) {
                 Button(AppText.localized("削除"), role: .destructive) { performNotes { try await model.engine.removeNotes($0) } }
-            }
-            .confirmationDialog(AppText.localized("移動先のデッキ"), isPresented: $movePrompt) {
-                ForEach(model.decks) { deck in Button(deck.name) { performCards { try await model.engine.moveCards($0, deck: deck.id) } } }
             }
             .alert(AppText.localized("タグ（空白で区切る）"), isPresented: $tagPrompt) {
                 TextField(AppText.localized("タグ"), text: $tagText)
@@ -438,8 +489,9 @@ struct BrowserView: View {
             }
             .alert(AppText.localized("期日を変更"), isPresented: $duePrompt) {
                 TextField(AppText.localized("今日からの日数（例: 3、3-7）"), text: $days)
-                Button(AppText.localized("変更")) { performCards { try await model.engine.setDue($0, days: days) } }; Button(AppText.localized("キャンセル"), role: .cancel) {}
-            }
+                Button(AppText.localized("変更")) { if let days = DueDateInput.normalized(days) { performCards { try await model.engine.setDue($0, days: days) } } }.disabled(DueDateInput.normalized(days) == nil)
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { Text(AppText.localized("範囲を指定すると、その範囲にカードを割り振ります。末尾に ! を付けると間隔も日数に合わせて変更します。")) }
             .alert(AppText.localized("検索を保存"), isPresented: $saveSearchPrompt) {
                 TextField(AppText.localized("名前"), text: $searchName)
                 Button(AppText.localized("保存")) {
@@ -477,6 +529,7 @@ struct BrowserView: View {
                 }
                 activeSearchRequest = request; query = request.query
             }
+            restoreLastDeck()
             guard model.currentProfile.id == openingProfileID else {
                 throw EngineError(message: AppText.localized("プロファイルが変わりました。検索画面を開き直してください。"))
             }
@@ -500,6 +553,7 @@ struct BrowserView: View {
             throw EngineError(message: AppText.localized("プロファイルが変わりました。検索画面を開き直してください。"))
         }
         let updated = try BrowserSearchHistory.remember(request, key: model.profilePreferenceKey("browserSearchHistory"))
+        rememberDeck(from: effectiveSearchRequest, to: request)
         searchHistory = updated; activeSearchRequest = request; query = request.query
     }
     private func rememberSearch() {
@@ -560,7 +614,7 @@ struct BrowserView: View {
         undoStatus = BrowserUndoStatus()
         guard loaded, model.currentProfile.id == openingProfileID else { return }
         let identity = searchTaskIdentity
-        let request = identity.request, snapshot = config, filenames = showMediaFilenames
+        let request = identity.request, snapshot = config, filenames = showMediaFilenames, unsorted = noSorting
         let engine = model.engine, profileID = openingProfileID
         do {
             try await Task.sleep(nanoseconds: 250_000_000)
@@ -570,24 +624,27 @@ struct BrowserView: View {
             defer { if searchInFlight == token { searchInFlight = nil } }
             let resolved = request.hasFilters ? try await engine.browserSearchQuery(request) : request.query
             try Task.checkCancellation()
-            let result = try await engine.searchBrowserIDs(resolved, config: snapshot)
+            let result = try await engine.searchBrowserIDs(resolved, config: snapshot, sorted: !unsorted)
             try Task.checkCancellation()
             let cards = try await engine.browserRows(Array(result.prefix(100)), config: snapshot, showMediaFilenames: filenames)
             let undo = try await engine.browserUndoStatus()
             try Task.checkCancellation()
             guard model.currentProfile.id == profileID, searchTaskIdentity == identity else { return }
             ids = result; rows = cards; updateSelection(selected.intersection(Set(ids))); completedQuery = resolved
-            undoStatus = undo
-        } catch is CancellationError {} catch { self.error = error.localizedDescription }
+            undoStatus = undo; searchError = nil
+        } catch is CancellationError {} catch {
+            guard !Task.isCancelled, searchTaskIdentity == identity else { return }
+            searchError = error.localizedDescription
+            if submittedQuery == request.query { self.error = error.localizedDescription }
+        }
     }
     private func edit(_ row: BrowserCard) {
         let request = config.notesMode ? EditorRequest(noteID: row.noteID, deckID: row.deckID) : EditorRequest(cardID: row.id, deckID: row.deckID)
-        if splitNoteEditor { inlineEditor = request }
+        if splitNoteEditor { if editorPane.dirty { pendingLeave = .open(request) } else { leaveEditor(.open(request)) } }
         else { editor = request }
     }
     private func columnLabel(_ key: String) -> String { columns.first(where: { $0.id == key }).map { config.notesMode ? $0.noteLabel : $0.cardLabel } ?? key }
     private func quoted(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
-    private func flagColor(_ flag: Int) -> Color { [.gray, .red, .orange, .green, .blue, .pink, .cyan, .purple][min(7, max(0, flag))] }
     private func saveConfig() { mutateOpening { try await model.engine.saveBrowserConfiguration(config); revision += 1 } }
     private func traceSelection(_ phase: String, incoming: Int = -1) {
         #if DEBUG
@@ -614,6 +671,45 @@ struct BrowserView: View {
     }
     private func chosenCards() async throws -> [String] { let ordered = ids.filter { selected.contains($0) }; return config.notesMode ? try await model.engine.cardIDsForNotes(ordered) : ordered }
     private func chosenNotes() async throws -> [String] { let ordered = ids.filter { selected.contains($0) }; return config.notesMode ? ordered : try await model.engine.noteIDsForCards(ordered) }
+    private func showCardInfo(_ id: String?) {
+        guard let id else { return }
+        changingType = BackendPageRequest(path: "card-info/" + id, title: AppText.localized("カード情報"))
+    }
+    private func leaveEditor(_ next: BrowserPendingLeave) {
+        switch next {
+        case .open(let request): inlineEditor = request
+        case .close: dismiss()
+        }
+    }
+    /// The chosen deck receives the note, and plain search text starts its first field.
+    private var newNoteRequest: EditorRequest {
+        let request = effectiveSearchRequest, text = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var value = EditorRequest(deckID: request.deckIDs.count == 1 ? request.deckIDs[0] : "0")
+        if !text.isEmpty, !text.contains(":") { value.initialDraft = IncomingNoteDraft(front: text) }
+        return value
+    }
+    private var lastDeckKey: String { model.profilePreferenceKey("browserLastDeck") }
+    private func rememberDeck(from old: BrowserSearchRequest, to new: BrowserSearchRequest) {
+        if new.deckIDs.count == 1 { UserDefaults.standard.set(new.deckIDs[0], forKey: lastDeckKey) }
+        else if !old.deckIDs.isEmpty { UserDefaults.standard.removeObject(forKey: lastDeckKey) }
+    }
+    private func restoreLastDeck() {
+        guard !hasExplicitInitialSearch, !effectiveSearchRequest.hasFilters, query.isEmpty,
+              let id = UserDefaults.standard.string(forKey: lastDeckKey), model.decks.contains(where: { $0.id == id }) else { return }
+        activeSearchRequest = BrowserSearchRequest(query: query, deckIDs: [id])
+    }
+    private func openReposition() {
+        let ordered = selectionOrder, notesMode = config.notesMode
+        mutateOpening {
+            try requireOpeningProfile()
+            // Cards are numbered in the order they were selected.
+            let cards = notesMode ? try await model.engine.cardIDsForNotes(ordered) : ordered
+            guard let request = try await model.engine.repositionRequest(cards) else {
+                throw EngineError(message: AppText.localized("新規カードだけ順番を変更できます。"))
+            }
+            repositioning = request
+        }
+    }
     private func openForgetCards() {
         let profileID = model.currentProfile.id, engine = model.engine
         let ordered = ids.filter { selected.contains($0) }, notesMode = config.notesMode
@@ -649,24 +745,53 @@ struct BrowserView: View {
     }
 }
 
+enum BrowserPendingLeave { case open(EditorRequest), close }
+
 struct BrowserColumnPicker: View {
     let columns: [BrowserColumn]
-    @Binding var config: BrowserConfiguration
+    let notesMode: Bool
+    let save: ([String]) -> Void
+    private let original: [String]
+    @State private var chosen: [String]
+    @State private var confirmingDiscard = false
     @Environment(\.dismiss) private var dismiss
+    init(columns: [BrowserColumn], config: BrowserConfiguration, save: @escaping ([String]) -> Void) {
+        self.columns = columns; notesMode = config.notesMode; self.save = save; original = config.columns
+        _chosen = State(initialValue: config.columns)
+    }
     var body: some View {
         NavigationStack {
             List {
-                Section(AppText.localized("表示する列")) {
-                    ForEach(config.columns, id: \.self) { key in Text(label(key)) }
-                        .onMove { config.columns.move(fromOffsets: $0, toOffset: $1) }
-                        .onDelete { offsets in var result = config.columns; result.remove(atOffsets: offsets); if !result.isEmpty { config.columns = result } }
+                Section {
+                    ForEach(chosen, id: \.self) { key in Text(label(key)) }
+                        .onMove { chosen.move(fromOffsets: $0, toOffset: $1) }
+                        .onDelete { chosen.remove(atOffsets: $0) }
+                } header: { Text(AppText.localized("表示する列")) } footer: {
+                    if chosen.isEmpty { Text(AppText.localized("列を1つ以上選んでください。")) }
                 }
                 Section(AppText.localized("追加できる列")) {
-                    ForEach(columns.filter { !config.columns.contains($0.id) }) { column in Button(label(column.id)) { config.columns.append(column.id) } }
+                    ForEach(columns.filter { !chosen.contains($0.id) }) { column in Button(label(column.id)) { chosen.append(column.id) } }
                 }
             }.studyThemeSurface().navigationTitle(AppText.localized("ブラウザーの列"))
-            .toolbar { ToolbarItem(placement: .cancellationAction) { EditButton() }; ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("保存")) { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppText.localized("キャンセル")) { if chosen == original { dismiss() } else { confirmingDiscard = true } }.accessibilityIdentifier("browser-columns-cancel")
+                }
+                ToolbarItem(placement: .primaryAction) { EditButton() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppText.localized("保存")) { save(chosen); dismiss() }.disabled(chosen.isEmpty).accessibilityIdentifier("browser-columns-save")
+                }
+            }
+            .interactiveDismissDisabled(chosen != original)
+            .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                Button(AppText.localized("破棄"), role: .destructive) { dismiss() }
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            }
         }
     }
-    private func label(_ key: String) -> String { columns.first(where: { $0.id == key }).map { config.notesMode ? $0.noteLabel : $0.cardLabel } ?? key }
+    private func label(_ key: String) -> String { columns.first(where: { $0.id == key }).map { notesMode ? $0.noteLabel : $0.cardLabel } ?? key }
+}
+
+extension Color {
+    static func cardFlag(_ flag: Int) -> Color { [.gray, .red, .orange, .green, .blue, .pink, .cyan, .purple][min(7, max(0, flag))] }
 }

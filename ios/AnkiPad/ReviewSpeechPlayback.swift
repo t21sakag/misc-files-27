@@ -154,9 +154,9 @@ extension StudyModel {
         speechResume = nil; speechChoiceApplied = false; speechRequest = nil
         resume?()
     }
-    func speechRequestBinding(inVoice: Bool) -> Binding<ReviewSpeechRequest?> {
+    var speechRequestBinding: Binding<ReviewSpeechRequest?> {
         Binding(get: {
-            guard !self.busy, !self.nonSpeechPresentationBlocked, self.showingReviewVoice == inVoice else { return nil }
+            guard !self.busy, !self.nonSpeechPresentationBlocked else { return nil }
             return self.speechRequest
         }, set: { if $0 == nil { self.speechRequest = nil } })
     }

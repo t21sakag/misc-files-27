@@ -29,14 +29,23 @@ extension Engine {
     func trashMedia(_ names: [String]) throws { _ = try call("MediaService.TrashMediaFiles", ["fnames": names]) }
     func restoreMediaTrash() throws { _ = try call("MediaService.RestoreTrash") }
     func emptyMediaTrash() throws { _ = try call("MediaService.EmptyTrash") }
+    /// Backs up, then copies the source so the import page owns it until it closes.
+    /// The original file name stays visible in the page header.
     func prepareImport(_ url: URL) throws -> URL {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         try backup()
-        let folder = root.appendingPathComponent("imports", isDirectory: true)
+        let folder = root.appendingPathComponent("imports", isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let local = folder.appendingPathComponent(UUID().uuidString + "." + url.pathExtension)
-        try FileManager.default.copyItem(at: url, to: local)
+        let name = ExportConfiguration.sanitized(url.deletingPathExtension().lastPathComponent, maximumBytes: 200)
+        let local = folder.appendingPathComponent(name + "." + url.pathExtension)
+        do { try FileManager.default.copyItem(at: url, to: local) }
+        catch { try? FileManager.default.removeItem(at: folder); throw error }
         return local
     }
+    /// Imports run detached so the page can show progress and stop them.
+    func webImport(_ method: String, input: String) async throws -> String {
+        try await longCall("_anki/" + method, ["data": input])["data"] as? String ?? ""
+    }
+    func stopImport() throws { _ = try call("CollectionService.SetWantsAbort") }
 }

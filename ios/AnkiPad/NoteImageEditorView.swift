@@ -26,6 +26,7 @@ struct NoteImageEditorView: View {
     @State private var drawingMode = false
     @State private var eraser = false
     @State private var canvasSize = CGSize.zero
+    @State private var confirmingDiscard = false
     init(request: NoteImageEditRequest, insert: @escaping (UIImage, Bool) async throws -> Void) {
         self.request = request
         self.insert = insert
@@ -89,22 +90,28 @@ struct NoteImageEditorView: View {
             .padding().disabled(saving)
             .studyThemeSurface().navigationTitle(AppText.localized("画像を編集"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("キャンセル")) { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("キャンセル")) { if edited { confirmingDiscard = true } else { dismiss() } }.disabled(saving).accessibilityIdentifier("image-editor-cancel") }
                 ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("挿入")) {
                     saving = true
                     Task {
                         defer { saving = false }
+                        if crop != nil { applyCrop(); guard error == nil else { return } } // The chosen area applies even without pressing "crop".
                         do { try await insert(drawing.strokes.isEmpty ? image : normalized(), changed || !drawing.strokes.isEmpty); dismiss() }
                         catch { self.error = error.localizedDescription }
                     }
                 }.disabled(saving).accessibilityIdentifier("image-editor-insert") }
             }
-            .interactiveDismissDisabled(saving)
+            .interactiveDismissDisabled(saving || edited)
+            .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                Button(AppText.localized("破棄"), role: .destructive) { dismiss() }.accessibilityIdentifier("image-editor-discard")
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            }
             .alert(AppText.localized("画像を編集できませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
         }
     }
+    private var edited: Bool { changed || !drawing.strokes.isEmpty }
     private func normalized() -> UIImage {
         NoteImageRendering.normalized(image, drawing: drawing, canvasSize: canvasSize)
     }

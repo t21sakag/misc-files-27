@@ -37,6 +37,8 @@ struct EditorRequest: Identifiable {
     var copiedDocument: NoteDocument?
     var initialDraft: IncomingNoteDraft?
     var incomingMedia: IncomingImportFile?
+    /// While reviewing a filtered deck, new notes go to this card's home deck.
+    var reviewCardID: String?
     var sharedReceipt: SharedInboxReceipt?
 }
 
@@ -48,9 +50,13 @@ extension Engine {
             return NamedID(id: id, name: name)
         }
     }
-    func noteDocument(cardID: String?, noteID: String? = nil, typeID: String?, deckID: String) throws -> NoteDocument {
-        let defaults = try call("NotesService.DefaultsForAdding", ["homeDeckOfCurrentReviewCard": deckID == "0" ? "0" : deckID])
-        var targetDeck = deckID == "0" ? defaults["deckId"] as? String ?? "1" : deckID
+    func noteDocument(cardID: String?, noteID: String? = nil, typeID: String?, deckID: String, homeDeckID: String? = nil) throws -> NoteDocument {
+        // Filtered decks only borrow cards. The engine would silently use the
+        // default deck for them, so choose and show a real deck instead.
+        let adding = cardID == nil && noteID == nil
+        let requested = try deckID == "0" || (adding && call("DecksService.GetDeck", ["did": deckID])["filtered"] != nil) ? "0" : deckID
+        let defaults = try call("NotesService.DefaultsForAdding", ["homeDeckOfCurrentReviewCard": homeDeckID ?? requested])
+        var targetDeck = requested == "0" ? defaults["deckId"] as? String ?? "1" : requested
         let note: [String: Any]
         if let noteID {
             note = try call("NotesService.GetNote", ["nid": noteID])
@@ -95,6 +101,16 @@ extension Engine {
                 _ = try call("CardsService.SetDeck", ["cardIds": cards, "deckId": document.deckID])
             }
         }
+    }
+    /// The deck last used with a note type, unless notes are added to the current deck.
+    func defaultDeck(forType id: String) throws -> String? {
+        let deck = try call("NotesService.DefaultDeckForNotetype", ["ntid": id])["did"] as? String
+        return deck == "0" ? nil : deck
+    }
+    func homeDeck(ofCard id: String) throws -> String? {
+        let card = try call("CardsService.GetCard", ["cid": id])
+        guard let original = card["originalDeckId"] as? String, original != "0" else { return card["deckId"] as? String }
+        return original
     }
     func checkNoteDocument(_ document: NoteDocument) throws -> String {
         var note = document.raw

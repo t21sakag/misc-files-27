@@ -15,6 +15,7 @@ import UserNotifications
 
 @MainActor final class ReviewNotificationAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        AudioSessionCoordinator.shared.observeInterruptions()
         UNUserNotificationCenter.current().delegate = self
         return true
     }

@@ -1,6 +1,15 @@
 import SwiftUI
 import PencilKit
 
+/// In Apple Pencil mode fingers belong to the card below: scrolling, links and
+/// audio buttons keep working while the whiteboard is shown.
+final class PassthroughCanvasView: PKCanvasView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if drawingPolicy == .pencilOnly, let touches = event?.allTouches, !touches.isEmpty,
+           touches.allSatisfy({ $0.type != .pencil }) { return nil }
+        return super.hitTest(point, with: event)
+    }
+}
 struct WhiteboardCanvas: UIViewRepresentable {
     @Binding var drawing: PKDrawing
     var pencilOnly = false
@@ -10,14 +19,18 @@ struct WhiteboardCanvas: UIViewRepresentable {
     var toolPickerVisible = true
     var penColorChanged: (UIColor) -> Void = { _ in }
     var penWidthChanged: (CGFloat) -> Void = { _ in }
-    var userDrawingChanged: () -> Void = {}
+    /// Receives the drawing as it was before the user's change.
+    var userDrawingChanged: (PKDrawing) -> Void = { _ in }
+    var eraserChanged: (Bool) -> Void = { _ in }
     func makeCoordinator() -> Coordinator { Coordinator(drawing: $drawing) }
     func makeUIView(context: Context) -> PKCanvasView {
-        let canvas = PKCanvasView()
+        let canvas = PassthroughCanvasView()
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.drawingPolicy = pencilOnly ? .pencilOnly : .anyInput
-        canvas.tool = Self.pen(penColor, width: penWidth)
+        canvas.tool = eraser ? PKEraserTool(.vector) : Self.pen(penColor, width: penWidth)
+        context.coordinator.eraser = eraser
+        context.coordinator.eraserChanged = eraserChanged
         canvas.delegate = context.coordinator
         canvas.isAccessibilityElement = true
         canvas.accessibilityLabel = AppText.localized("手書きキャンバス")
@@ -34,6 +47,7 @@ struct WhiteboardCanvas: UIViewRepresentable {
         DispatchQueue.main.async {
             let picker = PKToolPicker()
             context.coordinator.picker = picker
+            picker.stateAutosaveName = "whiteboard" // Keeps the palette where it was left.
             picker.selectedTool = canvas.tool
             picker.addObserver(canvas)
             picker.addObserver(context.coordinator)
@@ -48,6 +62,7 @@ struct WhiteboardCanvas: UIViewRepresentable {
         coordinator.penColorChanged = penColorChanged
         coordinator.penWidthChanged = penWidthChanged
         coordinator.userDrawingChanged = userDrawingChanged
+        coordinator.eraserChanged = eraserChanged
         canvas.drawingPolicy = pencilOnly ? .pencilOnly : .anyInput
         canvas.accessibilityValue = AppText.localized("\(drawing.strokes.count)本の描線")
         let nextColorRGBA = penColor?.whiteboardRGBA
@@ -55,9 +70,9 @@ struct WhiteboardCanvas: UIViewRepresentable {
         coordinator.penColorRGBA = nextColorRGBA
         coordinator.penWidth = penWidth
         if coordinator.eraser != eraser {
-            if eraser { coordinator.previousTool = canvas.tool; canvas.tool = PKEraserTool(.vector) }
-            else { canvas.tool = Self.pen(penColor, width: penWidth) }
             coordinator.eraser = eraser
+            canvas.tool = eraser ? PKEraserTool(.vector) : Self.pen(penColor, width: penWidth)
+            coordinator.picker?.selectedTool = canvas.tool
         } else if !eraser && penStyleChanged {
             let updatedPen = Self.pen(penColor, width: penWidth)
             canvas.tool = updatedPen
@@ -85,7 +100,6 @@ struct WhiteboardCanvas: UIViewRepresentable {
     final class Coordinator: NSObject, PKCanvasViewDelegate, PKToolPickerObserver {
         var drawing: Binding<PKDrawing>
         var picker: PKToolPicker?
-        var previousTool: PKTool?
         var eraser = false
         var penColorRGBA: UInt32?
         var penWidth: CGFloat = 3
@@ -93,11 +107,15 @@ struct WhiteboardCanvas: UIViewRepresentable {
         var suppressUserCallback = false
         var penColorChanged: (UIColor) -> Void = { _ in }
         var penWidthChanged: (CGFloat) -> Void = { _ in }
-        var userDrawingChanged: () -> Void = {}
+        var userDrawingChanged: (PKDrawing) -> Void = { _ in }
+        var eraserChanged: (Bool) -> Void = { _ in }
         weak var canvas: PKCanvasView?
         init(drawing: Binding<PKDrawing>) { self.drawing = drawing }
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-            if !suppressUserCallback { userDrawingChanged() }
+            // A programmatic update can be reported later, when nothing differs any more.
+            let previous = drawing.wrappedValue
+            guard previous.dataRepresentation() != canvasView.drawing.dataRepresentation() else { return }
+            if !suppressUserCallback { userDrawingChanged(previous) }
             drawing.wrappedValue = canvasView.drawing
         }
         func toolPickerSelectedToolDidChange(_ toolPicker: PKToolPicker) {
@@ -106,6 +124,9 @@ struct WhiteboardCanvas: UIViewRepresentable {
                 penWidth = ink.width
                 penColorChanged(ink.color)
                 penWidthChanged(ink.width)
+                if eraser { eraser = false; eraserChanged(false) }
+            } else if toolPicker.selectedTool is PKEraserTool, !eraser {
+                eraser = true; eraserChanged(true)
             }
         }
     }

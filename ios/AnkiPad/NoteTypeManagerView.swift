@@ -5,7 +5,12 @@ struct NoteTypeManagerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var types: [NamedID] = []
     @State private var selected: NamedID?
-    @State private var deleting: NamedID?
+    @State private var deleting: [NamedID] = []
+    @State private var deletingNotes = 0
+    @State private var deletingForcesSync = false
+    @State private var query = ""
+    @State private var selection: Set<String> = []
+    @State private var editMode = EditMode.inactive
     @State private var adding = false
     @State private var naming = false
     @State private var copying: NamedID?
@@ -15,20 +20,31 @@ struct NoteTypeManagerView: View {
     @State private var busy = false
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(types) { type in
+            List(selection: $selection) {
+                ForEach(shownTypes) { type in
                     Button(type.name) { selected = type }.foregroundStyle(.primary)
                         .contextMenu {
                             Button(AppText.localized("複製")) { copying = type; name = type.name + AppText.localized(" コピー"); naming = true }
-                            Button(AppText.localized("削除"), role: .destructive) { deleting = type }
+                            Button(AppText.localized("削除"), role: .destructive) { confirmDeletion([type]) }
                         }
                 }
                 if busy { ProgressView() }
             }
+            .searchable(text: $query, prompt: AppText.localized("名前で検索"))
+            .environment(\.editMode, $editMode)
             .studyThemeSurface().navigationTitle(AppText.localized("ノートタイプ"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("閉じる")) { dismiss(); model.refreshAfterEditing() } }
-                ToolbarItem(placement: .primaryAction) { Button { name = ""; adding = true } label: { Image(systemName: "plus") }.disabled(busy).accessibilityIdentifier("notetype-add") }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if editMode == .active {
+                        Button(AppText.localized("削除"), systemImage: "trash", role: .destructive) { confirmDeletion(types.filter { selection.contains($0.id) }) }
+                            .disabled(busy || selection.isEmpty).accessibilityIdentifier("notetype-delete-selected")
+                    }
+                    Button(editMode == .active ? AppText.localized("選択を終了") : AppText.localized("選択")) {
+                        selection = []; editMode = editMode == .active ? .inactive : .active
+                    }.accessibilityIdentifier("notetype-select")
+                    Button { name = ""; adding = true } label: { Image(systemName: "plus") }.disabled(busy).accessibilityIdentifier("notetype-add")
+                }
             }
             .sheet(item: $selected, onDismiss: reload) { type in NoteTypeEditorView(model: model, type: type) }
             .sheet(isPresented: $adding) {
@@ -50,18 +66,28 @@ struct NoteTypeManagerView: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("キャンセル")) { adding = false } }
                         ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("追加")) {
-                            run { try await model.engine.addStockNoteType(name: name, kind: kind); adding = false; types = try await model.engine.noteTypes() }
+                            run { try checkName(); try await model.engine.addStockNoteType(name: name, kind: kind); adding = false; types = try await model.engine.noteTypes() }
                         }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy).accessibilityIdentifier("notetype-create") }
                     }
                 }
             }
             .alert(AppText.localized("ノートタイプを複製"), isPresented: $naming) {
                 TextField(AppText.localized("名前"), text: $name)
-                if let copying { Button(AppText.localized("複製")) { run { try await model.engine.copyNoteType(copying.id, name: name); types = try await model.engine.noteTypes() } } }
+                if let copying { Button(AppText.localized("複製")) { run { try checkName(); try await model.engine.copyNoteType(copying.id, name: name); types = try await model.engine.noteTypes() } } }
                 Button(AppText.localized("キャンセル"), role: .cancel) {}
             }
-            .confirmationDialog(AppText.localized("ノートタイプと関連するすべてのノートを削除しますか？"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-                if let type = deleting { Button(AppText.localized("削除"), role: .destructive) { run { try await model.engine.deleteNoteType(type.id); deleting = nil; types = try await model.engine.noteTypes() } } }
+            .confirmationDialog(AppText.localized("ノートタイプと関連するすべてのノートを削除しますか？"), isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), titleVisibility: .visible) {
+                let targets = deleting
+                Button(AppText.localized("削除"), role: .destructive) {
+                    run {
+                        for type in targets { try await model.engine.deleteNoteType(type.id) }
+                        types = try await model.engine.noteTypes(); selection = []; editMode = .inactive
+                    }
+                }.accessibilityIdentifier("notetype-delete-confirm")
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: {
+                Text(deleting.map(\.name).joined(separator: "、") + "\n" + AppText.localized("削除されるノート: \(deletingNotes)件")
+                    + (deletingForcesSync ? "\n" + NoteTypeEditorView.oneWaySyncNotice : ""))
             }
             .alert(AppText.localized("処理できませんでした"), isPresented: Binding(get: { error != nil && !adding }, set: { if !$0 { error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
@@ -70,6 +96,26 @@ struct NoteTypeManagerView: View {
         }
     }
     private func reload() { run { types = try await model.engine.noteTypes() } }
+    private var shownTypes: [NamedID] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty ? types : types.filter { $0.name.localizedStandardContains(term) }
+    }
+    private func checkName() throws {
+        if types.contains(where: { NoteTypeDraft.normalized($0.name) == NoteTypeDraft.normalized(name) }) {
+            throw EngineError(message: AppText.localized("同じ名前のノートタイプがあります。別の名前を入力してください。"))
+        }
+    }
+    private func confirmDeletion(_ targets: [NamedID]) {
+        guard !targets.isEmpty else { return }
+        guard targets.count < types.count else { error = AppText.localized("最後のノートタイプは削除できません。"); return }
+        run {
+            var notes = 0
+            for type in targets { notes += try await model.engine.noteCount(typeID: type.id) }
+            deletingNotes = notes
+            deletingForcesSync = try await model.engine.schemaChangeForcesOneWaySync()
+            deleting = targets
+        }
+    }
     private func run(_ operation: @escaping () async throws -> Void) {
         guard !busy else { return }
         busy = true
@@ -81,12 +127,20 @@ struct NoteTypeEditorView: View {
     @ObservedObject var model: StudyModel
     let type: NamedID
     @Environment(\.dismiss) private var dismiss
+    static var oneWaySyncNotice: String { AppText.localized("次回の同期では、この端末かAnkiWebのどちらかの内容で全体を置き換える必要があります。") }
     @State private var schema: [String: Any] = [:]
+    @State private var original: [String: Any] = [:]
+    @State private var otherNames: [String] = []
+    @State private var removingTemplate: Int?
+    @State private var removingCards = 0
+    @State private var confirmingStructure = false
     @State private var loaded = false
     @State private var busy = false
     @State private var dirty = false
     @State private var discarding = false
     @State private var addingField = false
+    @State private var confirmingRestore = false
+    @State private var choosingStock = false
     @State private var fieldName = ""
     @State private var error: String?
     private var fields: [[String: Any]] { schema["fields"] as? [[String: Any]] ?? [] }
@@ -111,17 +165,14 @@ struct NoteTypeEditorView: View {
                     Section(AppText.localized("カードテンプレート")) {
                         ForEach(templates.indices, id: \.self) { index in
                             NavigationLink(templates[index]["name"] as? String ?? AppText.localized("カード")) {
-                                NoteTemplateEditor(model: model, schema: Binding(get: { schema }, set: { schema = $0; dirty = true }), ordinal: index, saved: { dirty = false })
+                                NoteTemplateEditor(model: model, schema: Binding(get: { schema }, set: { schema = $0; dirty = true }), ordinal: index, noteTypeKindIsCloze: cloze)
                             }
                         }
                         .onMove { source, destination in var result = templates; result.move(fromOffsets: source, toOffset: destination); schema["templates"] = result; dirty = true }
-                        .onDelete { offsets in var result = templates; result.remove(atOffsets: offsets); schema["templates"] = result; dirty = true }
+                        .onDelete { offsets in if let index = offsets.first { requestTemplateRemoval(index) } }
                         if !cloze {
                             Button(AppText.localized("テンプレートを追加")) {
-                                var template = templates.first ?? [:]
-                                template.removeValue(forKey: "ord")
-                                template["name"] = AppText.localized("カード \(templates.count + 1)")
-                                schema["templates"] = templates + [template]
+                                schema["templates"] = templates + [NoteTypeDraft.newTemplate(copying: templates.count - 1, of: templates) { AppText.localized("カード \($0)") }]
                                 dirty = true
                             }
                         }
@@ -129,6 +180,11 @@ struct NoteTypeEditorView: View {
                     Section(AppText.localized("スタイル（CSS）")) {
                         TextEditor(text: configText("css")).font(.system(.body, design: .monospaced)).frame(minHeight: 180)
                     }
+                    Section {
+                        Button(AppText.localized("ノートタイプを既定に戻す"), role: .destructive) {
+                            if StockNoteType.recorded(in: schema) == nil { choosingStock = true } else { confirmingRestore = true }
+                        }.accessibilityIdentifier("notetype-restore")
+                    } footer: { Text(AppText.localized("テンプレートとスタイルを標準の内容に戻します。バックアップを保存してから実行します。")) }
                     Section(AppText.localized("並べ替えに使うフィールド")) {
                         Picker(AppText.localized("フィールド"), selection: sortField) {
                             ForEach(fields.indices, id: \.self) { index in Text(fields[index]["name"] as? String ?? "").tag(index) }
@@ -146,7 +202,29 @@ struct NoteTypeEditorView: View {
                 }
             }
             .interactiveDismissDisabled(dirty || busy)
+            .confirmationDialog(AppText.localized("このカードテンプレートを削除しますか？"), isPresented: Binding(get: { removingTemplate != nil }, set: { if !$0 { removingTemplate = nil } }), titleVisibility: .visible) {
+                let target = removingTemplate
+                Button(AppText.localized("削除"), role: .destructive) {
+                    guard let target, templates.indices.contains(target) else { return }
+                    var result = templates; result.remove(at: target); schema["templates"] = result; dirty = true
+                }.accessibilityIdentifier("notetype-template-delete-confirm")
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { Text(AppText.localized("保存すると、\(removingCards)枚のカードと学習状況が削除されます。")) }
+            .confirmationDialog(AppText.localized("フィールドまたはカードの構成を変更しますか？"), isPresented: $confirmingStructure, titleVisibility: .visible) {
+                Button(AppText.localized("保存")) { write() }.accessibilityIdentifier("notetype-structure-confirm")
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { Text(Self.oneWaySyncNotice) }
             .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $discarding) { Button(AppText.localized("破棄"), role: .destructive) { dismiss() } }
+            .confirmationDialog(AppText.localized("このノートタイプを既定に戻しますか？"), isPresented: $confirmingRestore, titleVisibility: .visible) {
+                Button(AppText.localized("既定に戻す"), role: .destructive) { restore(nil) }.accessibilityIdentifier("notetype-restore-confirm")
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { Text(AppText.localized("追加したカードテンプレートと、編集したテンプレート・スタイルの変更は失われます。")) }
+            .confirmationDialog(AppText.localized("どの標準ノートタイプに戻しますか？"), isPresented: $choosingStock, titleVisibility: .visible) {
+                ForEach(StockNoteType.allCases.filter { cloze == [.cloze, .occlusion].contains($0) }) { kind in
+                    Button(kind.title, role: .destructive) { restore(kind) }.accessibilityIdentifier("notetype-restore-" + kind.rawValue)
+                }
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { Text(AppText.localized("追加したカードテンプレートと、編集したテンプレート・スタイルの変更は失われます。")) }
             .alert(AppText.localized("フィールドを追加"), isPresented: $addingField) {
                 TextField(AppText.localized("フィールド名"), text: $fieldName)
                 Button(AppText.localized("追加")) {
@@ -159,15 +237,71 @@ struct NoteTypeEditorView: View {
             .alert(AppText.localized("保存できませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
-            .task { do { schema = try await model.engine.noteType(type.id); loaded = true } catch { self.error = error.localizedDescription } }
+            .task {
+                do {
+                    schema = try await model.engine.noteType(type.id); original = schema
+                    otherNames = try await model.engine.noteTypes().filter { $0.id != type.id }.map(\.name)
+                    loaded = true
+                } catch { self.error = error.localizedDescription } }
+        }
+    }
+    /// Upstream refuses to leave a note without any card, and counts the affected cards first.
+    private func requestTemplateRemoval(_ index: Int) {
+        guard templates.indices.contains(index) else { return }
+        guard templates.count > 1 else { error = AppText.localized("ノートタイプには少なくとも1つのカードテンプレートが必要です。"); return }
+        let kept = Set(templates.enumerated().filter { $0.offset != index }.compactMap { NoteTypeDraft.storedOrdinal($0.element) })
+        let removed = NoteTypeDraft.elements(original, "templates").compactMap(NoteTypeDraft.storedOrdinal).filter { !kept.contains($0) }
+        let current = NoteTypeDraft.storedOrdinal(templates[index]).map { [$0] } ?? []
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                if !current.isEmpty, try await model.engine.cardTemplateUse(typeID: type.id, removing: removed).orphanedNotes > 0 {
+                    error = AppText.localized("このカードを削除すると、カードが1枚もないノートができます。先に別のカードテンプレートを追加するか、ノートを削除してください。"); return
+                }
+                removingCards = try await model.engine.cardTemplateUse(typeID: type.id, removing: current).cards
+                removingTemplate = index
+            } catch { self.error = error.localizedDescription }
         }
     }
     private func save() {
+        if let problem = NoteTypeDraft.problem(in: schema, otherTypeNames: otherNames) {
+            switch problem {
+            case .emptyTypeName: error = AppText.localized("ノートタイプの名前を入力してください。")
+            case .usedTypeName: error = AppText.localized("同じ名前のノートタイプがあります。別の名前を入力してください。")
+            case .emptyFieldName: error = AppText.localized("フィールドの名前を入力してください。")
+            case .usedFieldName(let name): error = AppText.localized("フィールド「\(String(name))」が重複しています。")
+            case .emptyCardName: error = AppText.localized("カードテンプレートの名前を入力してください。")
+            case .usedCardName(let name): error = AppText.localized("カードテンプレート「\(String(name))」が重複しています。")
+            }
+            return
+        }
+        guard NoteTypeDraft.changesStructure(from: original, to: schema) else { write(); return }
+        busy = true
+        Task {
+            var confirm = true
+            do { confirm = try await model.engine.schemaChangeForcesOneWaySync() } catch { self.error = error.localizedDescription; busy = false; return }
+            busy = false
+            if confirm { confirmingStructure = true } else { write() }
+        }
+    }
+    private func write() {
         busy = true
         Task {
             defer { busy = false }
             do { try await model.engine.saveNoteType(schema); dirty = false; model.refreshAfterEditing(); dismiss() }
             catch { self.error = error.localizedDescription }
+        }
+    }
+    private func restore(_ kind: StockNoteType?) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await model.engine.restoreNoteTypeToStock(type.id, kind: kind?.rawValue)
+                schema = try await model.engine.noteType(type.id); original = schema; dirty = false
+                model.refreshAfterEditing()
+            } catch { self.error = error.localizedDescription }
         }
     }
     private func text(_ key: String) -> Binding<String> { Binding(get: { schema[key] as? String ?? "" }, set: { schema[key] = $0; dirty = true }) }
@@ -188,6 +322,12 @@ struct NoteFieldEditor: View {
         Form {
             TextField(AppText.localized("フィールド名"), text: text("name", config: false))
             TextField(AppText.localized("編集画面のフォント"), text: text("fontName"))
+            Picker(AppText.localized("キーボードの言語"), selection: Binding(
+                get: { FieldLanguageHint.language(value["config"] as? [String: Any] ?? [:]) ?? "" },
+                set: { value["config"] = FieldLanguageHint.setting($0.isEmpty ? nil : $0, in: value["config"] as? [String: Any] ?? [:]) })) {
+                Text(AppText.localized("指定なし")).tag("")
+                ForEach(keyboardLanguages, id: \.self) { Text(AppText.locale.localizedString(forIdentifier: $0) ?? $0).tag($0) }
+            }.accessibilityIdentifier("field-keyboard-language")
             Stepper(AppText.localized("編集画面の文字サイズ: \(size.wrappedValue)"), value: size, in: 8...100)
             Toggle(AppText.localized("右から左に入力"), isOn: boolean("rtl"))
             Toggle(AppText.localized("追加時に値を保持"), isOn: boolean("sticky"))
@@ -197,6 +337,12 @@ struct NoteFieldEditor: View {
             Toggle(AppText.localized("削除から保護"), isOn: boolean("preventDeletion"))
             TextField(AppText.localized("説明"), text: text("description"), axis: .vertical)
         }.studyThemeSurface().navigationTitle(AppText.localized("フィールド"))
+    }
+    /// Keyboards enabled on this iPad, and a language chosen on another device.
+    private var keyboardLanguages: [String] {
+        let installed = UITextInputMode.activeInputModes.compactMap(\.primaryLanguage).filter { $0 != "emoji" && $0 != "dictation" }
+        let current = FieldLanguageHint.language(value["config"] as? [String: Any] ?? [:]).map { [$0] } ?? []
+        return Array(Set(installed + current)).sorted()
     }
     private func text(_ key: String, config: Bool = true) -> Binding<String> {
         Binding(get: { (config ? value["config"] as? [String: Any] ?? [:] : value)[key] as? String ?? "" }, set: { updated in

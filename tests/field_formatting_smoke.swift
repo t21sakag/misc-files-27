@@ -1,0 +1,33 @@
+import Foundation
+
+@main struct FieldFormattingSmoke {
+    static func main() {
+        let bold = FieldWrapper(label: "b", prefix: "<b>", suffix: "</b>")
+        var result = FieldFormatting.apply(bold, to: "漢字😀と文字", selection: NSRange(location: 2, length: 2)) // The emoji is two UTF-16 units.
+        precondition(result.text == "漢字<b>😀</b>と文字" && result.selection == NSRange(location: 5, length: 2))
+        result = FieldFormatting.apply(bold, to: "abc", selection: NSRange(location: 3, length: 0))
+        precondition(result.text == "abc<b></b>" && result.selection == NSRange(location: 6, length: 0), "The cursor goes between the tags")
+        result = FieldFormatting.apply(bold, to: "abc", selection: NSRange(location: 90, length: 5))
+        precondition(result.text == "abc<b></b>", "A stale selection must not crash")
+
+        precondition(FieldFormatting.highestCloze(in: ["{{c2::a}} {{c11::b::hint}}", "{{c3::c}}"]) == 11)
+        precondition(FieldFormatting.highestCloze(in: ["{{c::a}} c4::", ""]) == 0)
+        precondition(FieldFormatting.apply(FieldFormatting.cloze(2), to: "word", selection: NSRange(location: 0, length: 4)).text == "{{c2::word}}")
+        precondition(FieldFormatting.math[0].prefix == "\\(" && FieldFormatting.math[0].suffix == "\\)")
+        precondition(FieldFormatting.fontSize("x-large").prefix == "<span style=\"font-size:x-large\">")
+
+        let buttons = [FieldWrapper(label: "1", prefix: "<kbd>", suffix: "</kbd>")]
+        precondition(FieldFormatting.customButtons(FieldFormatting.encoded(buttons)) == buttons && FieldFormatting.customButtons(Data("x".utf8)).isEmpty)
+
+        // The language hint keeps unknown data which other Anki versions stored in the field.
+        let other = Data("{\"zeta\":1}".utf8).base64EncodedString()
+        var config = FieldLanguageHint.setting("ja-JP", in: ["other": other, "fontName": "Arial"])
+        precondition(FieldLanguageHint.language(config) == "ja-JP" && config["fontName"] as? String == "Arial")
+        config = FieldLanguageHint.setting(nil, in: config)
+        precondition(FieldLanguageHint.language(config) == nil && config["other"] as? String == other)
+        precondition(FieldLanguageHint.setting(nil, in: FieldLanguageHint.setting("fr", in: [:]))["other"] == nil)
+        precondition(FieldLanguageHint.match("ja", in: ["en-US", "ja-JP"]) == "ja-JP" && FieldLanguageHint.match("en-GB", in: ["en-US", "en-GB"]) == "en-GB")
+        precondition(FieldLanguageHint.match("de", in: ["en-US"]) == nil)
+        print("PASS: field wrapping, UTF-16 selection, cloze numbers, custom buttons and language hints")
+    }
+}

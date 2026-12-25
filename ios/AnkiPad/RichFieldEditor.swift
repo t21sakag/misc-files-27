@@ -8,6 +8,13 @@ import WebKit
         webView?.evaluateJavaScript("(()=>{const [command,value]=\(args);const field=document.getElementById('field');field.focus();document.execCommand(command,false,value);window.reportField();})();", completionHandler: nil)
     }
 }
+extension RichFieldCommands {
+    /// Wraps the selected content, keeping its formatting.
+    func insert(_ wrapper: FieldWrapper) {
+        guard let data = try? JSONSerialization.data(withJSONObject: [wrapper.prefix, wrapper.suffix]), let args = String(data: data, encoding: .utf8) else { return }
+        webView?.evaluateJavaScript("(()=>{const [prefix,suffix]=\(args);const field=document.getElementById('field');field.focus();const selection=getSelection();const holder=document.createElement('div');if(selection.rangeCount&&field.contains(selection.anchorNode))holder.append(selection.getRangeAt(0).cloneContents());document.execCommand('insertHTML',false,prefix+holder.innerHTML+suffix);window.reportField();})();")
+    }
+}
 struct RichFieldEditor: View {
     @Binding var text: String
     let media: URL
@@ -18,6 +25,8 @@ struct RichFieldEditor: View {
     var capitalize = true
     var showToolbar = true
     var scrollToolbar = true
+    var clozeType = false
+    var highestCloze = 0
     @StateObject private var commands = RichFieldCommands()
     @State private var linking = false
     @State private var link = ""
@@ -38,15 +47,8 @@ struct RichFieldEditor: View {
     var body: some View {
         VStack(spacing: 5) {
             if showToolbar {
-                if scrollToolbar {
-                    ScrollView(.horizontal) {
-                        HStack { toolbarButtons }.buttonStyle(.borderless)
-                    }.accessibilityIdentifier(label + "-toolbar")
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 32), spacing: 4)], spacing: 4) {
-                        toolbarButtons
-                    }.buttonStyle(.borderless).accessibilityIdentifier(label + "-toolbar")
-                }
+                FieldFormatBar(scrolls: scrollToolbar, clozeType: clozeType, highestCloze: highestCloze, identifier: label + "-toolbar",
+                               apply: commands.insert, leading: AnyView(Group { toolbarButtons }))
             }
             RichFieldWebView(text: $text, media: media, label: label, fontName: fontName, fontSize: fontSize, rtl: rtl, capitalize: capitalize, commands: commands)
                 .frame(minHeight: 160).accessibilityIdentifier(label + "-web")

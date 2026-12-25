@@ -45,17 +45,25 @@ struct WhiteboardPreferencesSmoke {
         value.removeBrush(at: 0, dark: false)
         precondition(value.brushes(dark: false).count == 1)
 
-        // Independent WhiteboardStrokeHistory Undo/Redo (XML289 / XML290)
-        var strokes = ["stroke-1", "stroke-2"]
+        // Drawing, erasing and clearing share one undo/redo history.
+        var strokes = ["one", "two", "three"]
         var history = WhiteboardStrokeHistory<String>()
-        precondition(!history.canRedo)
-        precondition(history.undo(from: &strokes))
-        precondition(strokes == ["stroke-1"] && history.canRedo)
-        precondition(history.redo(into: &strokes))
-        precondition(strokes == ["stroke-1", "stroke-2"] && !history.canRedo)
-        precondition(history.undo(from: &strokes))
-        history.recordUserDrawingChange()
-        precondition(!history.canRedo, "New user stroke must clear redo stack")
+        precondition(!history.canUndo && !history.canRedo && !history.undo(from: &strokes))
+        history.record(previous: strokes)
+        strokes.removeFirst() // The first stroke was erased.
+        precondition(history.undo(from: &strokes) && strokes == ["one", "two", "three"], "Undo returns the erased stroke, not a later one")
+        precondition(history.redo(into: &strokes) && strokes == ["two", "three"] && history.canUndo)
+        history.record(previous: strokes)
+        strokes = []
+        precondition(!history.canRedo, "A new change clears redo")
+        precondition(history.undo(from: &strokes) && strokes == ["two", "three"], "Clearing can be undone")
+        precondition(history.undo(from: &strokes) && strokes == ["one", "two", "three"] && !history.canUndo)
+        history.clear()
+        precondition(!history.canUndo && !history.canRedo)
+        var hidden = WhiteboardPreferences()
+        hidden.toolPickerVisible = false
+        precondition(!WhiteboardPreferences.load(hidden.encoded()).toolPickerVisible)
+        precondition(WhiteboardPreferences.load(Data("{\"enabled\":true}".utf8)).toolPickerVisible)
 
         print("whiteboard preferences smoke passed")
     }

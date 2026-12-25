@@ -149,26 +149,17 @@ actor Engine {
               phase, String(describing: status))
     }
     #endif
-    func importPackage(_ url: URL) throws {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".apkg")
-        try FileManager.default.copyItem(at: url, to: local)
-        defer { try? FileManager.default.removeItem(at: local) }
-        try start()
-        let backups = root.appendingPathComponent("backups", isDirectory: true)
-        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
-        _ = try call("CollectionService.CreateBackup", ["backupFolder": backups.path, "force": true, "waitForCompletion": true])
-        var options = try call("ImportExportService.GetImportAnkiPackagePresets")
-        options["withScheduling"] = true
-        options["withDeckConfigs"] = true
-        _ = try call("ImportExportService.ImportAnkiPackage", ["packagePath": local.path, "options": options])
-    }
-    func exportPackage() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("AnkiPad-\(UUID().uuidString).apkg")
-        _ = try call("ImportExportService.ExportAnkiPackage", ["outPath": url.path,
-            "options": ["withScheduling": true, "withDeckConfigs": true, "withMedia": true],
-            "limit": ["wholeCollection": [:]]])
+    /// Runs detached so progress and abort requests remain available.
+    /// An export never changes the collection.
+    func export(_ configuration: ExportConfiguration, scope: ExportScope, label: String) async throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("export", isDirectory: true)
+        // Earlier files were already handed to the share sheet.
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(configuration.fileName(label: label))
+        let request = configuration.request(outputPath: url.path, scope: scope)
+        if configuration.format == .collection { try exportCollection(request.arguments) }
+        else { _ = try await longCall(request.method, request.arguments) }
         return url
     }
     func applyCustomSyncCertificate(_ pem: String?) throws {
@@ -244,21 +235,21 @@ actor Engine {
             try await Task.sleep(nanoseconds: 30_000_000)
         }
     }
-    func backup(force: Bool = true) throws {
+    /// Returns false when the engine skipped an unnecessary backup.
+    @discardableResult func backup(force: Bool = true) throws -> Bool {
         try start()
         let folder = root.appendingPathComponent("backups", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        _ = try raw("CollectionService.CreateBackup", ["backupFolder": folder.path, "force": force, "waitForCompletion": true])
+        return try raw("CollectionService.CreateBackup", ["backupFolder": folder.path, "force": force, "waitForCompletion": true])["val"] as? Bool ?? false
     }
 
-    func exportCollection() throws -> URL {
+    /// The backend closes the collection while it writes a collection package.
+    private func exportCollection(_ arguments: [String: Any]) throws {
         try start()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("AnkiPad-\(UUID().uuidString).colpkg")
-        do { _ = try raw("ImportExportService.ExportCollectionPackage", ["outPath": url.path, "includeMedia": true]) }
+        do { _ = try raw("ImportExportService.ExportCollectionPackage", arguments) }
         catch { opened = false; try? start(); throw error }
         opened = false
         try start()
-        return url
     }
     func restoreCollection(_ url: URL) throws {
         let access = url.startAccessingSecurityScopedResource()

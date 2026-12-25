@@ -6,12 +6,16 @@ import SwiftUI
 enum ReviewKey: String, CaseIterable, Identifiable {
     case space, enter, one, two, three, four, r, e, a, t, z, shiftZ, w, v, shiftV, shiftS, star
     case control1, control2, control3, control4, control5, control6, control7
+    case controlZ, controlShiftZ, minus, equals, at, exclamation, f5, h, g, shiftA, controlAltI, pageUp, pageDown, b, u, d
     var id: String { rawValue }
     var title: String {
         switch self {
         case .space: "Space"; case .enter: "Return"
         case .one: "1"; case .two: "2"; case .three: "3"; case .four: "4"
         case .shiftZ: "Shift＋Z"; case .shiftV: "Shift＋V"; case .shiftS: "Shift＋S"; case .star: "*"
+        case .controlZ: "Ctrl＋Z"; case .controlShiftZ: "Ctrl＋Shift＋Z"; case .controlAltI: "Ctrl＋Option＋I"; case .shiftA: "Shift＋A"
+        case .minus: "-"; case .equals: "="; case .at: "@"; case .exclamation: "!"
+        case .pageUp: "Page Up"; case .pageDown: "Page Down"
         default: rawValue.hasPrefix("control") ? "Ctrl＋" + String(rawValue.suffix(1)) : rawValue.uppercased()
         }
     }
@@ -28,10 +32,23 @@ enum ReviewKey: String, CaseIterable, Identifiable {
         case .shiftV: KeyboardShortcut("v", modifiers: .shift)
         case .shiftS: KeyboardShortcut("s", modifiers: .shift)
         case .star: KeyboardShortcut("*", modifiers: [])
+        case .controlZ: KeyboardShortcut("z", modifiers: .control)
+        case .controlShiftZ: KeyboardShortcut("z", modifiers: [.control, .shift])
+        case .controlAltI: KeyboardShortcut("i", modifiers: [.control, .option])
+        case .shiftA: KeyboardShortcut("a", modifiers: .shift)
+        case .minus: KeyboardShortcut("-", modifiers: [])
+        case .equals: KeyboardShortcut("=", modifiers: [])
+        case .at: KeyboardShortcut("@", modifiers: [])
+        case .exclamation: KeyboardShortcut("!", modifiers: [])
+        case .f5: KeyboardShortcut(KeyEquivalent("\u{F708}"), modifiers: []) // NSF5FunctionKey
+        case .pageUp: KeyboardShortcut(.pageUp, modifiers: [])
+        case .pageDown: KeyboardShortcut(.pageDown, modifiers: [])
         default: KeyboardShortcut(KeyEquivalent(Character(String(rawValue.suffix(1)))), modifiers: rawValue.hasPrefix("control") ? .control : [])
         }
     }
     #endif
+    /// Symbols which need Shift on many layouts are also registered with it.
+    var isShiftedSymbol: Bool { [.star, .at, .exclamation, .equals].contains(self) }
     var defaultAction: ReviewGestureAction {
         switch self {
         case .space, .enter: .flipOrGood
@@ -40,11 +57,63 @@ enum ReviewKey: String, CaseIterable, Identifiable {
         case .z: .undo; case .shiftZ: .redo; case .w: .whiteboard; case .v: .replayVoice; case .shiftV: .recordVoice; case .shiftS: .saveVoice; case .star: .mark
         case .control1: .flag1; case .control2: .flag2; case .control3: .flag3; case .control4: .flag4
         case .control5: .flag5; case .control6: .flag6; case .control7: .flag7
+        case .controlZ: .undo; case .controlShiftZ: .redo; case .controlAltI: .previousCardInfo
+        case .minus: .bury; case .equals: .buryNote; case .at: .suspend; case .exclamation: .suspendNote
+        case .f5: .replay; case .h: .hint; case .g: .allHints; case .shiftA: .autoAdvance
+        case .pageUp: .pageUp; case .pageDown: .pageDown
+        case .b, .u, .d: .none
         }
     }
 }
+/// A key which is not in the fixed list, entered in settings.
+struct CustomReviewKey<Action: Codable & Equatable>: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var character: String
+    var control = false
+    var option = false
+    var shift = false
+    var command = false
+    var action: Action
+    var isValid: Bool { character.count == 1 && !character.unicodeScalars.contains { CharacterSet.whitespacesAndNewlines.contains($0) } }
+    var title: String {
+        (control ? "Ctrl＋" : "") + (option ? "Option＋" : "") + (shift ? "Shift＋" : "") + (command ? "Command＋" : "") + character.uppercased()
+    }
+    #if os(iOS) || ANKIPAD_PARSE_UI
+    var shortcut: KeyboardShortcut {
+        var modifiers: EventModifiers = []
+        if control { modifiers.insert(.control) }
+        if option { modifiers.insert(.option) }
+        if shift { modifiers.insert(.shift) }
+        if command { modifiers.insert(.command) }
+        return KeyboardShortcut(KeyEquivalent(Character(character.lowercased())), modifiers: modifiers)
+    }
+    #endif
+}
 struct ReviewKeyboardConfiguration: Codable, Equatable {
     var actions: [String: ReviewGestureAction] = [:]
+    /// Optional so that configurations saved by earlier builds still decode.
+    var custom: [CustomReviewKey<ReviewGestureAction>]?
+    #if os(iOS) || ANKIPAD_PARSE_UI
+    struct KeyBinding: Identifiable {
+        let id: String
+        let shortcut: KeyboardShortcut
+        let action: ReviewGestureAction
+        let worksWhileTyping: Bool
+    }
+    var bindings: [KeyBinding] {
+        let added = (custom ?? []).filter(\.isValid)
+        let taken = Set(added.map(\.shortcut))
+        var result = added.map { KeyBinding(id: $0.id.uuidString, shortcut: $0.shortcut, action: $0.action, worksWhileTyping: $0.control || $0.option || $0.command) }
+        for key in ReviewKey.allCases where !taken.contains(key.shortcut) {
+            let typing = key == .enter || key.rawValue.hasPrefix("control") || [.f5, .pageUp, .pageDown].contains(key)
+            result.append(KeyBinding(id: key.rawValue, shortcut: key.shortcut, action: action(for: key), worksWhileTyping: typing))
+            if key.isShiftedSymbol {
+                result.append(KeyBinding(id: key.rawValue + "-shift", shortcut: KeyboardShortcut(key.shortcut.key, modifiers: .shift), action: action(for: key), worksWhileTyping: false))
+            }
+        }
+        return result
+    }
+    #endif
     func action(for key: ReviewKey) -> ReviewGestureAction { actions[key.rawValue] ?? key.defaultAction }
     static func load(_ data: Data? = UserDefaults.standard.data(forKey: "reviewKeyboardConfiguration")) -> Self {
         guard let data, let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
@@ -124,6 +193,25 @@ enum PreviewKey: String, Codable, CaseIterable, Identifiable {
 
 struct PreviewKeyboardConfiguration: Codable, Equatable {
     var actions: [String: PreviewAction] = [:]
+    var custom: [CustomReviewKey<PreviewAction>]?
+    #if os(iOS) || ANKIPAD_PARSE_UI
+    struct KeyBinding: Identifiable {
+        let id: String
+        let shortcut: KeyboardShortcut
+        let action: PreviewAction
+        let worksWhileTyping: Bool
+    }
+    var bindings: [KeyBinding] {
+        let added = (custom ?? []).filter(\.isValid)
+        let taken = Set(added.map(\.shortcut))
+        var result = added.map { KeyBinding(id: $0.id.uuidString, shortcut: $0.shortcut, action: $0.action, worksWhileTyping: $0.control || $0.option || $0.command) }
+        for key in PreviewKey.allCases where !taken.contains(key.shortcut) {
+            result.append(KeyBinding(id: key.rawValue, shortcut: key.shortcut, action: action(for: key), worksWhileTyping: key == .enter || key.rawValue.hasPrefix("control")))
+            if key == .star { result.append(KeyBinding(id: "star-shift", shortcut: KeyboardShortcut("*", modifiers: .shift), action: action(for: key), worksWhileTyping: false)) }
+        }
+        return result
+    }
+    #endif
     func action(for key: PreviewKey) -> PreviewAction { actions[key.rawValue] ?? key.defaultAction }
     func key(for target: PreviewAction) -> PreviewKey? {
         PreviewKey.allCases.first { action(for: $0) == target }
@@ -147,6 +235,8 @@ struct ReviewKeyboardSettingsView: View {
                     }
                 }
             }
+            CustomReviewKeySection(title: AppText.localized("追加したキー"), keys: Binding(get: { configuration.custom ?? [] }, set: { configuration.custom = $0.isEmpty ? nil : $0 }),
+                                   actions: ReviewGestureAction.allCases, actionTitle: \.title, identifier: "review-custom-key")
             if let previewConfiguration {
                 Section(AppText.localized("プレビューのキー割り当て")) {
                     ForEach(PreviewKey.allCases) { key in
@@ -156,14 +246,50 @@ struct ReviewKeyboardSettingsView: View {
                     }
                 }
             }
+            if let previewConfiguration {
+                CustomReviewKeySection(title: AppText.localized("プレビューに追加したキー"),
+                                       keys: Binding(get: { previewConfiguration.wrappedValue.custom ?? [] }, set: { previewConfiguration.wrappedValue.custom = $0.isEmpty ? nil : $0 }),
+                                       actions: PreviewAction.allCases, actionTitle: \.title, identifier: "preview-custom-key")
+            }
             Section {
-                Text(AppText.localized("文字入力を求めるカードの表面では、Return以外の割り当てを停止します。編集画面やダイアログの表示中も停止します。"))
+                Text(AppText.localized("文字入力を求めるカードの表面では、文字を入力するキーの割り当てを停止します。編集画面やダイアログの表示中も停止します。"))
                 Button(AppText.localized("初期設定に戻す")) {
                     configuration = ReviewKeyboardConfiguration()
                     previewConfiguration?.wrappedValue = PreviewKeyboardConfiguration()
                 }
             }
         }.studyThemeSurface().navigationTitle(AppText.localized("キーボードの割り当て"))
+    }
+}
+
+/// Lets any single key, with modifiers, run an action.
+private struct CustomReviewKeySection<Action: Codable & Hashable & Identifiable>: View {
+    let title: String
+    @Binding var keys: [CustomReviewKey<Action>]
+    let actions: [Action]
+    let actionTitle: KeyPath<Action, String>
+    let identifier: String
+    var body: some View {
+        Section(title) {
+            ForEach($keys) { $key in
+                VStack(alignment: .leading) {
+                    HStack {
+                        TextField(AppText.localized("キー（1文字）"), text: Binding(get: { key.character }, set: { key.character = String($0.suffix(1)) }))
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().frame(maxWidth: 120)
+                        Picker(key.title, selection: $key.action) { ForEach(actions) { Text($0[keyPath: actionTitle]).tag($0) } }
+                    }
+                    HStack {
+                        Toggle("Ctrl", isOn: $key.control)
+                        Toggle("Option", isOn: $key.option)
+                        Toggle("Shift", isOn: $key.shift)
+                        Toggle("Command", isOn: $key.command)
+                    }.toggleStyle(.button).buttonStyle(.borderless)
+                }
+            }.onDelete { keys.remove(atOffsets: $0) }
+            Button(AppText.localized("キーを追加"), systemImage: "plus") {
+                if let first = actions.first { keys.append(CustomReviewKey(character: "", action: first)) }
+            }.accessibilityIdentifier(identifier + "-add")
+        }
     }
 }
 

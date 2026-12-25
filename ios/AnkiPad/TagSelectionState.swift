@@ -204,12 +204,17 @@ struct TagSelectionState: Equatable {
     var partiallySelectedTagList: [String] { partiallySelectedTags.elements }
     var allTagList: [String] { allTags.elements }
 
+    /// The existing tag an entered name refers to.
+    func existingTag(_ rawInput: String) -> String? { TagSelectionHierarchy.normalizeEnteredTag(rawInput).flatMap(allTags.canonical) }
     func isChecked(_ tag: String) -> Bool { checkedTags.contains(tag) }
     func isIndeterminate(_ tag: String) -> Bool { indeterminateTags.contains(tag) }
     func isPartiallySelected(_ tag: String) -> Bool { partiallySelectedTags.contains(tag) }
 
     mutating func toggleRow(_ tag: String) {
-        if isChecked(tag) {
+        let prefix = tag.lowercased() + "::"
+        let selectedBelow = (checkedTags.elements + indeterminateTags.elements).contains { $0.lowercased().hasPrefix(prefix) }
+        // As upstream's checkbox: a tag on some of the notes is cleared first.
+        if isChecked(tag) || (isIndeterminate(tag) && !selectedBelow) {
             _ = uncheck(tag, uncheckChildren: false)
         } else {
             _ = check(tag, checkChildren: false)
@@ -369,19 +374,8 @@ struct TagSelectionState: Equatable {
     }
 
     private func resolvedCheckState(for tag: String, descendants: [String]) -> TagSelectionCheckState {
-        guard !descendants.isEmpty else {
-            if isChecked(tag) { return .checked }
-            if isIndeterminate(tag) { return .indeterminate }
-            return .unchecked
-        }
-        let allSubtagsChecked = descendants.allSatisfy { isChecked($0) }
-        let anySubtagsActive = descendants.contains { isChecked($0) || isIndeterminate($0) }
-        if isChecked(tag) && allSubtagsChecked {
-            return .checked
-        }
-        if isChecked(tag) || isIndeterminate(tag) || anySubtagsActive {
-            return .indeterminate
-        }
+        if isChecked(tag) { return .checked }
+        if isIndeterminate(tag) || descendants.contains(where: { isChecked($0) || isIndeterminate($0) }) { return .indeterminate }
         return .unchecked
     }
 

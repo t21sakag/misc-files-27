@@ -127,7 +127,27 @@ final class AudioSessionCoordinator: @unchecked Sendable {
         }
     }
 
+    /// A call, Siri or an alarm took the audio session. The system has already
+    /// stopped the hardware; owners must clear their playing/recording state.
+    func interrupt() {
+        queue.async {
+            self.leases.values.forEach { $0.revoke() }
+            self.leases.removeAll(); self.purpose = nil
+        }
+    }
+
     #if os(iOS)
+    private var interruptionObserver: NSObjectProtocol?
+    func observeInterruptions() {
+        guard interruptionObserver == nil else { return }
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(), queue: .main
+        ) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+            self?.interrupt()
+        }
+    }
     static let shared = AudioSessionCoordinator(configure: { purpose in
         let session = AVAudioSession.sharedInstance()
         let category: AVAudioSession.Category

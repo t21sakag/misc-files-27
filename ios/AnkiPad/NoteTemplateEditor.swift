@@ -4,12 +4,14 @@ struct NoteTemplateEditor: View {
     @ObservedObject var model: StudyModel
     @Binding var schema: [String: Any]
     let ordinal: Int
-    let saved: () -> Void
+    let noteTypeKindIsCloze: Bool
     private let engine: Engine
     private let profileID: String
     @State private var choosingDeck = false
     @State private var preview = false
-    @State private var busy = false
+    @State private var lastTemplate = "qFormat"
+    @State private var selections: [String: TextSelection] = [:]
+    @State private var discardingBrowser = false
     @State private var error: String?
     @FocusState private var activeTemplate: String?
     @State private var restoreBrowser = false
@@ -17,26 +19,28 @@ struct NoteTemplateEditor: View {
     @State private var draftQFormatBrowser = ""
     @State private var draftAFormatBrowser = ""
     private var template: [String: Any] { (schema["templates"] as? [[String: Any]] ?? [])[ordinal] }
-    init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, saved: @escaping () -> Void) {
-        self.model = model; _schema = schema; self.ordinal = ordinal; self.saved = saved
+    init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool) {
+        self.model = model; _schema = schema; self.ordinal = ordinal; self.noteTypeKindIsCloze = noteTypeKindIsCloze
         engine = model.engine; profileID = model.currentProfileID
     }
     var body: some View {
         Form {
             Section(AppText.localized("名前")) { TextField(AppText.localized("カード名"), text: text("name", config: false)) }
-            Section(AppText.localized("表面のテンプレート")) { TextEditor(text: text("qFormat")).focused($activeTemplate, equals: "qFormat").font(.system(.body, design: .monospaced)).frame(minHeight: 200) }
-            Section(AppText.localized("裏面のテンプレート")) { TextEditor(text: text("aFormat")).focused($activeTemplate, equals: "aFormat").font(.system(.body, design: .monospaced)).frame(minHeight: 200) }
+            Section(AppText.localized("表面のテンプレート")) { TextEditor(text: text("qFormat"), selection: selection("qFormat")).focused($activeTemplate, equals: "qFormat").font(.system(.body, design: .monospaced)).frame(minHeight: 200) }
+            Section(AppText.localized("裏面のテンプレート")) { TextEditor(text: text("aFormat"), selection: selection("aFormat")).focused($activeTemplate, equals: "aFormat").font(.system(.body, design: .monospaced)).frame(minHeight: 200) }
+            if !noteTypeKindIsCloze { // As upstream, cloze cards have no deck override.
             Section(AppText.localized("デッキの上書き")) {
                 Button { choosingDeck = true } label: {
                     let id = text("targetDeckId", fallback: "0").wrappedValue
                     LabeledContent(AppText.localized("生成するカードのデッキ"), value: id == "0" ? AppText.localized("指定なし") : model.decks.first(where: { $0.id == id })?.fullName ?? id)
                 }.accessibilityIdentifier("template-deck-select")
             }
+            }
             DisclosureGroup(AppText.localized("ブラウザー表示のテンプレート")) {
                 Text(AppText.localized("表面")).font(.caption)
-                TextEditor(text: text("qFormatBrowser")).focused($activeTemplate, equals: "qFormatBrowser").font(.system(.body, design: .monospaced)).frame(minHeight: 100)
+                TextEditor(text: text("qFormatBrowser"), selection: selection("qFormatBrowser")).focused($activeTemplate, equals: "qFormatBrowser").font(.system(.body, design: .monospaced)).frame(minHeight: 100)
                 Text(AppText.localized("裏面")).font(.caption)
-                TextEditor(text: text("aFormatBrowser")).focused($activeTemplate, equals: "aFormatBrowser").font(.system(.body, design: .monospaced)).frame(minHeight: 100)
+                TextEditor(text: text("aFormatBrowser"), selection: selection("aFormatBrowser")).focused($activeTemplate, equals: "aFormatBrowser").font(.system(.body, design: .monospaced)).frame(minHeight: 100)
                 Button(AppText.localized("ブラウザー表示を個別に編集")) {
                     draftQFormatBrowser = text("qFormatBrowser").wrappedValue
                     draftAFormatBrowser = text("aFormatBrowser").wrappedValue
@@ -52,7 +56,10 @@ struct NoteTemplateEditor: View {
                             Button(AppText.localized("解答を入力")) { insert("{{type:" + name + "}}") }
                         }
                     }
-                    Button(AppText.localized("表面の内容（FrontSide）")) { insert("{{FrontSide}}") }
+                    Menu(AppText.localized("特殊フィールド")) {
+                        if lastTemplate.hasPrefix("a") { Button(AppText.localized("表面の内容（FrontSide）")) { insert("{{FrontSide}}") } }
+                        ForEach(NoteTypeDraft.specialFields, id: \.self) { name in Button(name) { insert("{{" + name + "}}") } }
+                    }
                 }
                 Button(AppText.localized("Markdownとしてコピー"), systemImage: "doc.on.doc") {
                     let config = template["config"] as? [String: Any] ?? [:]
@@ -60,23 +67,12 @@ struct NoteTemplateEditor: View {
                     UIPasteboard.general.string = "## Front\n```html\n" + (config["qFormat"] as? String ?? "") + "\n```\n## Back\n```html\n" + (config["aFormat"] as? String ?? "") + "\n```\n## Styling\n```css\n" + css + "\n```"
                 }
                 Button(AppText.localized("ブラウザー表示を既定に戻す")) { restoreBrowser = true }
-                Button(AppText.localized("保存してプレビュー")) {
-                    busy = true
-                    Task {
-                        defer { busy = false }
-                        do {
-                            try await model.engine.saveNoteType(schema)
-                            schema = try await model.engine.noteType(schema["id"] as? String ?? "0")
-                            saved()
-                            preview = true
-                        } catch { self.error = error.localizedDescription }
-                    }
-                }.disabled(busy)
+                Button(AppText.localized("プレビュー"), systemImage: "eye") { preview = true }.accessibilityIdentifier("template-preview")
                 Text(AppText.localized("{{フィールド名}}、{{FrontSide}}、{{cloze:フィールド名}}、{{type:フィールド名}} などのAnkiテンプレートを使えます。"))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .disabled(busy)
+        .onChange(of: activeTemplate) { _, key in if let key { lastTemplate = key } }
         .studyThemeSurface().navigationTitle(AppText.localized("カードテンプレート"))
         .sheet(isPresented: $choosingDeck) {
             let id = text("targetDeckId", fallback: "0").wrappedValue
@@ -106,9 +102,13 @@ struct NoteTemplateEditor: View {
                     }
                 }
                 .studyThemeSurface().navigationTitle(AppText.localized("ブラウザー表示のテンプレート"))
+                .interactiveDismissDisabled(browserDraftChanged)
+                .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $discardingBrowser, titleVisibility: .visible) {
+                    Button(AppText.localized("破棄"), role: .destructive) { editingBrowserAppearance = false }
+                }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(AppText.localized("キャンセル")) { editingBrowserAppearance = false }
+                        Button(AppText.localized("キャンセル")) { if browserDraftChanged { discardingBrowser = true } else { editingBrowserAppearance = false } }
                             .accessibilityIdentifier("template-browser-cancel")
                     }
                     ToolbarItem(placement: .confirmationAction) {
@@ -121,15 +121,27 @@ struct NoteTemplateEditor: View {
                 }
             }
         }
-        .sheet(isPresented: $preview) { NoteTemplatePreviewView(model: model, typeID: schema["id"] as? String ?? "0", ordinal: ordinal) }
+        .sheet(isPresented: $preview) { NoteTemplatePreviewView(model: model, typeID: schema["id"] as? String ?? "0", ordinal: ordinal, draft: schema) }
         .alert(AppText.localized("保存できませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
         } message: { Text(error ?? "") }
     }
+    private var browserDraftChanged: Bool {
+        draftQFormatBrowser != text("qFormatBrowser").wrappedValue || draftAFormatBrowser != text("aFormatBrowser").wrappedValue
+    }
+    private func selection(_ key: String) -> Binding<TextSelection?> {
+        Binding(get: { selections[key] }, set: { selections[key] = $0 })
+    }
+    /// Inserts at the cursor of the side edited last, replacing a selection.
     private func insert(_ value: String) {
-        let key = activeTemplate ?? "qFormat"
-        let target = text(key)
-        target.wrappedValue += value
+        let target = text(lastTemplate)
+        let content = target.wrappedValue
+        var range = content.endIndex..<content.endIndex
+        if case .selection(let selected)? = selections[lastTemplate]?.indices, selected.upperBound <= content.endIndex { range = selected }
+        let start = content.distance(from: content.startIndex, to: range.lowerBound)
+        let updated = content.replacingCharacters(in: range, with: value)
+        target.wrappedValue = updated
+        selections[lastTemplate] = TextSelection(insertionPoint: updated.index(updated.startIndex, offsetBy: start + value.count, limitedBy: updated.endIndex) ?? updated.endIndex)
     }
     private func text(_ key: String, config: Bool = true, fallback: String = "") -> Binding<String> {
         Binding(get: { (config ? template["config"] as? [String: Any] ?? [:] : template)[key] as? String ?? fallback }, set: { updated in
@@ -147,6 +159,7 @@ struct NoteTemplatePreviewView: View {
     let typeID: String
     let ordinal: Int
     var document: NoteDocument? = nil
+    var draft: [String: Any]? = nil
     var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var rendered: TemplatePreview?
@@ -154,6 +167,11 @@ struct NoteTemplatePreviewView: View {
     @State private var error: String?
     @State private var typed = ""
     @State private var audio = CardAudio()
+    /// Editing the note updates the shown side instead of returning to the question.
+    private var renderKey: String {
+        guard let document else { return typeID + ":" + String(ordinal) }
+        return ([document.typeID, String(ordinal), document.tags] + document.fields).joined(separator: "\u{1F}")
+    }
     private var previewContent: some View {
         VStack {
             if let rendered {
@@ -169,7 +187,7 @@ struct NoteTemplatePreviewView: View {
             else { ProgressView() }
         }
         .onDisappear { audio.stop() }
-        .task { do { rendered = try await model.engine.templatePreview(typeID: typeID, ordinal: ordinal, document: document) } catch { self.error = error.localizedDescription } }
+        .task(id: renderKey) { do { error = nil; rendered = try await model.engine.templatePreview(typeID: typeID, ordinal: ordinal, document: document, draft: draft) } catch { self.error = error.localizedDescription } }
     }
     var body: some View {
         if embedded {

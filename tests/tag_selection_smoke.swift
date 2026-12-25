@@ -47,10 +47,11 @@ struct TagSelectionSmoke {
         editorState.searchQuery = "item"
         let filteredRows = editorState.visibleRows()
         assert(filteredRows.map(\.tag) == ["alpha", "alpha::sub", "alpha::sub::item"])
-        // Even though "alpha::sub::sibling" is hidden by search, "alpha::sub" has an unchecked descendant in the full tree,
-        // so its display state is .indeterminate, not .checked!
+        // The tag itself is on the note, so it is shown as checked whatever its descendants are.
         let subRow = filteredRows.first { $0.tag == "alpha::sub" }!
-        assert(subRow.checkState == .indeterminate)
+        assert(subRow.checkState == .checked, "a checked parent with an unchecked child must be checked")
+        // "alpha" is not on the note; only something below it is.
+        assert(filteredRows.first { $0.tag == "alpha" }!.checkState == .indeterminate)
 
         // 6. Toggling parent row does not overwrite children
         editorState.searchQuery = ""
@@ -86,6 +87,19 @@ struct TagSelectionSmoke {
         // Note 1 had ["common", "partial::child1"], Note 2 had ["common"]
         assert(multiState.updatedNoteTags(previous: ["common", "partial::child1"]) == ["common", "partial::child1"])
         assert(multiState.updatedNoteTags(previous: ["common"]) == ["common"])
+
+        // 8b. As upstream's checkbox: a tag on some notes is first removed from all of them,
+        // unless something below it is selected; then it alternates with checked.
+        var cycling = multiState
+        cycling.toggleRow("partial::child1")
+        assert(!cycling.isPartiallySelected("partial::child1") && !cycling.isChecked("partial::child1"), "a partial tag must be cleared first")
+        cycling.toggleRow("partial::child1")
+        assert(cycling.isChecked("partial::child1"))
+        cycling.toggleRow("partial")
+        assert(cycling.isChecked("partial"), "a parent shown as partial is checked first")
+        cycling.toggleRow("partial")
+        assert(!cycling.isChecked("partial") && cycling.isChecked("partial::child1"))
+        assert(cycling.visibleRows().first { $0.tag == "partial" }!.checkState == .indeterminate)
 
         // 9. Non-edit dialog types forbid adding new tags
         var filterState = TagSelectionState(

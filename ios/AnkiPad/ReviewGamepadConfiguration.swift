@@ -12,7 +12,8 @@ enum ReviewGamepadButton: String, CaseIterable, Identifiable {
     }
     var defaultAction: ReviewGestureAction {
         switch self {
-        case .a: .flipOrGood; case .b: .flipOrAgain; case .x: .hard; case .y: .easy
+        // AnkiDroid's layout (ViewerCommand): Y again, X hard, B good, A easy.
+        case .a: .easy; case .b: .flipOrGood; case .x: .hard; case .y: .again
         case .leftShoulder: .undo; case .rightShoulder: .replay
         default: .none
         }
@@ -21,9 +22,16 @@ enum ReviewGamepadButton: String, CaseIterable, Identifiable {
 struct ReviewGamepadConfiguration: Codable {
     var enabled = false
     var actions: [String: ReviewGestureAction] = [:]
+    private var layout: Int? = 2
     func action(for button: ReviewGamepadButton) -> ReviewGestureAction { actions[button.rawValue] ?? button.defaultAction }
     static func load(_ data: Data? = UserDefaults.standard.data(forKey: "reviewGamepadConfiguration")) -> Self {
-        guard let data, let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        guard let data, var value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
+        if value.layout == nil {
+            // Saved before the defaults followed AnkiDroid: keep the buttons this player already uses.
+            let previous: [ReviewGamepadButton: ReviewGestureAction] = [.a: .flipOrGood, .b: .flipOrAgain, .y: .easy]
+            for (button, action) in previous where value.actions[button.rawValue] == nil { value.actions[button.rawValue] = action }
+            value.layout = 2
+        }
         return value
     }
 }

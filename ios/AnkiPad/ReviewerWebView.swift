@@ -293,7 +293,8 @@ struct ReviewerWebView: UIViewRepresentable {
     static let reviewTapScript = #"""
     (()=>{
       let pending;
-      document.addEventListener('pointerdown',()=>clearTimeout(pending),true);
+      document.addEventListener('pointerdown',()=>{clearTimeout(pending);window.__ankiPadInnerScroll=false;},true);
+      document.addEventListener('scroll',event=>{if(event.target!==document)window.__ankiPadInnerScroll=true;},true);
       document.addEventListener('click',event=>{
         clearTimeout(pending);
         if(!event.isTrusted||event.defaultPrevented||event.detail!==1||event.button!==0)return;
@@ -316,10 +317,28 @@ struct ReviewerWebView: UIViewRepresentable {
         var swipeHandler: ((Double, Double) -> Void)?
         var tapHandler: ((Double, Double) -> Void)?
         var tapToken = ""
+        private var panStart: (offset: CGPoint, time: TimeInterval)?
         @objc func reviewPanEnded(_ gesture: UIPanGestureRecognizer) {
-            guard gesture.state == .ended else { return }
+            guard let webView else { return }
+            let scroll = webView.scrollView
+            if gesture.state == .began { panStart = (scroll.contentOffset, ProcessInfo.processInfo.systemUptime); return }
+            guard gesture.state == .ended || gesture.state == .cancelled || gesture.state == .failed else { return }
+            defer { panStart = nil }
+            guard gesture.state == .ended, let start = panStart else { return }
             let value = gesture.translation(in: gesture.view)
-            swipeHandler?(Double(value.x), Double(value.y))
+            let horizontal = abs(value.x) > abs(value.y)
+            // As upstream: scrolling the card, a slow drag and text selection are
+            // not answers. Rubber-banding a page that fits is not scrolling.
+            let scrolled = horizontal
+                ? scroll.contentSize.width > scroll.bounds.width + 1 && abs(scroll.contentOffset.x - start.offset.x) > 2
+                : scroll.contentSize.height > scroll.bounds.height + 1 && abs(scroll.contentOffset.y - start.offset.y) > 2
+            let seconds = max(0.001, ProcessInfo.processInfo.systemUptime - start.time)
+            guard !scrolled, max(abs(value.x), abs(value.y)) / seconds >= 100 else { return }
+            // Only the page knows about a selection or a scrolled inner element.
+            webView.evaluateJavaScript("(getSelection()?.isCollapsed??true)&&window.__ankiPadInnerScroll!==true") { [weak self] result, _ in
+                guard result as? Bool ?? true else { return }
+                self?.swipeHandler?(Double(value.x), Double(value.y))
+            }
         }
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             gestureRecognizer !== reviewPan || swipeHandler != nil
@@ -396,6 +415,9 @@ struct ReviewerWebView: UIViewRepresentable {
                     if maxOffsetY > 0 {
                         let targetY = min(maxOffsetY, max(0, scrollView.contentOffset.y + step))
                         scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: targetY), animated: false)
+                        // The page's own scrolling is only a fallback; doing both skips content.
+                        scriptEventDelivered?(event.id)
+                        continue
                     }
                 }
                 view.evaluateJavaScript("window.\(event.kind.rawValue)?.(\(argument)[0]);") { [weak self] _, error in

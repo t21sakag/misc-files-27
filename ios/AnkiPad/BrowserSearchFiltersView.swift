@@ -6,21 +6,21 @@ import SwiftUI
     @ObservedObject var model: StudyModel
     @State private var request: BrowserSearchRequest
     private let decks: [Deck]
-    private let tags: [String]
     private let noteTypes: [NamedID]
     private let flagNames: [String]
     private let engine: Engine
     private let profileID: String
     private let apply: (BrowserSearchRequest, String) throws -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var choosingTags = false
     @State private var busy = false
     @State private var active = true
     @State private var error: String?
 
-    init(model: StudyModel, request: BrowserSearchRequest, tags: [String], noteTypes: [NamedID],
+    init(model: StudyModel, request: BrowserSearchRequest, noteTypes: [NamedID],
          apply: @escaping (BrowserSearchRequest, String) throws -> Void) {
         self.model = model; _request = State(initialValue: request)
-        decks = model.decks; self.tags = tags; self.noteTypes = noteTypes
+        decks = model.decks; self.noteTypes = noteTypes
         flagNames = (0..<8).map { model.flagLabels.name($0) }
         engine = model.engine; profileID = model.currentProfile.id; self.apply = apply
     }
@@ -61,7 +61,7 @@ import SwiftUI
                 }
                 Section(AppText.localized("デッキ")) {
                     ForEach(decks) { deck in
-                        Toggle(deck.name, isOn: selection(\.deckIDs, deck.id))
+                        Toggle(deck.fullName, isOn: selection(\.deckIDs, deck.id))
                             .accessibilityIdentifier("search-filters-deck-\(deck.id)")
                     }
                 }
@@ -72,7 +72,8 @@ import SwiftUI
                     }
                 }
                 Section(AppText.localized("タグ")) {
-                    ForEach(tags, id: \.self) { tag in
+                    Button(AppText.localized("タグを選ぶ")) { choosingTags = true }.accessibilityIdentifier("search-filters-tags")
+                    ForEach(request.tags, id: \.self) { tag in
                         Toggle(tag, isOn: selection(\.tags, tag)).accessibilityIdentifier("search-filters-tag-\(tag)")
                     }
                 }
@@ -118,7 +119,10 @@ import SwiftUI
                         .disabled(busy).accessibilityIdentifier("search-filters-apply")
                 }
             }
-            .interactiveDismissDisabled(busy).onDisappear { active = false }
+            .interactiveDismissDisabled(busy)
+            .sheet(isPresented: $choosingTags) {
+                TagSelectionView(model: model, dialogType: .filterByTag, extraCheckedTags: request.tags, engine: engine, profileID: profileID) { checked, _ in request.tags = checked }
+            }
             .alert(AppText.localized("検索できませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) {}
             } message: { Text(error ?? "") }

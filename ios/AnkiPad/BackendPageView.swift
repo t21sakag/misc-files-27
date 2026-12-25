@@ -7,6 +7,15 @@ struct BackendPageRequest: Identifiable {
     let title: String
     var noteIDs: [String] = []
     var sharedReceipt: SharedInboxReceipt?
+    /// A private copy which this page owns, in a folder of its own.
+    var importedFile: URL?
+    static func importing(_ file: URL, sharedReceipt: SharedInboxReceipt? = nil) -> BackendPageRequest {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/")
+        let isPackage = file.pathExtension.lowercased() == "apkg"
+        return BackendPageRequest(path: (isPackage ? "import-anki-package/" : "import-csv/") + (file.path.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""),
+            title: isPackage ? AppText.localized("デッキを取り込む") : AppText.localized("テキストを取り込む"), sharedReceipt: sharedReceipt, importedFile: file)
+    }
 }
 struct BackendPageView: View {
     @ObservedObject var model: StudyModel
@@ -19,12 +28,16 @@ struct BackendPageView: View {
     @State private var closeRequest: (() -> Void)?
     @State private var showDiscard = false
     @State private var saveRequest: (() -> Void)?
+    @State private var pdfRequest: (() throws -> URL)?
+    @State private var exportedPDF: URL?
+    @State private var importing = false
+    @State private var stopping = false
     @State private var themeInspection = 0
     @State private var themeReport = ""
     var body: some View {
         NavigationStack {
             Group {
-                if let url { BackendWebView(url: url, model: model, noteIDs: request.noteIDs, close: finish, sharedReceipt: request.sharedReceipt, ready: { closeRequest = $0 }, saveReady: { saveRequest = $0 }, inspection: themeInspection, themeObserved: { themeReport = $0 }) }
+                if let url { BackendWebView(url: url, model: model, noteIDs: request.noteIDs, close: finish, sharedReceipt: request.sharedReceipt, ready: { closeRequest = $0 }, saveReady: { saveRequest = $0 }, pdfReady: { pdfRequest = $0 }, importing: { importing = $0; if !$0 { stopping = false } }, inspection: themeInspection, themeObserved: { themeReport = $0 }) }
                 else if let error { ContentUnavailableView(AppText.localized("画面を開けませんでした"), systemImage: "exclamationmark.triangle", description: Text(error)) }
                 else { ProgressView() }
             }
@@ -39,15 +52,33 @@ struct BackendPageView: View {
                 }
                 #endif
             }
+            .sheet(isPresented: Binding(get: { exportedPDF != nil }, set: { if !$0 { exportedPDF = nil } })) { if let exportedPDF { ShareSheet(url: exportedPDF) } }
             .toolbar {
+                if request.path == "graphs" {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(AppText.localized("PDFで書き出す"), systemImage: "square.and.arrow.up") {
+                            do { exportedPDF = try pdfRequest?() } catch { model.error = error.localizedDescription }
+                        }.disabled(pdfRequest == nil).accessibilityIdentifier("statistics-export-pdf")
+                    }
+                }
                 if request.path.hasPrefix("image-occlusion/") {
                     ToolbarItem(placement: .primaryAction) { Button(AppText.localized("保存")) { saveRequest?() }.disabled(saveRequest == nil).accessibilityIdentifier("occlusion-save") }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("閉じる")) {
-                    if request.path.hasPrefix("image-occlusion/") { showDiscard = true }
-                    else if let closeRequest { closeRequest() } else { finish() }
-                }.accessibilityIdentifier("backend-close") } }
-            .interactiveDismissDisabled(request.path.hasPrefix("deck-options") || request.path.hasPrefix("image-occlusion/"))
+                ToolbarItem(placement: .confirmationAction) {
+                    if importing {
+                        // The page then shows why the import stopped; nothing was changed.
+                        Button(AppText.localized("中止")) {
+                            stopping = true
+                            Task { do { try await model.engine.stopImport() } catch { model.error = error.localizedDescription } }
+                        }.disabled(stopping).accessibilityIdentifier("backend-import-stop")
+                    } else {
+                        Button(AppText.localized("閉じる")) {
+                            if request.path.hasPrefix("image-occlusion/") { showDiscard = true }
+                            else if let closeRequest { closeRequest() } else { finish() }
+                        }.accessibilityIdentifier("backend-close")
+                    }
+                } }
+            .interactiveDismissDisabled(importing || request.path.hasPrefix("deck-options") || request.path.hasPrefix("image-occlusion/"))
             .alert(AppText.localized("マスクの変更を破棄しますか？"), isPresented: $showDiscard) {
                 Button(AppText.localized("編集を続ける"), role: .cancel) {}.accessibilityIdentifier("occlusion-continue")
                 Button(AppText.localized("破棄"), role: .destructive) { finish() }.accessibilityIdentifier("occlusion-discard")
@@ -60,7 +91,10 @@ struct BackendPageView: View {
                     url = URL(string: "/" + request.path, relativeTo: base)?.absoluteURL
                 } catch { self.error = error.localizedDescription }
             }
-        }.onDisappear { request.sharedReceipt?.deferUntilRequested() }
+        }.onDisappear {
+            request.sharedReceipt?.deferUntilRequested()
+            if let file = request.importedFile { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        }
     }
     private func finish() {
         if let onClose { onClose() } else { dismiss() }
@@ -79,10 +113,12 @@ struct BackendWebView: UIViewRepresentable {
     var sharedReceipt: SharedInboxReceipt? = nil
     let ready: (@escaping () -> Void) -> Void
     let saveReady: (@escaping () -> Void) -> Void
+    var pdfReady: (@escaping () throws -> URL) -> Void = { _ in }
+    var importing: (Bool) -> Void = { _ in }
     var inspection = 0
     var themeObserved: ((String) -> Void)? = nil
     private var theme: StudyTheme { StudyTheme.resolve(dark: colorScheme == .dark, day: dayTheme, night: nightTheme) }
-    func makeCoordinator() -> Coordinator { Coordinator(model: model, origin: url, noteIDs: noteIDs, close: close, sharedReceipt: sharedReceipt) }
+    func makeCoordinator() -> Coordinator { Coordinator(model: model, origin: url, noteIDs: noteIDs, close: close, sharedReceipt: sharedReceipt, importing: importing) }
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "ankiBackend")
@@ -100,6 +136,12 @@ struct BackendWebView: UIViewRepresentable {
                     view?.evaluateJavaScript("if (typeof globalThis.anki?.imageOcclusion?.save === 'function') { globalThis.anki.imageOcclusion.save(); } else { throw new Error(\(unavailable)); }") { _, error in
                     if let error { context.coordinator.model.error = error.localizedDescription }
                 }
+            }
+            pdfReady { [weak view] in
+                guard let view else { throw EngineError(message: AppText.localized("PDFを作成できませんでした。")) }
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyyMMddHHmmss"
+                return try PagePDF.write(view, name: "AnkiPad-stats-" + formatter.string(from: Date()) + ".pdf")
             }
             ready { [weak view] in
                 guard let view else { context.coordinator.close(); return }
@@ -166,13 +208,15 @@ struct BackendWebView: UIViewRepresentable {
         var inspection = 0
         private let completeClose: () -> Void
         private let sharedReceipt: SharedInboxReceipt?
+        private let importing: (Bool) -> Void
         private var closed = false
         func close() {
             guard !closed else { return }
             closed = true
             completeClose()
         }
-        init(model: StudyModel, origin: URL, noteIDs: [String], close: @escaping () -> Void, sharedReceipt: SharedInboxReceipt?) {
+        init(model: StudyModel, origin: URL, noteIDs: [String], close: @escaping () -> Void, sharedReceipt: SharedInboxReceipt?, importing: @escaping (Bool) -> Void) {
+            self.importing = importing
             self.model = model; self.origin = origin; self.noteIDs = noteIDs; self.completeClose = close; self.sharedReceipt = sharedReceipt
         }
         private func acceptSharedContent() async {
@@ -243,6 +287,12 @@ struct BackendWebView: UIViewRepresentable {
                         let request = try await model.engine.call("_decode/" + method, ["data": input])
                         if let value = request["val"] as? String, let link = URL(string: value), ["http", "https"].contains(link.scheme ?? "") { _ = await UIApplication.shared.open(link) }
                         replyHandler("", nil)
+                        return
+                    }
+                    if ["import_anki_package", "import_csv"].contains(method) {
+                        importing(true)
+                        defer { importing(false) }
+                        replyHandler(try await model.engine.webImport(method, input: input), nil)
                         return
                     }
                     if ["update_deck_configs", "update_image_occlusion_note"].contains(method) { try await model.engine.backup() }

@@ -7,29 +7,37 @@ struct WhiteboardBrush: Codable, Equatable, Identifiable {
     var id: String { "\(colorRGBA)-\(Int((clampedWidth * 10).rounded()))" }
 }
 
+/// Undo/redo for drawing, erasing and clearing. Each entry is the complete
+/// stroke list before (or after) one change, so an erased stroke returns to its
+/// original position instead of removing an unrelated later stroke.
 struct WhiteboardStrokeHistory<Stroke> {
-    private(set) var redoStack: [Stroke] = []
+    private var past: [[Stroke]] = []
+    private var future: [[Stroke]] = []
+    private let limit = 200
 
-    var canRedo: Bool { !redoStack.isEmpty }
+    var canUndo: Bool { !past.isEmpty }
+    var canRedo: Bool { !future.isEmpty }
 
-    mutating func recordUserDrawingChange() {
-        redoStack.removeAll()
+    mutating func record(previous strokes: [Stroke]) {
+        past.append(strokes)
+        if past.count > limit { past.removeFirst(past.count - limit) }
+        future.removeAll()
     }
-
     mutating func undo(from strokes: inout [Stroke]) -> Bool {
-        guard let last = strokes.popLast() else { return false }
-        redoStack.append(last)
+        guard let previous = past.popLast() else { return false }
+        future.append(strokes)
+        strokes = previous
         return true
     }
-
     mutating func redo(into strokes: inout [Stroke]) -> Bool {
-        guard let next = redoStack.popLast() else { return false }
-        strokes.append(next)
+        guard let next = future.popLast() else { return false }
+        past.append(strokes)
+        strokes = next
         return true
     }
-
     mutating func clear() {
-        redoStack.removeAll()
+        past.removeAll()
+        future.removeAll()
     }
 }
 
@@ -43,6 +51,7 @@ struct WhiteboardPreferences: Codable, Equatable {
     var strokeWidth: Double = 3
     var lightBrushes: [WhiteboardBrush] = []
     var darkBrushes: [WhiteboardBrush] = []
+    var toolPickerVisible = true
 
     init(
         enabled: Bool = false,
@@ -65,7 +74,7 @@ struct WhiteboardPreferences: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case enabled, visible, stylusOnly, lightPenColor, darkPenColor, strokeWidth, lightBrushes, darkBrushes
+        case enabled, visible, stylusOnly, lightPenColor, darkPenColor, strokeWidth, lightBrushes, darkBrushes, toolPickerVisible
     }
 
     init(from decoder: Decoder) throws {
@@ -78,6 +87,7 @@ struct WhiteboardPreferences: Codable, Equatable {
         strokeWidth = Self.clampWidth(try container.decodeIfPresent(Double.self, forKey: .strokeWidth) ?? 3)
         lightBrushes = try container.decodeIfPresent([WhiteboardBrush].self, forKey: .lightBrushes) ?? []
         darkBrushes = try container.decodeIfPresent([WhiteboardBrush].self, forKey: .darkBrushes) ?? []
+        toolPickerVisible = try container.decodeIfPresent(Bool.self, forKey: .toolPickerVisible) ?? true
     }
 
     static func clampWidth(_ value: Double) -> Double {

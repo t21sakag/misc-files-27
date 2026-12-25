@@ -3,9 +3,19 @@ import UniformTypeIdentifiers
 import PhotosUI
 import ImageIO
 
+/// Connects an editor pane with the screen around it.
+@MainActor final class NoteEditorPane: ObservableObject {
+    @Published var dirty = false
+    var save: () -> Void = {}
+    /// `saved` is false when the changes were abandoned.
+    var close: (_ saved: Bool) -> Void = { _ in }
+}
+
 struct NoteEditorView: View {
     @ObservedObject var model: StudyModel
     let request: EditorRequest
+    /// Set when the editor is a pane of another screen, which must stay open.
+    private let pane: NoteEditorPane?
     private let engine: Engine
     private let profileID: String
     @State private var choosingDeck = false
@@ -52,9 +62,14 @@ struct NoteEditorView: View {
     @AppStorage("noteEditorFontSize") private var editorFontSize = 0
     @ScaledMetric(relativeTo: .body) private var editorReferenceSize: CGFloat = 17
     @AppStorage("closeAfterAdd") private var closeAfterAdd = false
-    @State private var inlinePreview = false
-    init(model: StudyModel, request: EditorRequest) {
-        self.model = model; self.request = request; engine = model.engine; profileID = model.currentProfileID
+    @AppStorage("noteEditorInlinePreview") private var inlinePreview = false
+    @StateObject private var editing = FieldEditingContext()
+    @State private var fieldState = ""
+    @State private var blockedReason: String?
+    @State private var clozeType = false
+    @State private var hiddenFields: Set<Int> = []
+    init(model: StudyModel, request: EditorRequest, pane: NoteEditorPane? = nil) {
+        self.model = model; self.request = request; self.pane = pane; engine = model.engine; profileID = model.currentProfileID
     }
     var body: some View { NavigationStack { loadedContent }.dynamicTypeSize(.xLarge...) }
     private func fieldFontSize(_ current: NoteDocument, index: Int) -> CGFloat {
@@ -100,11 +115,9 @@ struct NoteEditorView: View {
                         }.accessibilityIdentifier("note-deck-select")
                     }
                     Toggle(AppText.localized("ビジュアル編集"), isOn: $visualEditor)
-                    if visualEditor {
-                        Toggle(AppText.localized("書式バーを表示"), isOn: $showEditorToolbar).accessibilityIdentifier("note-show-toolbar")
-                        if showEditorToolbar {
-                            Toggle(AppText.localized("書式バーを1行でスクロール"), isOn: $scrollEditorToolbar).accessibilityIdentifier("note-scroll-toolbar")
-                        }
+                    Toggle(AppText.localized("書式バーを表示"), isOn: $showEditorToolbar).accessibilityIdentifier("note-show-toolbar")
+                    if showEditorToolbar {
+                        Toggle(AppText.localized("書式バーを1行でスクロール"), isOn: $scrollEditorToolbar).accessibilityIdentifier("note-scroll-toolbar")
                     }
                     Toggle(AppText.localized("文頭を自動で大文字にする"), isOn: $capitalizeEditor)
                     Button(AppText.localized("編集時の文字サイズ: ") + (editorFontSize > 0 ? String(editorFontSize) : AppText.localized("既定"))) {
@@ -118,18 +131,24 @@ struct NoteEditorView: View {
                         Button(AppText.localized("既定に戻す")) { editorFontSize = 0 }
                         Button(AppText.localized("キャンセル"), role: .cancel) {}
                     }
-                    ForEach(current.fields.indices, id: \.self) { index in
+                    ForEach(current.fields.indices.filter { !hiddenFields.contains($0) }, id: \.self) { index in
                         Section {
                             DisclosureGroup(isExpanded: Binding(get: { expanded.contains(index) }, set: { value in if value { expanded.insert(index) } else { expanded.remove(index) } })) {
                             if visualEditor {
-                                RichFieldEditor(text: Binding(get: { document?.fields[index] ?? "" }, set: { document?.fields[index] = $0; dirty = true }), media: engine.media, label: "note-field-\(index)", fontName: current.fieldConfigs.indices.contains(index) ? current.fieldConfigs[index]["fontName"] as? String ?? "Arial" : "Arial", fontSize: Int(fieldFontSize(current, index: index).rounded()), rtl: current.fieldConfigs.indices.contains(index) && current.fieldConfigs[index]["rtl"] as? Bool == true, capitalize: capitalizeEditor, showToolbar: showEditorToolbar, scrollToolbar: scrollEditorToolbar)
+                                RichFieldEditor(text: Binding(get: { document?.fields[index] ?? "" }, set: { document?.fields[index] = $0; dirty = true }), media: engine.media, label: "note-field-\(index)", fontName: current.fieldConfigs.indices.contains(index) ? current.fieldConfigs[index]["fontName"] as? String ?? "Arial" : "Arial", fontSize: Int(fieldFontSize(current, index: index).rounded()), rtl: current.fieldConfigs.indices.contains(index) && current.fieldConfigs[index]["rtl"] as? Bool == true, capitalize: capitalizeEditor, showToolbar: showEditorToolbar, scrollToolbar: scrollEditorToolbar,
+                                                clozeType: clozeType, highestCloze: FieldFormatting.highestCloze(in: current.fields))
                             } else {
-                            TextEditor(text: Binding(get: { document?.fields[index] ?? "" }, set: { document?.fields[index] = $0; dirty = true }))
-                                .frame(minHeight: max(140, fieldFontSize(current, index: index) * 4.5)).accessibilityIdentifier("note-field-\(index)")
-                                .autocorrectionDisabled().textInputAutocapitalization(capitalizeEditor ? .sentences : .never)
-                                .font(.custom(current.fieldConfigs.indices.contains(index) ? current.fieldConfigs[index]["fontName"] as? String ?? "Arial" : "Arial", fixedSize: fieldFontSize(current, index: index)))
-                                .lineSpacing(4)
-                                .environment(\.layoutDirection, current.fieldConfigs.indices.contains(index) && current.fieldConfigs[index]["rtl"] as? Bool == true ? .rightToLeft : .leftToRight)
+                            if showEditorToolbar {
+                                FieldFormatBar(scrolls: scrollEditorToolbar, clozeType: clozeType, highestCloze: FieldFormatting.highestCloze(in: current.fields),
+                                               identifier: "note-field-\(index)-toolbar") { insert($0, field: index) }
+                            }
+                            FieldTextEditor(text: Binding(get: { document?.fields.indices.contains(index) == true ? document?.fields[index] ?? "" : "" },
+                                                          set: { if document?.fields.indices.contains(index) == true { document?.fields[index] = $0; dirty = true } }),
+                                            field: index, editing: editing,
+                                            font: UIFont(name: fieldConfig(current, index)["fontName"] as? String ?? "Arial", size: fieldFontSize(current, index: index)) ?? .systemFont(ofSize: fieldFontSize(current, index: index)),
+                                            rightToLeft: fieldConfig(current, index)["rtl"] as? Bool == true, capitalize: capitalizeEditor,
+                                            languageHint: FieldLanguageHint.language(fieldConfig(current, index)))
+                                .frame(minHeight: max(140, fieldFontSize(current, index: index) * 4.5))
                             }
                             Menu {
                                 Button(AppText.localized("ファイルから画像・音声を追加"), systemImage: "folder") { mediaField = index; importingMedia = true }
@@ -151,6 +170,10 @@ struct NoteEditorView: View {
                                     .contentShape(Rectangle())
                             }.buttonStyle(.borderless).accessibilityIdentifier("note-attachment-\(index)")
                             if current.fieldConfigs.indices.contains(index), let description = current.fieldConfigs[index]["description"] as? String, !description.isEmpty { Text(description).font(.footnote).foregroundStyle(.secondary) }
+                            if index == 0, fieldState == "DUPLICATE" {
+                                Label(AppText.localized("同じ最初のフィールドを持つノートがあります。"), systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                                    .accessibilityIdentifier("note-duplicate")
+                            }
                             } label: { Text(index < current.fieldNames.count ? current.fieldNames[index] : AppText.localized("フィールド \(index + 1)")) }
                         }
                     }
@@ -176,12 +199,14 @@ struct NoteEditorView: View {
                         Button(AppText.localized("保存せずにプレビュー"), systemImage: "eye") { draftPreview = true }.accessibilityIdentifier("note-preview")
                         Toggle(AppText.localized("編集画面内にプレビューを表示"), isOn: $inlinePreview).accessibilityIdentifier("note-toggle-previewer")
                         Button(AppText.localized("このノートを複製"), systemImage: "doc.on.doc") { copied = EditorRequest(deckID: current.deckID, copiedDocument: current) }
+                        if !request.isNew {
+                            Button(AppText.localized("別のノートを追加"), systemImage: "plus") { copied = EditorRequest(deckID: current.deckID) }.accessibilityIdentifier("note-add-another")
+                        }
                     }
                     if inlinePreview {
                         Section(AppText.localized("プレビュー")) {
-                            NoteTemplatePreviewView(model: model, typeID: current.typeID, ordinal: 0, document: current, embedded: true)
+                            InlineNotePreview(model: model, document: saveReadyDocument(current))
                                 .frame(minHeight: 280)
-                                .id(current.typeID + ":" + current.fields.joined(separator: "\u{1F}"))
                                 .accessibilityIdentifier("note-inline-preview")
                         }
                     }
@@ -209,15 +234,27 @@ struct NoteEditorView: View {
             }
             .studyThemeSurface().navigationTitle(request.isNew ? AppText.localized("ノートを追加") : AppText.localized("ノートを編集"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(request.isNew ? AppText.localized("閉じる") : AppText.localized("キャンセル")) { if dirty { showDiscard = true } else { dismiss() } }.disabled(busy).accessibilityIdentifier("note-close") }
+                ToolbarItem(placement: .cancellationAction) { Button(request.isNew ? AppText.localized("閉じる") : AppText.localized("キャンセル")) { if dirty { showDiscard = true } else { finish() } }.disabled(busy).accessibilityIdentifier("note-close") }
                 ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("保存")) { save() }.disabled(document == nil || busy || !extraFieldIndices.isEmpty).accessibilityIdentifier("note-save") }
             }
             .interactiveDismissDisabled(dirty || busy)
-            .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $showDiscard) { Button(AppText.localized("破棄"), role: .destructive) { dismiss() } }
+            .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $showDiscard) { Button(AppText.localized("破棄"), role: .destructive) { dirty = false; finish() } }
             .alert(AppText.localized("このまま保存しますか？"), isPresented: Binding(get: { fieldWarning != nil }, set: { if !$0 { fieldWarning = nil } })) {
                 Button(AppText.localized("保存")) { fieldWarning = nil; save(force: true) }
                 Button(AppText.localized("キャンセル"), role: .cancel) { fieldWarning = nil }
             } message: { Text(fieldWarning ?? "") }
+            .alert(AppText.localized("ノートを追加できません"), isPresented: Binding(get: { blockedReason != nil }, set: { if !$0 { blockedReason = nil } })) {
+                Button(AppText.localized("閉じる"), role: .cancel) { blockedReason = nil }
+            } message: { Text(blockedReason ?? "") }
+            .onChange(of: dirty) { _, value in pane?.dirty = value }
+            .onAppear { pane?.save = { save() } }
+            .task(id: (document?.typeID ?? "") + "\u{1F}" + (document?.fields.first ?? "")) {
+                guard let current = document else { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                let state = (try? await engine.checkNoteDocument(saveReadyDocument(current))) ?? ""
+                if !Task.isCancelled { fieldState = state }
+            }
     }
     private var schemaContent: some View {
         navigationContent
@@ -243,12 +280,12 @@ struct NoteEditorView: View {
                     defer { busy = false }
                     do {
                         let cards = try await engine.call("NotesService.CardsOfNote", ["nid": current.id])["cids"] as? [String] ?? []
-                        let updated = loadedDocumentForEditor(try await engine.noteDocument(cardID: cards.first, noteID: cards.isEmpty ? current.id : nil, typeID: nil, deckID: current.deckID))
+                        let updated = loadedDocumentForEditor(try await engine.noteDocument(cardID: request.cardID.flatMap { cards.contains($0) ? $0 : nil }, noteID: request.cardID.map(cards.contains) == true ? nil : current.id, typeID: nil, deckID: current.deckID))
                         document = updated
                         typeID = updated.typeID
                         types = try await engine.noteTypes()
                     try Task.checkCancellation()
-                        isOcclusion = (try? await engine.call("ImageOcclusionService.GetImageOcclusionFields", ["notetypeId": updated.typeID]))?["fields"] != nil
+                        await inspectType(updated.typeID)
                         expandFields(updated)
                         model.refreshAfterEditing()
                     } catch { self.error = error.localizedDescription }
@@ -266,8 +303,15 @@ struct NoteEditorView: View {
                     defer { busy = false }
                     do {
                         guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw EngineError(message: AppText.localized("画像を読み込めませんでした。")) }
-                        pendingImage = NoteImageEditRequest(image: image, field: field)
-                        presentPendingImage()
+                        // Keep the original file unless it is edited. Formats other
+                        // devices cannot show are converted; animations are not edited.
+                        let ext = item.supportedContentTypes.compactMap(\.preferredFilenameExtension).first { ["jpg", "jpeg", "png", "gif", "webp"].contains($0.lowercased()) }
+                        if let ext, let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 1 {
+                            try await insertImageData(data, extension: ext, field: field)
+                        } else {
+                            pendingImage = NoteImageEditRequest(image: image, field: field, originalData: ext == nil ? nil : data, originalExtension: ext)
+                            presentPendingImage()
+                        }
                     } catch { self.error = error.localizedDescription }
                     photo = nil
                 }
@@ -297,13 +341,13 @@ struct NoteEditorView: View {
                 }
             }
             .sheet(isPresented: $draftPreview) {
-                if let document { DraftNotePreviewView(model: model, document: document) }
+                if let document { DraftNotePreviewView(model: model, document: saveReadyDocument(document)) }
             }
             .sheet(item: $copied) { NoteEditorView(model: model, request: $0) }
             .sheet(isPresented: $recordingAudio) {
                 AudioRecorderView { url in
                     let name = try await engine.addMedia(url)
-                    if document?.fields.indices.contains(mediaField) == true { document?.fields[mediaField] += "[sound:\(name)]"; dirty = true }
+                    insertContent("[sound:\(name)]", field: mediaField)
                 }
             }
             .onChange(of: importingMedia) { _, presented in if !presented { presentPendingImage() } }
@@ -327,6 +371,7 @@ struct NoteEditorView: View {
                         : NoteFieldNewlineCoding.fromHTML($0, replaceNewlines: true)
                 }
                 document = current
+                editing.forget()
             }
             .task {
                 guard document == nil else { return }
@@ -334,7 +379,7 @@ struct NoteEditorView: View {
                 defer { busy = false }
                 do {
                     types = try await engine.noteTypes()
-                    var loaded = try await engine.incomingNoteDocument(request)
+                    var loaded = keptFieldsForEditor(try await engine.incomingNoteDocument(request))
                     try Task.checkCancellation()
                     if let source = request.copiedDocument { loaded.fields = source.fields; loaded.tags = source.tags; dirty = true }
                     if let draft = request.initialDraft, request.isNew {
@@ -346,7 +391,7 @@ struct NoteEditorView: View {
                     loaded = loadedDocumentForEditor(loaded)
                     document = loaded
                     preservedNewFields = loaded.fields
-                    isOcclusion = (try? await engine.call("ImageOcclusionService.GetImageOcclusionFields", ["notetypeId": loaded.typeID]))?["fields"] != nil
+                    await inspectType(loaded.typeID)
                     expandFields(loaded)
                     if let file = request.incomingMedia, request.isNew {
                         try await prepareMedia(file.url, field: 0)
@@ -362,13 +407,16 @@ struct NoteEditorView: View {
         Task {
             defer { if typeLoadGeneration == generation { busy = false } }
             do {
-                var replacement = try await engine.noteDocument(cardID: nil, typeID: type, deckID: document?.deckID ?? request.deckID)
+                let deck = try await engine.defaultDeck(forType: type) ?? document?.deckID ?? request.deckID
+                var replacement = keptFieldsForEditor(try await engine.noteDocument(cardID: nil, typeID: type, deckID: deck))
                 guard typeLoadGeneration == generation else { return }
                 let retained = NewNoteFields.retaining(document?.fields ?? [], in: preservedNewFields)
                 if let previous = document { replacement.tags = previous.tags }
                 replacement.fields = NewNoteFields.applying(retained, to: replacement.fields)
                 preservedNewFields = retained
                 document = replacement
+                editing.forget()
+                await inspectType(type)
                 expandFields(replacement)
                 dirty = true
             } catch {
@@ -381,6 +429,33 @@ struct NoteEditorView: View {
     }
     private func expandFields(_ document: NoteDocument) {
         expanded = Set(document.fields.indices.filter { !document.fieldConfigs.indices.contains($0) || document.fieldConfigs[$0]["collapsed"] as? Bool != true })
+    }
+    private func fieldConfig(_ current: NoteDocument, _ index: Int) -> [String: Any] {
+        current.fieldConfigs.indices.contains(index) ? current.fieldConfigs[index] : [:]
+    }
+    private func finish(saved: Bool = false) { if let pane { pane.dirty = false; pane.close(saved) } else { dismiss() } }
+    private func inspectType(_ id: String) async {
+        let occlusion = (try? await engine.call("ImageOcclusionService.GetImageOcclusionFields", ["notetypeId": id]))?["fields"] as? [String: Any]
+        isOcclusion = occlusion != nil
+        // The masks and the picture have their own editor; their text is not meant to be typed.
+        hiddenFields = occlusion.map { [$0["occlusions"] as? Int ?? 0, $0["image"] as? Int ?? 0] }.map(Set.init) ?? []
+        clozeType = ((try? await engine.noteType(id))?["config"] as? [String: Any])?["kind"] as? String == "KIND_CLOZE"
+    }
+    /// Wraps the selection, or inserts at the cursor or end of a field which was not edited yet.
+    private func insert(_ wrapper: FieldWrapper, field: Int) {
+        guard let current = document, current.fields.indices.contains(field) else { return }
+        let end = NSRange(location: (current.fields[field] as NSString).length, length: 0)
+        let result = FieldFormatting.apply(wrapper, to: current.fields[field], selection: visualEditor ? end : editing.selections[field] ?? end)
+        document?.fields[field] = result.text; dirty = true
+        editing.select(result.selection, field: field)
+    }
+    private func insertContent(_ content: String, field: Int) { insert(FieldWrapper(label: "", prefix: content, suffix: ""), field: field) }
+    /// Kept values are stored as HTML, so line breaks must be converted for a new note too.
+    private func keptFieldsForEditor(_ source: NoteDocument) -> NoteDocument {
+        guard request.isNew, !visualEditor, newlineReplace else { return source }
+        var updated = source
+        updated.fields = updated.fields.map { NoteFieldNewlineCoding.fromHTML($0, replaceNewlines: true) }
+        return updated
     }
     private func loadedDocumentForEditor(_ source: NoteDocument) -> NoteDocument {
         guard !request.isNew && request.initialDraft == nil && !visualEditor && newlineReplace else { return source }
@@ -404,7 +479,12 @@ struct NoteEditorView: View {
                 if !force {
                     let state = try await engine.checkNoteDocument(document)
                     let warnings = ["EMPTY": AppText.localized("最初のフィールドが空です。"), "DUPLICATE": AppText.localized("同じ最初のフィールドを持つノートがあります。"), "MISSING_CLOZE": AppText.localized("穴埋めの指定がありません。"), "NOTETYPE_NOT_CLOZE": AppText.localized("このノートタイプでは穴埋めを生成できません。"), "FIELD_NOT_CLOZE": AppText.localized("穴埋めのフィルターを設定していないフィールドに穴埋めがあります。")]
-                    if let warning = warnings[state] { fieldWarning = warning; return }
+                    // As upstream: a duplicate is only marked, a note without a cloze
+                    // may be added after confirmation, other states cannot create cards.
+                    if state != "DUPLICATE", let warning = warnings[state] {
+                        if request.isNew && state != "MISSING_CLOZE" { blockedReason = warning } else { fieldWarning = warning }
+                        return
+                    }
                 }
                 try await engine.saveNote(document, isNew: request.isNew)
                 if let receipt = request.sharedReceipt {
@@ -414,13 +494,14 @@ struct NoteEditorView: View {
                 dirty = false
                 model.refreshAfterEditing()
                 if request.isNew && !closeAfterAdd {
-                    var next = try await engine.noteDocument(cardID: nil, typeID: document.typeID, deckID: document.deckID)
+                    var next = keptFieldsForEditor(try await engine.noteDocument(cardID: nil, typeID: document.typeID, deckID: document.deckID))
+                    editing.forget()
                     next.tags = document.tags
                     self.document = next
                     preservedNewFields = next.fields
                     expandFields(next)
                     added = true
-                } else { dismiss() }
+                } else { finish(saved: true) }
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -467,9 +548,7 @@ struct NoteEditorView: View {
             guard document?.fields.indices.contains(field) == true, document?.fields[field] == original else { throw EngineError(message: AppText.localized("フィールドが変更されています。画像を選び直してください。")) }
             document?.fields[field] = (original as NSString).replacingCharacters(in: range, with: escaped)
             dirty = true
-        } else if document?.fields.indices.contains(field) == true {
-            document?.fields[field] += "<img src=\"\(escaped)\">"; dirty = true
-        }
+        } else { insertContent("<img src=\"\(escaped)\">", field: field) }
     }
     private func insertMedia(_ url: URL) {
         let field = mediaField
@@ -502,6 +581,6 @@ struct NoteEditorView: View {
         if type?.conforms(to: .image) == true { content = "<img src=\"\(encoded)\">" }
         else if type?.conforms(to: .movie) == true { content = "<video controls src=\"\(encoded)\"></video>" }
         else { content = "[sound:\(name)]" }
-        if document?.fields.indices.contains(field) == true { document?.fields[field] += content; dirty = true }
+        insertContent(content, field: field)
     }
 }

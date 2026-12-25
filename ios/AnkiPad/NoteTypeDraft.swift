@@ -1,0 +1,89 @@
+import Foundation
+
+/// Rules for editing a note type before anything is written to the collection.
+enum NoteTypeDraft {
+    static func elements(_ schema: [String: Any], _ key: String) -> [[String: Any]] { schema[key] as? [[String: Any]] ?? [] }
+    /// Position in the stored note type. Nil means that the element is new.
+    static func storedOrdinal(_ element: [String: Any]) -> Int? {
+        guard let ord = element["ord"] as? [String: Any] else { return nil }
+        return ord["val"] as? Int ?? 0
+    }
+    private static func order(_ schema: [String: Any], _ key: String) -> [Int?] { elements(schema, key).map(storedOrdinal) }
+    /// Adding, removing or reordering fields or cards makes the next sync one-way.
+    static func changesStructure(from original: [String: Any], to draft: [String: Any]) -> Bool {
+        order(original, "fields") != order(draft, "fields") || order(original, "templates") != order(draft, "templates")
+            || sortField(original) != sortField(draft)
+    }
+    private static func sortField(_ schema: [String: Any]) -> Int { (schema["config"] as? [String: Any])?["sortFieldIdx"] as? Int ?? 0 }
+    static func changesFields(from original: [String: Any], to draft: [String: Any]) -> Bool {
+        order(original, "fields") != order(draft, "fields")
+            || elements(original, "fields").map { $0["name"] as? String } != elements(draft, "fields").map { $0["name"] as? String }
+    }
+    static func normalized(_ name: String) -> String { name.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping.lowercased() }
+    enum Problem: Equatable { case emptyTypeName, usedTypeName, emptyFieldName, usedFieldName(String), emptyCardName, usedCardName(String) }
+    /// The engine silently renames duplicates by adding "+"; report them instead.
+    static func problem(in schema: [String: Any], otherTypeNames: [String]) -> Problem? {
+        let name = normalized(schema["name"] as? String ?? "")
+        if name.isEmpty { return .emptyTypeName }
+        if otherTypeNames.contains(where: { normalized($0) == name }) { return .usedTypeName }
+        for (key, empty, used) in [("fields", Problem.emptyFieldName, Problem.usedFieldName), ("templates", .emptyCardName, Problem.usedCardName)] {
+            var seen: Set<String> = []
+            for element in elements(schema, key) {
+                let original = element["name"] as? String ?? ""
+                let name = normalized(original)
+                if name.isEmpty { return empty }
+                if !seen.insert(name).inserted { return used(original) }
+            }
+        }
+        return nil
+    }
+    /// Same as AnkiDroid: copy the shown card, and swap its sides if it was the only one.
+    static func newTemplate(copying index: Int, of templates: [[String: Any]], name: (Int) -> String) -> [String: Any] {
+        var template = templates.indices.contains(index) ? templates[index] : [:]
+        template.removeValue(forKey: "ord")
+        template.removeValue(forKey: "mtimeSecs")
+        template.removeValue(forKey: "usn")
+        var config = template["config"] as? [String: Any] ?? [:]
+        config.removeValue(forKey: "id")
+        if templates.count == 1 {
+            let question = config["qFormat"] as? String ?? "", answer = config["aFormat"] as? String ?? ""
+            let separator = "<hr id=answer>"
+            if let range = answer.range(of: separator, options: .backwards), range.lowerBound > answer.startIndex, range.upperBound < answer.endIndex {
+                config["qFormat"] = answer[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            } else { config["qFormat"] = answer.replacingOccurrences(of: "{{FrontSide}}", with: "") }
+            config["aFormat"] = "{{FrontSide}}\n\n" + separator + "\n\n" + question
+        }
+        template["config"] = config
+        let used = Set(templates.map { normalized($0["name"] as? String ?? "") })
+        var number = templates.count + 1
+        while used.contains(normalized(name(number))) { number += 1 }
+        template["name"] = name(number)
+        return template
+    }
+    static let specialFields = ["Tags", "Type", "Deck", "Subdeck", "Card", "CardFlag", "CardID"]
+}
+
+struct CardTemplateUse {
+    let cards: Int
+    /// Notes which would lose every card.
+    let orphanedNotes: Int
+}
+extension Engine {
+    /// Cards which would disappear if the stored card types at `ordinals` were removed.
+    func cardTemplateUse(typeID: String, removing ordinals: [Int]) throws -> CardTemplateUse {
+        guard !ordinals.isEmpty else { return CardTemplateUse(cards: 0, orphanedNotes: 0) }
+        func ids(_ method: String, _ search: String) throws -> Set<String> {
+            Set(try call("SearchService." + method, ["search": "mid:" + typeID + " " + search])["ids"] as? [String] ?? [])
+        }
+        let removed = "(" + ordinals.map { "card:" + String($0 + 1) }.joined(separator: " or ") + ")"
+        let cards = try ids("SearchCards", removed)
+        let orphaned = try ids("SearchNotes", removed).subtracting(ids("SearchNotes", "-" + removed))
+        return CardTemplateUse(cards: cards.count, orphanedNotes: orphaned.count)
+    }
+    func noteCount(typeID: String) throws -> Int { (try call("SearchService.SearchNotes", ["search": "mid:" + typeID])["ids"] as? [String] ?? []).count }
+    /// False when the collection was never synced or already needs a one-way sync.
+    func schemaChangeForcesOneWaySync() throws -> Bool {
+        let status = try call("_droid/local_sync_status")
+        return status["neverSynced"] as? Bool == false && status["schemaChanged"] as? Bool != true
+    }
+}

@@ -64,14 +64,14 @@ extension Engine {
                 sortsNotes: (value["sortingNotes"] as? String ?? "SORTING_NONE") != "SORTING_NONE")
         }
     }
-    func searchBrowserIDs(_ query: String, config: BrowserConfiguration) throws -> [String] {
+    func searchBrowserIDs(_ query: String, config: BrowserConfiguration, sorted: Bool = true) throws -> [String] {
         #if DEBUG
         traceBrowserUndo("browser.search")
         #endif
         let current = try call("ConfigService.GetConfigBool", ["key": "BROWSER_TABLE_SHOW_NOTES_MODE"])["val"] as? Bool ?? false
         if current != config.notesMode { _ = try call("ConfigService.SetConfigBool", ["key": "BROWSER_TABLE_SHOW_NOTES_MODE", "value": config.notesMode]) }
         return try call(config.notesMode ? "SearchService.SearchNotes" : "SearchService.SearchCards", ["search": query,
-            "order": ["builtin": ["column": config.sortColumn, "reverse": config.backwards]]])["ids"] as? [String] ?? []
+            "order": sorted ? ["builtin": ["column": config.sortColumn, "reverse": config.backwards]] : ["none": [String: Any]()]])["ids"] as? [String] ?? []
     }
     func browserRows(_ ids: [String], config: BrowserConfiguration, showMediaFilenames: Bool = false) throws -> [BrowserCard] {
         let current = try call("ConfigService.GetConfigBool", ["key": "BROWSER_TABLE_SHOW_NOTES_MODE"])["val"] as? Bool ?? false
@@ -117,9 +117,6 @@ extension Engine {
             result.formUnion(notes)
         }
         return Array(result)
-    }
-    func reposition(_ ids: [String], start: Int, step: Int, random: Bool, shift: Bool) throws {
-        _ = try call("SchedulerService.SortCards", ["cardIds": ids, "startingFrom": start, "stepSize": step, "randomize": random, "shiftExisting": shift])
     }
 }
 

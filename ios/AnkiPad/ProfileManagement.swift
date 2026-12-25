@@ -1,4 +1,5 @@
 import Foundation
+import WebKit
 
 extension StudyModel {
     var currentProfileID: String { profileRegistry.selectedID }
@@ -79,6 +80,8 @@ extension StudyModel {
         ReviewReminderStore.delete(profileID: profile.id)
         ReviewSpeechPreferences.remove(profileID: profile.id)
         SyncActivityStore().clear(profileID: profile.id)
+        // The signed-in AnkiWeb browser session must not outlive its profile.
+        try? await WKWebsiteDataStore.remove(forIdentifier: SharedDeckPolicy.websiteDataID(profileID: profile.id))
         for key in ["lastSync", "lastBrowserSearch", "allowCollectionCardAPI", "automaticSync", "syncMediaPending", "syncCleanStamp"] {
             UserDefaults.standard.removeObject(forKey: profilePreferenceKey(key, profileID: profile.id))
         }

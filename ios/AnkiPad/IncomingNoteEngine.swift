@@ -5,7 +5,8 @@ extension Engine {
     /// Only reads note types and new-note defaults; the editor performs saving.
     func incomingNoteDocument(_ request: EditorRequest) throws -> NoteDocument {
         let current = try noteDocument(cardID: request.cardID, noteID: request.noteID,
-                                       typeID: request.copiedDocument?.typeID, deckID: request.deckID)
+                                       typeID: request.copiedDocument?.typeID, deckID: request.deckID,
+                                       homeDeckID: request.reviewCardID.flatMap { try? homeDeck(ofCard: $0) })
         guard request.isNew, request.initialDraft != nil || request.incomingMedia != nil else { return current }
         let minimumFields = request.initialDraft?.requiredFieldCount ?? 1
         func suitable(_ document: NoteDocument) -> Bool {

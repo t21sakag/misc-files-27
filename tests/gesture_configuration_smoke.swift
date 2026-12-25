@@ -37,10 +37,24 @@ import Foundation
         precondition(restoredKeyboard.action(for: .space) == .none)
         precondition(restoredKeyboard.action(for: .r) == .user9)
         precondition(restoredKeyboard.action(for: .enter) == .flipOrGood)
+        precondition(keyboard.action(for: .controlZ) == .undo && keyboard.action(for: .controlShiftZ) == .redo)
+        precondition(keyboard.action(for: .minus) == .bury && keyboard.action(for: .equals) == .buryNote)
+        precondition(keyboard.action(for: .at) == .suspend && keyboard.action(for: .exclamation) == .suspendNote)
+        precondition(keyboard.action(for: .h) == .hint && keyboard.action(for: .g) == .allHints && keyboard.action(for: .shiftA) == .autoAdvance)
+        precondition(ReviewKey.controlAltI.defaultAction == .previousCardInfo && ReviewKey.f5.defaultAction == .replay)
+        keyboard.custom = [CustomReviewKey(character: "k", option: true, action: .deleteNote), CustomReviewKey(character: " ", action: .easy)]
+        let customKeyboard = ReviewKeyboardConfiguration.load(try JSONEncoder().encode(keyboard))
+        precondition(customKeyboard.custom == keyboard.custom && customKeyboard.custom?.map(\.isValid) == [true, false])
+        precondition(customKeyboard.custom?.first?.title == "Option＋K")
+        precondition(ReviewKeyboardConfiguration.load(Data(#"{"actions":{"r":"user9"}}"#.utf8)).action(for: .r) == .user9, "Earlier saved keys still decode")
         precondition(Set(ReviewKey.allCases.map(\.rawValue)).count == ReviewKey.allCases.count)
         var gamepad = ReviewGamepadConfiguration.load(Data("invalid".utf8))
         precondition(!gamepad.enabled)
-        precondition(gamepad.action(for: .a) == .flipOrGood)
+        precondition(gamepad.action(for: .a) == .easy && gamepad.action(for: .b) == .flipOrGood)
+        precondition(gamepad.action(for: .x) == .hard && gamepad.action(for: .y) == .again)
+        let earlier = ReviewGamepadConfiguration.load(Data(#"{"enabled":true,"actions":{"y":"undo"}}"#.utf8))
+        precondition(earlier.enabled && earlier.action(for: .a) == .flipOrGood && earlier.action(for: .b) == .flipOrAgain && earlier.action(for: .y) == .undo,
+                     "Settings saved before the layout change keep their buttons")
         gamepad.enabled = true
         gamepad.actions[ReviewGamepadButton.a.rawValue] = ReviewGestureAction.none
         gamepad.actions[ReviewGamepadButton.leftTrigger.rawValue] = .user9
@@ -71,7 +85,7 @@ import Foundation
         let invalidToolbarData = try JSONEncoder().encode(toolbar)
         precondition(!ReviewToolbarConfiguration.load(invalidToolbarData).enabled)
         let newActions: [ReviewGestureAction] = [
-            .setDue, .resetProgress, .cardInfo, .buryNote, .suspendNote,
+            .setDue, .resetProgress, .cardInfo, .previousCardInfo, .deckOptions, .deleteNote, .buryNote, .suspendNote,
             .whiteboardVisibility, .whiteboardStylusOnly, .undoWhiteboard, .redoWhiteboard, .saveWhiteboard,
             .pageUp, .pageDown, .exitStudy
         ]

@@ -117,7 +117,6 @@ struct AnkiPadApp: App {
     }
     @Published var cardDialogPresented = false
     @Published var error: String?
-    @Published var exportURL: URL?
     @Published var finished = false
     @Published var account: SyncCredentials?
     @Published var showingAccount = false
@@ -135,6 +134,7 @@ struct AnkiPadApp: App {
     var speechChoiceApplied = false
     @Published var speechContexts: [ReviewSpeechScope.Side: ReviewSpeechContext] = [:]
     var voiceContextTask: Task<Void, Never>?
+    @Published var exportURL: URL?
     @Published var showingReviewVoice = false
     let reviewVoice = NoteAudioRecorder()
     var pendingNavigationChoice: AppNavigationChoice?
@@ -142,6 +142,11 @@ struct AnkiPadApp: App {
     @Published var showingNoteTypes = false
     @Published var showingMaintenance = false
     @Published var pendingCollectionImport: URL?
+    /// The most recently answered card of this study session.
+    private(set) var previousCardID: String?
+    @Published var deckOptionsTargets: [DeckOptionsTarget] = []
+    /// A finished shared deck download, in a folder of its own.
+    var downloadedDeck: URL?
     @Published var browserSearch = ""
     @Published var editorRequest: EditorRequest?
     @Published var cardActionRequest: ReviewCardActionRequest?
@@ -479,14 +484,14 @@ struct AnkiPadApp: App {
         }
     }
     #endif
-    func refreshAfterEditing() {
-        run {
-            self.decks = try await self.engine.decks()
-            if self.selected != nil { self.audio.stop(); try await self.loadNext() }
-        }
+    func refreshAfterEditing() { run { try await self.reloadAfterEditing() } }
+    /// For use inside `run`, whose busy state rejects a nested `refreshAfterEditing`.
+    func reloadAfterEditing() async throws {
+        decks = try await engine.decks()
+        if selected != nil { audio.stop(); try await loadNext() }
     }
     var reviewingInteractionBlocked: Bool {
-        nonSpeechPresentationBlocked || showingReviewVoice || speechPreparing || speechRequest != nil || timeboxReport != nil
+        nonSpeechPresentationBlocked || speechPreparing || speechRequest != nil || timeboxReport != nil
     }
     var nonSpeechPresentationBlocked: Bool {
         !reviewSceneActive || cardDialogPresented || showingAccount || showingBrowser || showingSharedDecks || showingProfiles || showingSettings || showingMaintenance || showingNoteTypes
@@ -499,6 +504,7 @@ struct AnkiPadApp: App {
     }
     func resumeReviewInteraction() {
         guard reviewSceneActive, !reviewingInteractionBlocked else { return }
+        if card != nil { UIApplication.shared.isIdleTimerDisabled = UserDefaults.standard.object(forKey: "keepScreenOn") as? Bool ?? true }
         if let paused = interactionPauseStarted { pausedReviewSeconds += Date().timeIntervalSince(paused); interactionPauseStarted = nil }
         if pendingQuestionAudio, !revealed, let card {
             pendingQuestionAudio = false
@@ -512,9 +518,20 @@ struct AnkiPadApp: App {
         guard card != nil, !busy else { return }
         stopCardAudioForRecognition()
         cardRecognition.cancel()
-        showingReviewVoice = true
+        setReviewVoiceBar(true)
         prepareVoiceSpeechContexts()
     }
+    func closeReviewVoice() {
+        stopCardAudioForRecognition()
+        reviewVoice.finish()
+        setReviewVoiceBar(false)
+    }
+    /// The recording bar stays open across cards and is remembered per deck.
+    private func setReviewVoiceBar(_ visible: Bool) {
+        showingReviewVoice = visible
+        if let key = reviewVoiceBarKey { UserDefaults.standard.set(visible, forKey: key) }
+    }
+    private var reviewVoiceBarKey: String? { selected.map { profilePreferenceKey("reviewVoiceBar." + $0.id) } }
     var reviewVoiceHasReference: Bool {
         guard let card else { return false }
         let current = revealed ? card.answerAV : card.questionAV
@@ -536,6 +553,7 @@ struct AnkiPadApp: App {
     }
     func recordReviewVoice() {
         guard let card, !busy, reviewSceneActive else { return }
+        if reviewVoice.recording { saveReviewRecording(); return }
         let key = card.mutationKey
         openReviewVoice()
         Task {
@@ -612,9 +630,43 @@ struct AnkiPadApp: App {
             self.decks = try await self.engine.decks()
         }
     }
+    /// Undo restores the note, so upstream deletes it without another question.
+    func deleteCurrentNote() {
+        modifyCurrent {
+            try await self.engine.removeNotes([$0.noteID])
+            self.showCardToast(AppText.localized("ノートを削除しました。取り消すと元に戻せます。"), short: false)
+        }
+    }
+    func suspendCurrentNote() {
+        modifyCurrent { _ = try await self.engine.call("SchedulerService.BuryOrSuspendCards", ["noteIds": [$0.noteID], "mode": "SUSPEND"]) }
+    }
+    func showPreviousCardInfo() {
+        guard let previousCardID else { showCardToast(AppText.localized("表示できるカードがありません"), short: true); return }
+        backendPage = BackendPageRequest(path: "card-info/" + previousCardID, title: AppText.localized("前のカードの情報"))
+    }
+    /// One target opens at once; several are offered as a choice.
+    func openDeckOptionsForReview() {
+        guard let card, let selected else { return }
+        run { self.deckOptionsTargets = try await self.engine.deckOptionsTargets(cardID: card.id, selectedDeckID: selected.id) }
+    }
     func createDeck(_ name: String) { run { try await self.engine.createDeck(name); self.decks = try await self.engine.decks() } }
     func renameDeck(_ deck: Deck, name: String) { run { try await self.engine.renameDeck(deck.id, name: name); self.decks = try await self.engine.decks() } }
-    func deleteDeck(_ deck: Deck) { run { try await self.engine.backup(); try await self.engine.removeDeck(deck.id); self.decks = try await self.engine.decks() } }
+    func deleteDeck(_ deck: Deck) {
+        run {
+            try await self.engine.backup(); try await self.engine.removeDeck(deck.id); self.decks = try await self.engine.decks()
+            self.showCardToast(AppText.localized("デッキを削除しました。メニューから元に戻せます。"), short: false)
+        }
+    }
+    func toggleAutoAdvance() {
+        autoAdvance.toggle()
+        showCardToast(autoAdvance ? AppText.localized("自動進行をオンにしました") : AppText.localized("自動進行をオフにしました"), short: true)
+        scheduleAutoAdvance()
+    }
+    /// The engine reports an error when nothing can be undone; upstream only says so.
+    private func requireUndo(_ available: String, message: String) -> Bool {
+        if available.isEmpty { showCardToast(message, short: true) }
+        return !available.isEmpty
+    }
     func toggleDeckCollapsed(_ deck: Deck) {
         run {
             try await self.engine.setDeckCollapsed(deck.id, collapsed: !deck.collapsed)
@@ -629,6 +681,9 @@ struct AnkiPadApp: App {
         audio.stop()
         try await engine.select(deck.id)
         selected = deck
+        previousCardID = nil
+        autoAdvance = false // Each study session starts with automatic advance off.
+        showingReviewVoice = reviewVoiceBarKey.map { UserDefaults.standard.bool(forKey: $0) } ?? false
         reviewButtonTiming = ReviewButtonTiming()
         timebox.start(now: ProcessInfo.processInfo.systemUptime)
         timeboxReport = nil
@@ -657,6 +712,8 @@ struct AnkiPadApp: App {
         interactionPauseStarted = reviewingInteractionBlocked && card != nil ? Date() : nil
         pendingQuestionAudio = false
         finished = card == nil
+        if card == nil { UIApplication.shared.isIdleTimerDisabled = false }
+        prepareVoiceSpeechContexts()
         if let card {
             if reviewingInteractionBlocked { pendingQuestionAudio = card.options.autoplay }
             else if card.options.autoplay { playReviewSides([.question]) }
@@ -664,7 +721,7 @@ struct AnkiPadApp: App {
         }
     }
     func reveal() {
-        guard !busy, !reviewingInteractionBlocked, schedulerReady, let card else { return }
+        guard !revealed, !busy, !reviewingInteractionBlocked, schedulerReady, let card else { return }
         run {
             self.answerOverride = try await self.engine.compareTyped(card, provided: self.typedAnswer)
             self.revealed = true
@@ -686,6 +743,7 @@ struct AnkiPadApp: App {
             let preferences = try await self.engine.preferences()
             let seconds = (preferences["reviewing"] as? [String: Any])?["timeLimitSecs"] as? Int ?? 0
             try await self.engine.answer(card, rating: rating, elapsed: self.elapsed())
+            self.previousCardID = card.id
             self.timeboxReport = self.timebox.recordAnswer(limitSeconds: seconds, now: ProcessInfo.processInfo.systemUptime)
             try await self.loadNext()
             self.decks = try await self.engine.decks()
@@ -693,6 +751,7 @@ struct AnkiPadApp: App {
     }
     func redo() {
         run {
+            guard self.requireUndo(try await self.engine.browserUndoStatus().redo, message: AppText.localized("やり直せる操作はありません")) else { return }
             self.audio.stop()
             _ = try await self.engine.call("CollectionService.Redo")
             if self.selected != nil { try await self.loadNext() }
@@ -701,13 +760,19 @@ struct AnkiPadApp: App {
     }
     func undo() {
         run {
+            guard self.requireUndo(try await self.engine.browserUndoStatus().undo, message: AppText.localized("取り消せる操作はありません")) else { return }
             self.audio.stop()
             try await self.engine.undo()
             if self.selected != nil { try await self.loadNext() }
             self.decks = try await self.engine.decks()
         }
     }
-    func importFile(_ url: URL, retaining lease: IncomingImportFile? = nil, sharedReceipt: SharedInboxReceipt? = nil) {
+    func importDownloadedDeck() {
+        guard let url = downloadedDeck else { return }
+        downloadedDeck = nil
+        importFile(url, ownedFolder: url.deletingLastPathComponent())
+    }
+    func importFile(_ url: URL, retaining lease: IncomingImportFile? = nil, sharedReceipt: SharedInboxReceipt? = nil, ownedFolder: URL? = nil) {
         guard profilesReady else {
             deferredProfileImportReceipt?.deferUntilRequested()
             deferredProfileImport = url; deferredProfileImportLease = lease; deferredProfileImportReceipt = sharedReceipt
@@ -718,6 +783,7 @@ struct AnkiPadApp: App {
             var handedToWebPage = false
             defer {
                 withExtendedLifetime(lease) {}
+                if let ownedFolder { try? FileManager.default.removeItem(at: ownedFolder) }
                 if !handedToWebPage { sharedReceipt?.deferUntilRequested() }
             }
             self.audio.stop()
@@ -730,14 +796,10 @@ struct AnkiPadApp: App {
             self.card = nil
             switch url.pathExtension.lowercased() {
             case "colpkg": try await self.engine.restoreCollection(url)
-            case "csv", "tsv", "txt":
+            default: // Text and deck packages choose their options on the bundled page.
                 let local = try await self.engine.prepareImport(url)
-                var allowed = CharacterSet.urlPathAllowed
-                allowed.remove(charactersIn: "/")
-                let path = local.path.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-                self.backendPage = BackendPageRequest(path: "import-csv/" + path, title: AppText.localized("テキストを取り込む"), sharedReceipt: sharedReceipt)
+                self.backendPage = .importing(local, sharedReceipt: sharedReceipt)
                 handedToWebPage = true
-            default: try await self.engine.importPackage(url)
             }
             if !handedToWebPage, let sharedReceipt, !(await sharedReceipt.accept()) {
                 self.error = AppText.localized("取り込みは完了しましたが、共有の受信トレイに元のファイルが残っています。")
@@ -745,8 +807,6 @@ struct AnkiPadApp: App {
             self.decks = try await self.engine.decks()
         }
     }
-    func exportFile() { run { self.exportURL = try await self.engine.exportPackage() } }
-    func exportCollectionFile() { run { self.exportURL = try await self.engine.exportCollection() } }
     func playTag(answer: Bool, index: Int) {
         guard let card else { return }
         let tags = answer ? card.answerAV : card.questionAV
@@ -785,8 +845,9 @@ struct AnkiPadApp: App {
         guard delay > 0 else { return }
         autoTask = Task {
             do {
-                try await Task.sleep(nanoseconds: UInt64(min(delay, 86400) * 1_000_000_000))
+                // The configured time starts after the audio, so there is always time to think.
                 while card.options.waitForAudio && audio.isPlaying { try await Task.sleep(nanoseconds: 100_000_000) }
+                try await Task.sleep(nanoseconds: UInt64(min(delay, 86400) * 1_000_000_000))
                 try Task.checkCancellation()
                 guard self.card?.mutationKey == card.mutationKey, revealed == isAnswer, !busy, !reviewingInteractionBlocked else { return }
                 if !isAnswer {
@@ -822,7 +883,11 @@ struct AnkiPadApp: App {
         card = nil
         autoTask?.cancel()
         UIApplication.shared.isIdleTimerDisabled = false
-        refresh()
+        run {
+            self.decks = try await self.engine.decks()
+            // The engine decides whether the configured interval has passed.
+            try await self.engine.backup(force: false)
+        }
     }
 }
 

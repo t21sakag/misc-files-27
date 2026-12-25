@@ -9,6 +9,9 @@ struct MaintenanceView: View {
     @State private var restoring: CollectionBackup?
     @State private var report = ""
     @State private var unused: [String] = []
+    @State private var missingMediaNotes: [String] = []
+    @State private var showingEmptyCards = false
+    @State private var openingNoteID: String?
     @State private var error: String?
     @State private var busy = false
     @State private var confirmTrash = false
@@ -17,7 +20,7 @@ struct MaintenanceView: View {
         NavigationStack {
             List {
                 Section(AppText.localized("コレクション")) {
-                    Button(AppText.localized("今すぐバックアップ")) { run { try await model.engine.backup(); backups = try await model.engine.backups(); report = AppText.localized("バックアップを作成しました") } }.accessibilityIdentifier("backup-create")
+                    Button(AppText.localized("今すぐバックアップ")) { run { let created = try await model.engine.backup(); backups = try await model.engine.backups(); report = created ? AppText.localized("バックアップを作成しました") : AppText.localized("前回のバックアップから変更がないため、作成しませんでした。") } }.accessibilityIdentifier("backup-create")
                     Button(AppText.localized("データベースをチェック")) {
                         run {
                             let problems = try await model.engine.checkDatabase()
@@ -29,9 +32,22 @@ struct MaintenanceView: View {
                             let result = try await model.engine.checkMedia()
                             report = result["report"] as? String ?? AppText.localized("チェックが終了しました。")
                             unused = result["unused"] as? [String] ?? []
+                            missingMediaNotes = result["missingMediaNotes"] as? [String] ?? []
                         }
                     }
+                    if !missingMediaNotes.isEmpty {
+                        Button(AppText.localized("不足メディアのあるノートにタグを付ける")) {
+                            let notes = missingMediaNotes
+                            run {
+                                let tag = "missing-media" // Shared with the desktop and Android apps.
+                                let count = try await model.engine.tagMissingMedia(notes, tag: tag)
+                                missingMediaNotes = []
+                                report = AppText.localized("\(count)件のノートに「\(String(tag))」タグを付けました。")
+                            }
+                        }.accessibilityIdentifier("maintenance-tag-missing")
+                    }
                     if !unused.isEmpty { Button(AppText.localized("未使用ファイル\(unused.count)件をゴミ箱へ"), role: .destructive) { confirmTrash = true } }
+                    Button(AppText.localized("空のカードを整理")) { showingEmptyCards = true }.accessibilityIdentifier("maintenance-empty-cards")
                     Button(AppText.localized("メディアのゴミ箱を復元")) { run { try await model.engine.restoreMediaTrash(); report = AppText.localized("ゴミ箱のファイルを復元しました") } }
                     Button(AppText.localized("メディアのゴミ箱を空にする"), role: .destructive) { confirmEmptyTrash = true }
                 }.disabled(busy || model.busy)
@@ -61,6 +77,11 @@ struct MaintenanceView: View {
             .accessibilityIdentifier("maintenance-form").studyThemeSurface().navigationTitle(AppText.localized("バックアップとチェック"))
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("閉じる")) { dismiss(); model.refreshAfterEditing() }.accessibilityIdentifier("maintenance-close").disabled(busy) } }
             .interactiveDismissDisabled(busy)
+            .sheet(isPresented: $showingEmptyCards, onDismiss: {
+                guard let id = openingNoteID else { return }
+                openingNoteID = nil
+                dismiss(); model.openBrowser(search: "nid:" + id)
+            }) { EmptyCardsView(model: model) { openingNoteID = $0 } }
             .sheet(item: $sharing, onDismiss: { releaseSharedBackup() }) { export in
                 ShareSheet(url: export.url)
             }

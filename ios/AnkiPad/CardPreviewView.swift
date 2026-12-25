@@ -61,6 +61,8 @@ struct CardPreviewView: View {
     @State private var toast: String?
     @State private var toastTask: Task<Void, Never>?
     @State private var revision = 0
+    @State private var keepAnswer = false
+    @State private var sliderPosition: Double?
     @State private var audio = CardAudio()
     @State private var visible = true
     @State private var speech = CardScriptSpeech()
@@ -90,14 +92,24 @@ struct CardPreviewView: View {
                         scriptEventDelivered: { id in scriptEvents.removeAll { $0.id == id } },
                         scriptEventError: { error = $0 })
                     HStack {
-                        Button { move(-1) } label: { Image(systemName: "chevron.left") }.disabled(index == 0 || busy)
+                        Button { move(-1) } label: { Image(systemName: "chevron.left") }.disabled(busy || (index == 0 && (!answer || answerOnly)))
                             .accessibilityLabel(AppText.localized("前のカード")).accessibilityIdentifier("preview-previous")
                         Spacer()
-                        Button(answer ? AppText.localized("表面を表示") : AppText.localized("解答を表示")) { if answer { answer = false } else { reveal() } }.disabled(busy)
+                        Button(answer ? AppText.localized("表面を表示") : AppText.localized("解答を表示")) { if answer { showQuestion() } else { reveal() } }.disabled(busy).accessibilityIdentifier("preview-toggle-side")
                         Spacer()
-                        Button { move(1) } label: { Image(systemName: "chevron.right") }.disabled(index + 1 >= request.ids.count || busy)
+                        Button { move(1) } label: { Image(systemName: "chevron.right") }.disabled(busy || (index + 1 >= request.ids.count && answer))
                             .accessibilityLabel(AppText.localized("次のカード")).accessibilityIdentifier("preview-next")
                     }.padding()
+                    if request.ids.count > 1 {
+                        Slider(value: Binding(get: { sliderPosition ?? Double(index + 1) }, set: { sliderPosition = $0 }), in: 1...Double(request.ids.count), step: 1) { editing in
+                            guard !editing, let target = sliderPosition else { return }
+                            sliderPosition = nil
+                            open(Int(target) - 1)
+                        }
+                        .disabled(busy).padding(.horizontal)
+                        .accessibilityLabel(AppText.localized("カードの位置")).accessibilityValue("\(Int(sliderPosition ?? Double(index + 1))) / \(request.ids.count)")
+                        .accessibilityIdentifier("preview-position")
+                    }
                 } else if let error { ContentUnavailableView(AppText.localized("カードを表示できませんでした"), systemImage: "exclamationmark.triangle", description: Text(error)) }
                 else if request.ids.isEmpty { ContentUnavailableView(AppText.localized("カードがありません"), systemImage: "rectangle.stack") }
                 else { ProgressView() }
@@ -130,11 +142,13 @@ struct CardPreviewView: View {
                             .accessibilityIdentifier("preview-flag-\(flag)").accessibilityValue(card?.flag == flag ? AppText.localized("選択中") : AppText.localized("未選択"))
                         }
                     }.disabled(card == nil || busy).accessibilityIdentifier("preview-flags")
-                    Toggle(AppText.localized("裏面のみ"), isOn: $answerOnly).disabled(card == nil || busy).onChange(of: answerOnly) { _, next in if next { reveal() } else { answer = false } }
+                    Toggle(AppText.localized("裏面のみ"), isOn: $answerOnly).disabled(card == nil || busy).onChange(of: answerOnly) { _, next in
+                        if next { if !answer { reveal() } } else { showQuestion() }
+                    }
                 }
             }
-            .sheet(item: $tagRequest, onDismiss: { revision += 1 }) { ReviewCardActionsView(model: model, request: $0) }
-            .sheet(item: $editor, onDismiss: { revision += 1 }) { NoteEditorView(model: model, request: $0) }
+            .sheet(item: $tagRequest, onDismiss: { keepAnswer = answer; revision += 1 }) { ReviewCardActionsView(model: model, request: $0) }
+            .sheet(item: $editor, onDismiss: { keepAnswer = answer; revision += 1 }) { NoteEditorView(model: model, request: $0) }
             .task(id: "\(index)-\(revision)") { await load() }
             .onAppear { visible = true }
             .onDisappear { visible = false; stopScriptAudio(); audio.stop() }
@@ -295,12 +309,11 @@ struct CardPreviewView: View {
     private var previewKeyboardCommands: some View {
         let configuration = PreviewKeyboardConfiguration.load(previewKeyboardData)
         return VStack {
-            ForEach(PreviewKey.allCases) { key in
-                let action = configuration.action(for: key)
-                Button(action.title) { performPreviewAction(action) }
-                    .keyboardShortcut(key.shortcut)
-                    .disabled(action == .none || card == nil || busy || editor != nil || tagRequest != nil
-                        || (!answer && card?.typing != nil && key != .enter))
+            ForEach(configuration.bindings) { binding in
+                Button(binding.action.title) { performPreviewAction(binding.action) }
+                    .keyboardShortcut(binding.shortcut)
+                    .disabled(binding.action == .none || card == nil || busy || editor != nil || tagRequest != nil
+                        || (!answer && card?.typing != nil && !binding.worksWhileTyping))
             }
         }.frame(width: 0, height: 0).clipped().opacity(0).accessibilityHidden(true)
     }
@@ -311,7 +324,7 @@ struct CardPreviewView: View {
         case .previousCard: move(-1)
         case .nextCard: move(1)
         case .toggleSide:
-            if answer { answer = false } else { reveal() }
+            if answer { showQuestion() } else { reveal() }
         case .backSideOnly:
             answerOnly.toggle()
         case .edit:
@@ -366,12 +379,24 @@ struct CardPreviewView: View {
             } catch { self.error = error.localizedDescription }
         }
     }
+    /// Next shows the answer before moving on; previous returns to the question on the first card.
     private func move(_ offset: Int) {
-        guard visible, !busy, tagRequest == nil, request.ids.indices.contains(index + offset) else { return }
+        guard visible, !busy, tagRequest == nil else { return }
+        if offset > 0, !answer, !answerOnly { reveal(); return }
+        if offset < 0, index == 0, answer, !answerOnly { showQuestion(); return }
+        open(index + offset)
+    }
+    private func open(_ target: Int) {
+        guard visible, !busy, tagRequest == nil, target != index, request.ids.indices.contains(target) else { return }
         stopScriptAudio(); audio.stop()
         card = nil
         busy = true
-        index += offset
+        index = target
+    }
+    private func showQuestion() {
+        answer = false
+        audio.stop()
+        if let card, card.options.autoplay { audio.play(card.rendering.questionAV, media: model.engine.media) }
     }
     private func load() async {
         guard request.ids.indices.contains(index) else { return }
@@ -388,13 +413,15 @@ struct CardPreviewView: View {
             try Task.checkCancellation()
             guard visible, loadGeneration == generation else { return }
             card = loaded
-            if answerOnly {
+            let restoreAnswer = keepAnswer
+            keepAnswer = false
+            if answerOnly || restoreAnswer {
                 let compared = try await engine.comparePreview(loaded, provided: "")
                 try Task.checkCancellation()
                 guard visible, loadGeneration == generation else { return }
                 answerHTML = compared
                 answer = true
-                if loaded.options.autoplay { audio.play(loaded.rendering.answerAV, media: model.engine.media) }
+                if loaded.options.autoplay, !restoreAnswer { audio.play(loaded.rendering.questionAV + loaded.rendering.answerAV, media: model.engine.media) }
             } else if loaded.options.autoplay { audio.play(loaded.rendering.questionAV, media: model.engine.media) }
         } catch is CancellationError {} catch {
             if visible, loadGeneration == generation { self.error = error.localizedDescription }

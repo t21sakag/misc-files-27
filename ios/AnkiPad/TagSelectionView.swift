@@ -20,7 +20,8 @@ struct TagSelectionRequest: Identifiable {
     @State private var loaded = false
     @State private var busy = false
     @State private var active = true
-    @State private var addingTag = false
+    @State private var creation: TagCreationRequest?
+    @State private var notice = ""
     @State private var error: String?
 
     init(model: StudyModel,
@@ -57,6 +58,7 @@ struct TagSelectionRequest: Identifiable {
                 if !loaded {
                     ProgressView()
                 } else {
+                    if !notice.isEmpty { Text(notice).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("tag-picker-notice") }
                     ForEach(rows) { row in
                         HStack {
                             if row.hasChildren {
@@ -81,6 +83,11 @@ struct TagSelectionRequest: Identifiable {
                             .buttonStyle(.borderless)
                             .accessibilityValue(valueLabel(for: row.checkState))
                             .accessibilityIdentifier("tag-picker-choice-" + row.tag)
+                            .contextMenu {
+                                if dialogType.showsAddButton {
+                                    Button(AppText.localized("子タグを追加")) { creation = TagCreationRequest(prefix: row.tag + "::") }.accessibilityIdentifier("tag-picker-add-child")
+                                }
+                            }
                         }.padding(.leading, CGFloat(row.level) * 12)
                     }
                     if rows.isEmpty {
@@ -92,7 +99,7 @@ struct TagSelectionRequest: Identifiable {
             .searchable(text: $state.searchQuery, placement: .navigationBarDrawer(displayMode: .always), prompt: AppText.localized("タグを検索"))
             .disabled(busy || model.busy)
             .studyThemeSurface()
-            .navigationTitle(AppText.localized("タグを編集"))
+            .navigationTitle(dialogType.showsAddButton ? AppText.localized("タグを編集") : AppText.localized("タグを選ぶ"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(AppText.localized("キャンセル")) {
@@ -114,7 +121,7 @@ struct TagSelectionRequest: Identifiable {
 
                     if dialogType.showsAddButton {
                         Button {
-                            addingTag = true
+                            creation = TagCreationRequest(prefix: "")
                         } label: {
                             Image(systemName: "plus")
                         }
@@ -131,11 +138,13 @@ struct TagSelectionRequest: Identifiable {
                     .accessibilityIdentifier("tag-picker-apply")
                 }
             }
-            .sheet(isPresented: $addingTag) {
-                TagCreationForm { rawName in
+            .sheet(item: $creation) { request in
+                TagCreationForm(prefix: request.prefix) { rawName in
+                    let existing = state.existingTag(rawName)
                     guard let added = state.addTag(rawName) else {
                         throw EngineError(message: AppText.localized("空白や空の階層を含まないタグ名を入力してください。"))
                     }
+                    notice = existing.map { AppText.localized("タグ「\(String($0))」は既にあるため、選択しました。") } ?? ""
                     return added
                 }
             }
@@ -159,7 +168,7 @@ struct TagSelectionRequest: Identifiable {
     private func valueLabel(for checkState: TagSelectionCheckState) -> String {
         switch checkState {
         case .checked: return AppText.localized("選択中")
-        case .indeterminate: return AppText.localized("すべて")
+        case .indeterminate: return AppText.localized("一部")
         case .unchecked: return AppText.localized("未選択")
         }
     }
@@ -232,11 +241,17 @@ struct TagSelectionRequest: Identifiable {
     }
 }
 
+private struct TagCreationRequest: Identifiable {
+    let id = UUID()
+    let prefix: String
+}
+
 @MainActor private struct TagCreationForm: View {
     let create: (String) throws -> String
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var name: String
     @State private var error: String?
+    init(prefix: String, create: @escaping (String) throws -> String) { self.create = create; _name = State(initialValue: prefix) }
 
     var body: some View {
         NavigationStack {

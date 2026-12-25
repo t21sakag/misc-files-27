@@ -266,38 +266,16 @@ struct AudioRecorderView: View {
 
 
 /// A temporary comparison recording, deliberately separate from note media.
-struct ReviewVoiceView: View {
+/// Shown below the card, so it can be flipped and answered while practising.
+struct ReviewVoiceBar: View {
     @ObservedObject var model: StudyModel
     @ObservedObject var recorder: NoteAudioRecorder
-    @AppStorage("reviewKeyboardConfiguration") private var keyboardData = Data()
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    private var keyboardCommands: some View {
-        let configuration = ReviewKeyboardConfiguration.load(keyboardData)
-        return VStack {
-            ForEach(ReviewKey.allCases) { key in
-                let action = configuration.action(for: key)
-                if [.recordVoice, .replayVoice, .saveVoice, .replay].contains(action) {
-                    Button(action.title) {
-                        switch action {
-                        case .recordVoice: model.recordReviewVoice()
-                        case .replayVoice: model.replayReviewVoice()
-                        case .saveVoice: model.saveReviewRecording()
-                        case .replay: model.playReviewVoiceReference()
-                        default: break
-                        }
-                    }.keyboardShortcut(key.shortcut).disabled(recorder.requestingPermission || model.speechPreparing || model.speechRequest != nil)
-                }
-            }
-        }.frame(width: 0, height: 0).clipped().opacity(0).accessibilityHidden(true)
-    }
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
+        ScrollView(.horizontal) {
+            HStack(spacing: 16) {
                 Image(systemName: recorder.recording ? "waveform" : "mic")
-                    .font(.system(size: 60))
-                    .foregroundStyle(recorder.recording ? .red : .primary)
-                Text(recorder.recording ? AppText.localized("録音中") : AppText.localized("カードの音声と自分の発音を聞き比べられます。"))
+                    .foregroundStyle(recorder.recording ? .red : .secondary).accessibilityHidden(true)
                 TimelineView(.periodic(from: .now, by: 0.2)) { _ in
                     Text(AppText.localized("録音時間: \(String(format: "%.1f", recorder.duration))秒"))
                         .monospacedDigit().accessibilityIdentifier("voice-recording-seconds")
@@ -316,31 +294,26 @@ struct ReviewVoiceView: View {
                         }.accessibilityIdentifier("voice-replay")
                         Button(AppText.localized("聞き比べる（カード→録音）"), systemImage: "arrow.right.circle") { model.compareReviewVoice() }
                             .disabled(!model.reviewVoiceHasReference).accessibilityIdentifier("voice-compare")
-                        Button(AppText.localized("録音を消す"), role: .destructive) { model.stopCardAudioForRecognition(); recorder.discard() }
-                            .accessibilityIdentifier("voice-discard")
+                        Button(AppText.localized("録音を消す"), systemImage: "trash", role: .destructive) { model.stopCardAudioForRecognition(); recorder.discard() }
+                            .labelStyle(.iconOnly).accessibilityIdentifier("voice-discard")
                     }
                     Button(AppText.localized("カードの音声を再生"), systemImage: "speaker.wave.2") { model.playReviewVoiceReference() }
-                        .disabled(!model.reviewVoiceHasReference).accessibilityIdentifier("voice-reference")
+                        .labelStyle(.iconOnly).disabled(!model.reviewVoiceHasReference).accessibilityIdentifier("voice-reference")
                 }
-                Text(AppText.localized("録音はこのカードの練習用に一時保存します。次のカードに進むと削除します。"))
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            .padding()
-            .studyThemeSurface().navigationTitle(AppText.localized("自分の声"))
-            .overlay { keyboardCommands }
-            .sheet(item: model.speechRequestBinding(inVoice: true), onDismiss: model.finishSpeechChoice) { request in
-                ReviewSpeechVoiceView(model: model, request: request)
-            }
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("閉じる")) { dismiss() } } }
-            .onDisappear { recorder.finish() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .background { model.stopCardAudioForRecognition(); recorder.finish() }
-                else if phase == .active { model.prepareVoiceSpeechContexts() }
-            }
-            .alert(AppText.localized("録音できませんでした"), isPresented: Binding(get: { recorder.error != nil }, set: { if !$0 { recorder.error = nil } })) {
-                Button(AppText.localized("閉じる"), role: .cancel) { recorder.error = nil }
-            } message: { Text(recorder.error ?? "") }
+                Button(AppText.localized("録音バーを閉じる"), systemImage: "xmark.circle") { model.closeReviewVoice() }
+                    .labelStyle(.iconOnly).accessibilityIdentifier("voice-close")
+            }.buttonStyle(.borderless).frame(minHeight: 44).padding(.horizontal)
         }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .background(.bar)
+        .disabled(model.busy)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.stopCardAudioForRecognition(); recorder.finish() }
+            else if phase == .active { model.prepareVoiceSpeechContexts() }
+        }
+        .alert(AppText.localized("録音できませんでした"), isPresented: Binding(get: { recorder.error != nil }, set: { if !$0 { recorder.error = nil } })) {
+            Button(AppText.localized("閉じる"), role: .cancel) { recorder.error = nil }
+        } message: { Text(recorder.error ?? "") }
     }
 }
 

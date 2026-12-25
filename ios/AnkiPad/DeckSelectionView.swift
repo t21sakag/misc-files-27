@@ -10,6 +10,8 @@ private struct DeckCreationPrompt: Identifiable {
     @ObservedObject var model: StudyModel
     let currentID: String?
     let noneLabel: String?
+    /// Filtered decks hold borrowed cards. They can be exported but not receive notes.
+    let allowsFiltered: Bool
     let selected: (String?) -> Void
     private let engine: Engine
     private let profileID: String
@@ -24,13 +26,13 @@ private struct DeckCreationPrompt: Identifiable {
     @State private var createdID: String?
     @State private var error: String?
 
-    init(model: StudyModel, currentID: String?, noneLabel: String? = nil,
+    init(model: StudyModel, currentID: String?, noneLabel: String? = nil, allowsFiltered: Bool = false,
          engine expectedEngine: Engine? = nil, profileID expectedProfileID: String? = nil,
          selected: @escaping (String?) -> Void) {
-        self.model = model; self.currentID = currentID; self.noneLabel = noneLabel; self.selected = selected
+        self.model = model; self.currentID = currentID; self.noneLabel = noneLabel; self.allowsFiltered = allowsFiltered; self.selected = selected
         engine = expectedEngine ?? model.engine; profileID = expectedProfileID ?? model.currentProfileID
     }
-    private var choices: [Deck] { DeckSelectionChoices.visible(decks, query: search, collapsed: collapsed) }
+    private var choices: [Deck] { DeckSelectionChoices.visible(decks, query: search, collapsed: collapsed, allowsFiltered: allowsFiltered) }
     var body: some View {
         NavigationStack {
             List {
@@ -75,7 +77,7 @@ private struct DeckCreationPrompt: Identifiable {
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: AppText.localized("デッキを検索"))
             .onChange(of: search) { _, value in
                 // Search expands its matching nodes locally, never in the collection.
-                let matching = DeckSelectionChoices.visible(decks, query: value, collapsed: [])
+                let matching = DeckSelectionChoices.visible(decks, query: value, collapsed: [], allowsFiltered: allowsFiltered)
                 if !value.isEmpty { collapsed.subtract(matching.map(\.id)) }
             }
             .disabled(busy || model.busy)
@@ -124,7 +126,7 @@ private struct DeckCreationPrompt: Identifiable {
                 try requireCurrentProfile()
                 if let id {
                     let deck = try await engine.call("DecksService.GetDeck", ["did": id])
-                    guard deck["filtered"] == nil else {
+                    guard allowsFiltered || deck["filtered"] == nil else {
                         throw EngineError(message: AppText.localized("フィルターデッキは選択できません。"))
                     }
                 } else if noneLabel == nil { return }
@@ -155,7 +157,7 @@ private struct DeckCreationPrompt: Identifiable {
     }
 }
 
-@MainActor private struct DeckCreationForm: View {
+@MainActor struct DeckCreationForm: View {
     let parentName: String?
     let create: (String) async throws -> Void
     @Environment(\.dismiss) private var dismiss

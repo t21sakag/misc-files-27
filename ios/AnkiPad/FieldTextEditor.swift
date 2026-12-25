@@ -1,0 +1,160 @@
+import SwiftUI
+import UIKit
+
+/// The field which commands act on, with its cursor.
+@MainActor final class FieldEditingContext: ObservableObject {
+    weak var active: FieldTextView?
+    private(set) var selections: [Int: NSRange] = [:]
+    @Published var lastField = 0
+    func focused(_ field: Int, view: FieldTextView) { active = view; if lastField != field { lastField = field } }
+    func selected(_ range: NSRange, field: Int) { selections[field] = range }
+    func forget() { selections = [:] }
+    /// Moves the cursor after an edit which was made outside the text view.
+    func select(_ range: NSRange, field: Int) {
+        selections[field] = range
+        guard let active, active.field == field else { return }
+        DispatchQueue.main.async {
+            guard range.location + range.length <= (active.text as NSString).length else { return }
+            active.selectedRange = range
+        }
+    }
+}
+
+final class FieldTextView: UITextView {
+    var field = 0
+    var languageHint: String?
+    /// iPadOS asks for this when editing starts; the user can still switch keyboards.
+    override var textInputMode: UITextInputMode? {
+        let modes = UITextInputMode.activeInputModes
+        if let languageHint, let match = FieldLanguageHint.match(languageHint, in: modes.compactMap(\.primaryLanguage)) {
+            return modes.first { $0.primaryLanguage == match }
+        }
+        return super.textInputMode
+    }
+}
+
+struct FieldTextEditor: UIViewRepresentable {
+    @Binding var text: String
+    let field: Int
+    let editing: FieldEditingContext
+    var font: UIFont
+    var rightToLeft = false
+    var capitalize = true
+    var languageHint: String?
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIView(context: Context) -> FieldTextView {
+        let view = FieldTextView()
+        view.delegate = context.coordinator
+        view.backgroundColor = .clear
+        view.isEditable = true
+        view.alwaysBounceVertical = false
+        view.accessibilityIdentifier = "note-field-\(field)"
+        view.autocorrectionType = .no
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.text = text
+        configure(view)
+        return view
+    }
+    func updateUIView(_ view: FieldTextView, context: Context) {
+        context.coordinator.parent = self
+        // Replacing text during Japanese conversion would cancel it.
+        if view.markedTextRange == nil, view.text != text { view.text = text }
+        configure(view)
+    }
+    /// Grows with the text, then scrolls inside the field.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: FieldTextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        let height = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: width, height: min(600, height))
+    }
+    private func configure(_ view: FieldTextView) {
+        view.field = field
+        view.languageHint = languageHint
+        if view.font != font { view.font = font }
+        view.textColor = .label
+        let capitalization: UITextAutocapitalizationType = capitalize ? .sentences : .none
+        if view.autocapitalizationType != capitalization { view.autocapitalizationType = capitalization }
+        view.semanticContentAttribute = rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        view.textAlignment = rightToLeft ? .right : .left
+    }
+    @MainActor final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: FieldTextEditor
+        init(_ parent: FieldTextEditor) { self.parent = parent }
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            if let view = textView as? FieldTextView { parent.editing.focused(parent.field, view: view) }
+        }
+        func textViewDidChange(_ textView: UITextView) { if parent.text != textView.text { parent.text = textView.text } }
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            if textView.isFirstResponder { parent.editing.selected(textView.selectedRange, field: parent.field) }
+        }
+    }
+}
+
+/// AnkiDroid's note editor toolbar: the same inserts work in the text and visual editors.
+struct FieldFormatBar: View {
+    let scrolls: Bool
+    let clozeType: Bool
+    let highestCloze: Int
+    let identifier: String
+    let apply: (FieldWrapper) -> Void
+    var leading: AnyView? = nil
+    @AppStorage(FieldFormatting.customKey) private var customData = Data()
+    @State private var addingButton = false
+    @State private var removing: FieldWrapper?
+    @State private var label = ""
+    @State private var prefix = ""
+    @State private var suffix = ""
+    @ViewBuilder private var buttons: some View {
+        if let leading { leading } else {
+            button(AppText.localized("太字"), "bold", FieldWrapper(label: "b", prefix: "<b>", suffix: "</b>"))
+            button(AppText.localized("斜体"), "italic", FieldWrapper(label: "i", prefix: "<i>", suffix: "</i>"))
+            button(AppText.localized("下線"), "underline", FieldWrapper(label: "u", prefix: "<u>", suffix: "</u>"))
+        }
+        if clozeType {
+            button(AppText.localized("穴埋め（新しい番号）"), "curlybraces", FieldFormatting.cloze(highestCloze + 1), suffix: "new-cloze")
+            button(AppText.localized("穴埋め（同じ番号）"), "curlybraces.square", FieldFormatting.cloze(max(1, highestCloze)), suffix: "same-cloze")
+        }
+        Menu { ForEach(FieldFormatting.math) { item in Button(item.label) { apply(item) } } } label: { icon("function") }
+            .accessibilityLabel(AppText.localized("数式を挿入")).accessibilityIdentifier(identifier + "-math")
+        button(AppText.localized("水平線を挿入"), "minus", FieldWrapper(label: "hr", prefix: "<hr>", suffix: ""))
+        Menu { ForEach(FieldFormatting.headings, id: \.self) { tag in Button(tag.uppercased()) { apply(FieldFormatting.heading(tag)) } } } label: { icon("textformat.size.larger") }
+            .accessibilityLabel(AppText.localized("見出しを挿入"))
+        Menu { ForEach(FieldFormatting.fontSizes, id: \.self) { size in Button(size) { apply(FieldFormatting.fontSize(size)) } } } label: { icon("textformat.size") }
+            .accessibilityLabel(AppText.localized("文字サイズを変更"))
+        ForEach(FieldFormatting.customButtons(customData)) { item in
+            Button { apply(item) } label: { Text(item.label).lineLimit(1).frame(minWidth: 32, minHeight: 36) }
+                .contextMenu { Button(AppText.localized("ボタンを削除"), role: .destructive) { removing = item } }
+        }
+        Button { label = ""; prefix = ""; suffix = ""; addingButton = true } label: { icon("plus.square.dashed") }
+            .accessibilityLabel(AppText.localized("ボタンを追加")).accessibilityIdentifier(identifier + "-add-button")
+    }
+    var body: some View {
+        Group {
+            if scrolls { ScrollView(.horizontal) { HStack { buttons } } }
+            else { LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 4)], spacing: 4) { buttons } }
+        }
+        .buttonStyle(.borderless).accessibilityIdentifier(identifier)
+        .alert(AppText.localized("ボタンを追加"), isPresented: $addingButton) {
+            TextField(AppText.localized("ボタンの文字"), text: $label)
+            TextField(AppText.localized("選択範囲の前に入れる文字"), text: $prefix).textInputAutocapitalization(.never).autocorrectionDisabled()
+            TextField(AppText.localized("選択範囲の後に入れる文字"), text: $suffix).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button(AppText.localized("追加")) {
+                guard !prefix.isEmpty || !suffix.isEmpty else { return }
+                var items = FieldFormatting.customButtons(customData)
+                items.append(FieldWrapper(label: label.isEmpty ? String(items.count + 1) : label, prefix: prefix, suffix: suffix))
+                customData = FieldFormatting.encoded(items)
+            }
+            Button(AppText.localized("キャンセル"), role: .cancel) {}
+        }
+        .alert(AppText.localized("このボタンを削除しますか？"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button(AppText.localized("削除"), role: .destructive) {
+                customData = FieldFormatting.encoded(FieldFormatting.customButtons(customData).filter { $0.id != removing?.id }); removing = nil
+            }
+            Button(AppText.localized("キャンセル"), role: .cancel) { removing = nil }
+        }
+    }
+    private func icon(_ name: String) -> some View { Image(systemName: name).frame(minWidth: 32, minHeight: 36) }
+    private func button(_ label: String, _ symbol: String, _ wrapper: FieldWrapper, suffix: String? = nil) -> some View {
+        Button { apply(wrapper) } label: { icon(symbol) }.accessibilityLabel(label).accessibilityIdentifier(identifier + "-" + (suffix ?? wrapper.label))
+    }
+}

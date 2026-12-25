@@ -4,12 +4,13 @@ import PencilKit
 import UIKit
 
 private enum ReviewerPanelAction: String, CaseIterable, Identifiable {
-    case edit, add, tags, due, reset, info, mark, suspend, suspendNote, bury, buryNote, undo, redo, replay, voice, speech, whiteboard
+    case edit, add, tags, due, reset, info, previousInfo, deckOptions, mark, suspend, suspendNote, bury, buryNote, delete, undo, redo, replay, voice, speech, whiteboard
     var id: String { rawValue }
     var title: String {
         switch self {
         case .edit: AppText.localized("ノートを編集"); case .add: AppText.localized("ノートを追加"); case .tags: AppText.localized("タグを編集")
         case .due: AppText.localized("期日を変更"); case .reset: AppText.localized("新規カードに戻す"); case .info: AppText.localized("カード情報")
+        case .previousInfo: AppText.localized("前のカードの情報"); case .deckOptions: AppText.localized("デッキオプション"); case .delete: AppText.localized("ノートを削除")
         case .mark: AppText.localized("マークを切り替え"); case .suspend: AppText.localized("カードを保留"); case .suspendNote: AppText.localized("関連カードを保留")
         case .bury: AppText.localized("カードを今日は表示しない"); case .buryNote: AppText.localized("関連カードを今日は表示しない")
         case .undo: AppText.localized("取り消す"); case .redo: AppText.localized("やり直す"); case .replay: AppText.localized("音声を再生"); case .voice: AppText.localized("自分の声を録音・再生"); case .speech: AppText.localized("読み上げ音声を選択"); case .whiteboard: AppText.localized("手書きを切り替え")
@@ -58,6 +59,12 @@ struct ContentView: View {
     @State private var deckDescription: DeckDescriptionRequest?
     @State private var reminderDeck: CustomStudyRequest?
     @State private var deckName = ""
+    @State private var exportRequest: ExportRequest?
+    @State private var subdeckParent: Deck?
+    @State private var buriedDecks: Set<String> = []
+    @State private var undoStatus = BrowserUndoStatus()
+    @State private var whiteboardCardKey: String?
+    @State private var brushToDelete: Int?
     @State private var deckSearch = ""
     @State private var uploadConfirmation = ""
     @State private var namingDeck = false
@@ -113,6 +120,12 @@ struct ContentView: View {
                 }
             }
             .onChange(of: model.selected?.id, initial: true) { _, _ in loadWhiteboard() }
+            // Outside the card view: it disappears while the next card is loading.
+            .onChange(of: model.card?.mutationKey) { _, key in
+                guard let key, key != whiteboardCardKey else { return }
+                whiteboardCardKey = key
+                if !keepWhiteboard { discardWhiteboard() }
+            }
             .task(id: BackgroundRequest(root: model.profilesReady ? model.engine.root : nil, settingsOpen: model.showingSettings)) {
                 guard model.profilesReady, !model.showingSettings else { return }
                 let root = model.engine.root
@@ -183,12 +196,15 @@ struct ContentView: View {
     private var reviewKeyboardCommands: some View {
         let configuration = ReviewKeyboardConfiguration.load(keyboardConfigurationData)
         return VStack {
-            ForEach(ReviewKey.allCases) { key in
-                let action = configuration.action(for: key)
-                Button(action.title) { performGesture(action) }
-                    .keyboardShortcut(key.shortcut)
-                    .disabled(action == .none || model.card == nil || model.busy || model.reviewingInteractionBlocked || !model.schedulerReady
-                        || (!model.revealed && model.card?.typing != nil && key != .enter))
+            ForEach(configuration.bindings) { binding in
+                Button(binding.action.title) {
+                    // Answer keys belong to the answer side; Space and Return flip the card.
+                    if !model.revealed && [.again, .hard, .good, .easy].contains(binding.action) { return }
+                    performGesture(binding.action)
+                }
+                    .keyboardShortcut(binding.shortcut)
+                    .disabled(binding.action == .none || model.card == nil || model.busy || model.reviewingInteractionBlocked || !model.schedulerReady
+                        || (!model.revealed && model.card?.typing != nil && !binding.worksWhileTyping))
             }
         }.frame(width: 0, height: 0).clipped().opacity(0).accessibilityHidden(true)
     }
@@ -249,16 +265,16 @@ struct ContentView: View {
                         model.openReviewVoice()
                     }.disabled(model.card == nil || model.busy)
                     Button(AppText.localized("読み上げ音声を選択")) { model.openSpeechVoicePicker() }.accessibilityIdentifier("review-speech-choice")
-                    Button(AppText.localized("ノートを追加")) { model.editorRequest = EditorRequest(deckID: model.selected?.id ?? "0") }
+                    Button(AppText.localized("ノートを追加")) { model.editorRequest = EditorRequest(deckID: model.selected?.id ?? "0", reviewCardID: model.card?.id) }
                     if whiteboardPreferences.enabled {
                         Button(whiteboardPreferences.visible ? AppText.localized("手書きを隠す") : AppText.localized("手書きを表示")) { updateWhiteboard { $0.toggleVisible() } }
                             .accessibilityIdentifier("whiteboard-visibility")
                     }
                     if whiteboard {
-                        Button(whiteboardToolPicker ? AppText.localized("ペンの色・道具を隠す") : AppText.localized("ペンの色・道具を表示")) { whiteboardToolPicker.toggle() }
+                        Button(whiteboardToolPicker ? AppText.localized("ペンの色・道具を隠す") : AppText.localized("ペンの色・道具を表示")) { toggleWhiteboardToolPicker() }
                             .accessibilityIdentifier("whiteboard-pen-palette")
                         Button(AppText.localized("手書きを取り消す")) { undoWhiteboardStroke() }
-                            .disabled(drawing.strokes.isEmpty)
+                            .disabled(!whiteboardHistory.canUndo)
                             .accessibilityIdentifier("whiteboard-undo")
                         Button(AppText.localized("手書きをやり直す")) { redoWhiteboardStroke() }
                             .disabled(!whiteboardHistory.canRedo)
@@ -267,19 +283,38 @@ struct ContentView: View {
                             Button(AppText.localized("現在のペンをブラシに追加")) { addCurrentWhiteboardBrush() }
                                 .accessibilityIdentifier("whiteboard-add-brush")
                             ForEach([1.0, 3.0, 6.0, 12.0, 24.0], id: \.self) { width in
-                                Button(AppText.localized("太さ \(Int(width))pt")) {
+                                Button(AppText.localized("太さ \(Int(width))pt"), systemImage: whiteboardPreferences.clampedStrokeWidth == width ? "checkmark" : "lineweight") {
+                                    eraser = false
                                     updateWhiteboard { $0.setStrokeWidth(width) }
                                 }
                             }
                             let brushes = whiteboardPreferences.brushes(dark: colorScheme == .dark)
                             if !brushes.isEmpty {
                                 ForEach(Array(brushes.enumerated()), id: \.offset) { offset, brush in
-                                    Button(AppText.localized("ブラシ \(offset + 1)") + " (\(Int(brush.clampedWidth))pt)") {
+                                    Button {
+                                        eraser = false
                                         updateWhiteboard { $0.selectBrush(offset, dark: colorScheme == .dark) }
+                                    } label: {
+                                        Label {
+                                            Text(AppText.localized("ブラシ \(offset + 1)") + " (\(Int(brush.clampedWidth))pt)")
+                                        } icon: {
+                                            // Menus draw template icons, so the colour must be part of the image.
+                                            Image(uiImage: (UIImage(systemName: isCurrentBrush(brush) ? "checkmark.circle.fill" : "circle.fill") ?? UIImage())
+                                                .withTintColor(UIColor(whiteboardRGBA: brush.colorRGBA), renderingMode: .alwaysOriginal))
+                                        }
                                     }.accessibilityIdentifier("whiteboard-brush-\(offset)")
                                 }
                             }
                         }.accessibilityIdentifier("whiteboard-brushes-menu")
+                        let savedBrushes = whiteboardPreferences.brushes(dark: colorScheme == .dark)
+                        if !savedBrushes.isEmpty {
+                            Menu(AppText.localized("ブラシを削除")) {
+                                ForEach(Array(savedBrushes.enumerated()), id: \.offset) { offset, brush in
+                                    Button(AppText.localized("ブラシ \(offset + 1)") + " (\(Int(brush.clampedWidth))pt)", role: .destructive) { brushToDelete = offset }
+                                        .accessibilityIdentifier("whiteboard-brush-delete-\(offset)")
+                                }
+                            }.accessibilityIdentifier("whiteboard-brushes-delete-menu")
+                        }
                         Toggle(AppText.localized("消しゴム"), isOn: $eraser)
                         Toggle(AppText.localized("Apple Pencilのみで描く"), isOn: Binding(get: { whiteboardPreferences.stylusOnly }, set: { value in updateWhiteboard { $0.stylusOnly = value } }))
                             .accessibilityIdentifier("whiteboard-stylus-only")
@@ -288,7 +323,7 @@ struct ContentView: View {
                     }
                     Button(model.card?.marked == true ? AppText.localized("マークを外す") : AppText.localized("マークを付ける"), systemImage: model.card?.marked == true ? "star.fill" : "star") { model.toggleCurrentMark() }
                     Button(AppText.localized("ノートを編集")) { if let card = model.card { model.editorRequest = EditorRequest(cardID: card.id, deckID: card.deckID) } }.accessibilityIdentifier("review-edit-note")
-                    Toggle(AppText.localized("自動進行"), isOn: $model.autoAdvance).accessibilityIdentifier("auto-advance-toggle").onChange(of: model.autoAdvance) { _, _ in model.scheduleAutoAdvance() }
+                    Toggle(AppText.localized("自動進行"), isOn: Binding(get: { model.autoAdvance }, set: { if $0 != model.autoAdvance { model.toggleAutoAdvance() } })).accessibilityIdentifier("auto-advance-toggle")
                     Button(AppText.localized("ユーザー操作")) {
                         templateActionKey = model.card?.mutationKey
                         model.showingTemplateActions = true
@@ -299,12 +334,16 @@ struct ContentView: View {
                     Button(AppText.localized("期日を変更")) { openCardAction(.due) }
                     Button(AppText.localized("新規カードに戻す")) { openCardAction(.reset) }
                     Button(AppText.localized("カード情報")) { if let card = model.card { model.backendPage = BackendPageRequest(path: "card-info/" + card.id, title: AppText.localized("カード情報")) } }
+                    Button(AppText.localized("前のカードの情報")) { model.showPreviousCardInfo() }.accessibilityIdentifier("review-previous-card-info")
+                    Button(AppText.localized("デッキオプション")) { model.openDeckOptionsForReview() }.accessibilityIdentifier("review-deck-options")
                     Button(AppText.localized("保留")) { model.modifyCurrent { try await model.engine.suspend([$0.id]) } }
+                    Button(AppText.localized("関連カードを保留")) { model.suspendCurrentNote() }.accessibilityIdentifier("review-suspend-note")
                     Button(AppText.localized("今日は表示しない")) { model.modifyCurrent { try await model.engine.bury([$0.id]) } }
                     Button(AppText.localized("関連カードを今日は表示しない")) { model.modifyCurrent { try await model.engine.bury([$0.noteID], note: true) } }
                     Menu(AppText.localized("フラグ")) {
                         ForEach(0..<8, id: \.self) { flag in Button(model.flagLabels.name(flag)) { model.setCurrentFlag(flag) } }
                     }
+                    Button(AppText.localized("ノートを削除"), systemImage: "trash", role: .destructive) { model.deleteCurrentNote() }.accessibilityIdentifier("review-delete-note")
                 } label: { Image(systemName: "ellipsis.circle") }.disabled(model.busy || model.card == nil).accessibilityIdentifier("reviewer-menu")
             } else {
                 Button(action: { model.synchronize() }) { Image(systemName: "arrow.triangle.2.circlepath") }
@@ -330,8 +369,13 @@ struct ContentView: View {
                     Button(AppText.localized("バックアップとチェック"), systemImage: "externaldrive") { model.showingMaintenance = true }
                     Button(AppText.localized("デッキを作成"), systemImage: "folder.badge.plus") { renamingDeck = nil; deckName = ""; namingDeck = true }
                     Button(AppText.localized("デッキを取り込む"), systemImage: "square.and.arrow.down") { importing = true }
-                    Button(AppText.localized("すべて書き出す"), systemImage: "square.and.arrow.up", action: model.exportFile)
-                    Button(AppText.localized("コレクションをすべて書き出す"), systemImage: "externaldrive.badge.plus", action: model.exportCollectionFile)
+                    Button(AppText.localized("書き出す"), systemImage: "square.and.arrow.up") { exportRequest = ExportRequest() }.accessibilityIdentifier("export-open")
+                    if !undoStatus.undo.isEmpty {
+                        Button(AppText.localized("「\(String(undoStatus.undo))」を元に戻す"), systemImage: "arrow.uturn.backward", action: model.undo).accessibilityIdentifier("collection-undo")
+                    }
+                    if !undoStatus.redo.isEmpty {
+                        Button(AppText.localized("「\(String(undoStatus.redo))」をやり直す"), systemImage: "arrow.uturn.forward", action: model.redo).accessibilityIdentifier("collection-redo")
+                    }
                     Button(AppText.localized("更新"), systemImage: "arrow.clockwise", action: model.refresh)
                 } label: { Image(systemName: "ellipsis.circle") }.disabled(model.busy || !model.profilesReady).accessibilityIdentifier("collection-menu")
             }
@@ -356,18 +400,21 @@ struct ContentView: View {
         guard !model.busy else { return }
         switch action {
         case .edit: if let card = model.card { model.editorRequest = EditorRequest(cardID: card.id, deckID: card.deckID) }
-        case .add: model.editorRequest = EditorRequest(deckID: model.selected?.id ?? "0")
+        case .add: model.editorRequest = EditorRequest(deckID: model.selected?.id ?? "0", reviewCardID: model.card?.id)
         case .tags: openCardAction(.tags)
         case .due: openCardAction(.due)
         case .reset: openCardAction(.reset)
         case .info: if let card = model.card { model.backendPage = BackendPageRequest(path: "card-info/" + card.id, title: AppText.localized("カード情報")) }
+        case .previousInfo: model.showPreviousCardInfo()
+        case .deckOptions: model.openDeckOptionsForReview()
+        case .delete: model.deleteCurrentNote()
         case .mark: model.toggleCurrentMark()
         case .suspend: model.modifyCurrent { try await model.engine.suspend([$0.id]) }
-        case .suspendNote: model.modifyCurrent { _ = try await model.engine.call("SchedulerService.BuryOrSuspendCards", ["noteIds": [$0.noteID], "mode": "SUSPEND"]) }
+        case .suspendNote: model.suspendCurrentNote()
         case .bury: model.modifyCurrent { try await model.engine.bury([$0.id]) }
         case .buryNote: model.modifyCurrent { try await model.engine.bury([$0.noteID], note: true) }
         case .undo: undoStrokeOrReview()
-        case .redo: model.redo()
+        case .redo: redoStrokeOrReview()
         case .replay: model.replay()
         case .voice: model.openReviewVoice()
         case .speech: model.openSpeechVoicePicker()
@@ -393,12 +440,15 @@ struct ContentView: View {
     }
     private var sheetContent: some View {
         navigationContent
+        .alert(AppText.localized("このブラシを削除しますか？"), isPresented: Binding(get: { brushToDelete != nil }, set: { if !$0 { brushToDelete = nil } })) {
+            Button(AppText.localized("削除"), role: .destructive) {
+                if let index = brushToDelete { updateWhiteboard { $0.removeBrush(at: index, dark: colorScheme == .dark) } }
+                brushToDelete = nil
+            }.accessibilityIdentifier("whiteboard-brush-delete-confirm")
+            Button(AppText.localized("キャンセル"), role: .cancel) { brushToDelete = nil }
+        }
         .sheet(isPresented: $model.showingNavigationDrawer, onDismiss: { model.finishNavigationSelection(); openPendingExternalRequest() }) { AppNavigationDrawerView(model: model) }
-        .sheet(isPresented: $model.showingReviewVoice, onDismiss: {
-            model.stopCardAudioForRecognition(); model.reviewVoice.finish()
-            openPendingExternalRequest()
-        }) { ReviewVoiceView(model: model, recorder: model.reviewVoice) }
-        .sheet(item: model.speechRequestBinding(inVoice: false), onDismiss: { model.finishSpeechChoice(); openPendingExternalRequest() }) { request in
+        .sheet(item: model.speechRequestBinding, onDismiss: { model.finishSpeechChoice(); openPendingExternalRequest() }) { request in
             ReviewSpeechVoiceView(model: model, request: request)
         }
         .sheet(isPresented: $model.showingTemplateActions, onDismiss: { finishTemplateAction(); openPendingExternalRequest() }) { templateActionPicker }
@@ -421,7 +471,9 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { model.showingProfiles }, set: {
             if model.showingProfiles != $0 { model.showingProfiles = $0 }
         }), onDismiss: openPendingExternalRequest) { ProfileManagerView(model: model) }
-        .sheet(isPresented: $model.showingSharedDecks, onDismiss: openPendingExternalRequest) { SharedDeckBrowserView(model: model) }
+        .sheet(isPresented: $model.showingSharedDecks, onDismiss: {
+            if model.downloadedDeck != nil { model.importDownloadedDeck() } else { openPendingExternalRequest() }
+        }) { SharedDeckBrowserView(model: model) }
         .sheet(isPresented: $model.showingBrowser, onDismiss: {
             browserLinkSearch = nil; browserSessionActive = false; openPendingExternalRequest()
         }) { BrowserView(model: model, initialSearch: browserLinkSearch).onAppear { browserSessionActive = true } }
@@ -484,6 +536,24 @@ struct ContentView: View {
             }.disabled(deckName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button(AppText.localized("キャンセル"), role: .cancel) {}
         }
+        .sheet(item: $exportRequest, onDismiss: openPendingExternalRequest) { ExportView(model: model, request: $0) }
+        .sheet(item: $subdeckParent, onDismiss: openPendingExternalRequest) { parent in
+            DeckCreationForm(parentName: parent.fullName) { name in
+                _ = try await model.engine.createDeckForSelection(name, parentID: parent.id)
+                model.refresh()
+            }
+        }
+        .confirmationDialog(AppText.localized("デッキオプション"), isPresented: Binding(get: { model.deckOptionsTargets.count > 1 }, set: { if !$0 { model.deckOptionsTargets = [] } }), titleVisibility: .visible) {
+            ForEach(model.deckOptionsTargets) { target in
+                Button(target.name) { model.deckOptionsTargets = []; openDeckOptions(target) }.accessibilityIdentifier("review-deck-options-" + target.id)
+            }
+            Button(AppText.localized("キャンセル"), role: .cancel) { model.deckOptionsTargets = [] }
+        }
+        .onChange(of: model.deckOptionsTargets.count) { _, count in
+            guard count == 1, let target = model.deckOptionsTargets.first else { return }
+            model.deckOptionsTargets = []
+            openDeckOptions(target)
+        }
         .confirmationDialog(AppText.localized("デッキとカードを削除しますか？"), isPresented: Binding(get: { deletingDeck != nil }, set: { if !$0 { deletingDeck = nil } }), presenting: deletingDeck) { deck in
             Button(AppText.localized("削除"), role: .destructive) { model.deleteDeck(deck); deletingDeck = nil }
                 .accessibilityIdentifier("deck-delete-confirm")
@@ -541,6 +611,17 @@ struct ContentView: View {
         .alert(AppText.localized("処理できませんでした"), isPresented: Binding(get: { model.error != nil && !model.showingAccount }, set: { if !$0 && model.error != nil { model.error = nil } })) {
             Button(AppText.localized("閉じる"), role: .cancel) { model.error = nil }
         } message: { Text(model.error ?? "") }
+    }
+    private func openDeckOptions(_ target: DeckOptionsTarget) {
+        if target.filtered { filteredDeck = FilteredDeckRequest(deckID: target.id) }
+        else { model.backendPage = BackendPageRequest(path: "deck-options/" + target.id, title: AppText.localized("デッキオプション")) }
+    }
+    private func browseCards(_ deck: Deck) {
+        model.run {
+            try await model.engine.select(deck.id)
+            model.browserSearch = try await model.engine.call("SearchService.BuildSearchString", ["deck": deck.fullName])["val"] as? String ?? ""
+            model.showingBrowser = true
+        }
     }
     private func openPendingReminder() {
         guard model.profilesReady, !model.busy, phase == .active,
@@ -682,6 +763,15 @@ struct ContentView: View {
     }
     private var observedContent: some View {
         errorContent
+        .onReceive(model.$decks) { decks in
+            let engine = model.engine
+            Task {
+                // The menu simply omits the command if this lookup fails.
+                let ids = (try? await engine.decksWithBuriedCards(decks)) ?? []
+                let status = (try? await engine.browserUndoStatus()) ?? BrowserUndoStatus()
+                if model.engine === engine { buriedDecks = ids; undoStatus = status }
+            }
+        }
         .task { traceIncoming("root.task"); model.bootstrap(); sharedInbox.refresh(); openPendingReminder(); openPendingExternalRequest(); model.requestAutomaticSync(.foreground) }
         .onChange(of: sharedInbox.entries.map(\.id)) { _, _ in openPendingExternalRequest() }
         .onOpenURL(perform: receiveExternalURL)
@@ -710,7 +800,7 @@ struct ContentView: View {
     }
     private var localCollectionPresentationActive: Bool {
         importing || addingOcclusion || addingTextNote || showingSharedInbox || customStudy != nil || filteredDeck != nil || deckDescription != nil
-            || reminderDeck != nil || namingDeck || deletingDeck != nil || model.pendingCollectionImport != nil || incomingFileReview != nil
+            || reminderDeck != nil || namingDeck || deletingDeck != nil || exportRequest != nil || subdeckParent != nil || !model.deckOptionsTargets.isEmpty || model.pendingCollectionImport != nil || incomingFileReview != nil
     }
     private var deckList: some View {
         themedDeckList.scrollContentBackground(.hidden).background {
@@ -757,19 +847,27 @@ struct ContentView: View {
                         }.buttonStyle(.borderless).disabled(model.busy || !model.profilesReady).accessibilityIdentifier("deck-\(deck.id)")
                         .accessibilityAddTraits(deck.isSelected ? .isSelected : [])
                         .contextMenu {
-                            Button(AppText.localized("デッキの説明")) { deckDescription = DeckDescriptionRequest(deck: deck) }
+                            Button(AppText.localized("ノートを追加")) { model.editorRequest = EditorRequest(deckID: deck.id) }.accessibilityIdentifier("deck-add-note-\(deck.id)")
+                            Button(AppText.localized("カードを一覧表示")) { browseCards(deck) }.accessibilityIdentifier("deck-browse-\(deck.id)")
                             if deck.filtered {
                                 Button(AppText.localized("フィルターデッキを編集")) { filteredDeck = FilteredDeckRequest(deckID: deck.id) }
-                                Button(AppText.localized("フィルターデッキを再構築")) { model.run { _ = try await model.engine.call("SchedulerService.RebuildFilteredDeck", ["did": deck.id]); model.refreshAfterEditing() } }
-                                Button(AppText.localized("フィルターデッキを空にする")) { model.run { _ = try await model.engine.call("SchedulerService.EmptyFilteredDeck", ["did": deck.id]); model.refreshAfterEditing() } }
-                            } else {
-                                Button(AppText.localized("カスタム学習")) { customStudy = CustomStudyRequest(deck: deck) }
+                                Button(AppText.localized("フィルターデッキを再構築")) { model.run { _ = try await model.engine.call("SchedulerService.RebuildFilteredDeck", ["did": deck.id]); try await model.reloadAfterEditing() } }
+                                Button(AppText.localized("フィルターデッキを空にする")) { model.run { _ = try await model.engine.call("SchedulerService.EmptyFilteredDeck", ["did": deck.id]); try await model.reloadAfterEditing() } }
+                            }
+                            Button(AppText.localized("名前を変更")) { renamingDeck = deck; deckName = deck.fullName; namingDeck = true }
+                            if !deck.filtered {
+                                Button(AppText.localized("サブデッキを作成")) { subdeckParent = deck }.accessibilityIdentifier("deck-add-child-\(deck.id)")
                             }
                             Button(AppText.localized("デッキオプション")) { model.backendPage = BackendPageRequest(path: "deck-options/" + deck.id, title: AppText.localized("デッキオプション")) }
+                            if !deck.filtered { Button(AppText.localized("カスタム学習")) { customStudy = CustomStudyRequest(deck: deck) } }
+                            Button(AppText.localized("書き出す")) { exportRequest = ExportRequest(deckID: deck.id) }.accessibilityIdentifier("deck-export-\(deck.id)")
+                            if buriedDecks.contains(deck.id) {
+                                Button(AppText.localized("今日非表示にしたカードを戻す")) { model.run { try await model.engine.unburyDeck(deck.id); try await model.reloadAfterEditing() } }
+                                    .accessibilityIdentifier("deck-unbury-\(deck.id)")
+                            }
+                            if !deck.filtered { Button(AppText.localized("デッキの説明")) { deckDescription = DeckDescriptionRequest(deck: deck) } }
                             Button(AppText.localized("学習リマインダー")) { reminderDeck = CustomStudyRequest(deck: deck) }.accessibilityIdentifier("deck-reminder-\(deck.id)")
                             Button(AppText.localized("統計")) { model.run { try await model.engine.select(deck.id); model.backendPage = BackendPageRequest(path: "graphs", title: AppText.localized("統計")) } }
-                            Button(AppText.localized("名前を変更")) { renamingDeck = deck; deckName = deck.name; namingDeck = true }
-                            Button(AppText.localized("ノートを追加")) { model.editorRequest = EditorRequest(deckID: deck.id) }.accessibilityIdentifier("deck-add-note-\(deck.id)")
                             Button(AppText.localized("削除"), role: .destructive) { deletingDeck = deck }
                         }
                     }.padding(.leading, CGFloat(deck.level) * 16)
@@ -881,6 +979,14 @@ struct ContentView: View {
             if model.showReviewTopbar && model.reviewDisplayMode != .allGone {
             HStack {
                 if card.options.showCounts { Text(card.counts) }
+                if card.marked {
+                    Image(systemName: "star.fill").foregroundStyle(.yellow)
+                        .accessibilityLabel(AppText.localized("マーク付き")).accessibilityIdentifier("review-mark-indicator")
+                }
+                if card.flag > 0 {
+                    Image(systemName: "flag.fill").foregroundStyle(Color.cardFlag(card.flag))
+                        .accessibilityLabel(model.flagLabels.name(card.flag)).accessibilityIdentifier("review-flag-indicator")
+                }
                 if card.options.showTimer {
                     TimelineView(.periodic(from: Date(), by: 1)) { _ in
                         let elapsed = max(0, Int(model.elapsed()))
@@ -932,9 +1038,8 @@ struct ContentView: View {
                                          guard abs(whiteboardPreferences.clampedStrokeWidth - clamped) > 0.05 else { return }
                                          updateWhiteboard { $0.setStrokeWidth(clamped) }
                                      },
-                                     userDrawingChanged: {
-                                         whiteboardHistory.recordUserDrawingChange()
-                                     })
+                                     userDrawingChanged: { whiteboardHistory.record(previous: $0.strokes) },
+                                     eraserChanged: { eraser = $0 })
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -953,9 +1058,6 @@ struct ContentView: View {
                 }
                 #endif
             }
-            .onChange(of: card.id) { _, _ in
-                if !keepWhiteboard { clearWhiteboard() }
-            }
             .overlay {
                 if reviewerFrameStyle != ReviewerFrameStyle.none.rawValue {
                     RoundedRectangle(cornerRadius: reviewerFrameStyle == ReviewerFrameStyle.card.rawValue ? 12 : 0)
@@ -964,10 +1066,23 @@ struct ContentView: View {
                         .allowsHitTesting(false)
                 }
             }
+            if model.showingReviewVoice { ReviewVoiceBar(model: model, recorder: model.reviewVoice) }
             if reviewerToolbarPosition == ReviewerToolbarPosition.bottom.rawValue { customReviewToolbar }
             if effectiveAnswerPosition == .bottom { answerControls(card) }
         } else if model.finished {
             ContentUnavailableView(AppText.localized("このデッキの学習は終了です"), systemImage: "checkmark.circle", description: Text(AppText.localized("デッキ一覧に戻って、別のデッキを選べます。")))
+                .accessibilityIdentifier("review-finished")
+            if let deck = model.decks.first(where: { $0.id == model.selected?.id }) {
+                HStack {
+                    if !deck.filtered { Button(AppText.localized("カスタム学習")) { customStudy = CustomStudyRequest(deck: deck) }.accessibilityIdentifier("finished-custom-study") }
+                    if buriedDecks.contains(deck.id) {
+                        Button(AppText.localized("今日非表示にしたカードを戻す")) { model.run { try await model.engine.unburyDeck(deck.id); try await model.reloadAfterEditing() } }
+                            .accessibilityIdentifier("finished-unbury")
+                    }
+                    Button(AppText.localized("デッキオプション")) { openDeckOptions(DeckOptionsTarget(id: deck.id, name: deck.fullName, filtered: deck.filtered)) }
+                        .accessibilityIdentifier("finished-deck-options")
+                }.buttonStyle(.bordered).disabled(model.busy).padding(.bottom, 40)
+            }
         } else { Spacer() }
     }
 }
@@ -980,9 +1095,19 @@ private extension ContentView {
     }
     private func loadWhiteboard() {
         whiteboardPreferences = WhiteboardPreferences.load(whiteboardKey.flatMap { UserDefaults.standard.data(forKey: $0) }, legacyStylusOnly: legacyPencilOnly)
-        whiteboardToolPicker = true
+        whiteboardToolPicker = whiteboardPreferences.toolPickerVisible
+        whiteboardCardKey = nil
+        discardWhiteboard()
+    }
+    private func toggleWhiteboardToolPicker() {
+        whiteboardToolPicker.toggle()
+        updateWhiteboard { $0.toolPickerVisible = whiteboardToolPicker }
+    }
+    /// A new card starts without strokes, history or the eraser.
+    private func discardWhiteboard() {
         eraser = false
         whiteboardHistory.clear()
+        drawing = PKDrawing()
     }
     private func updateWhiteboard(_ change: (inout WhiteboardPreferences) -> Void) {
         change(&whiteboardPreferences)
@@ -990,7 +1115,8 @@ private extension ContentView {
         if let key = whiteboardKey { UserDefaults.standard.set(whiteboardPreferences.encoded(), forKey: key) }
     }
     private func clearWhiteboard() {
-        whiteboardHistory.clear()
+        guard !drawing.strokes.isEmpty else { return }
+        whiteboardHistory.record(previous: drawing.strokes)
         drawing = PKDrawing()
     }
     private func undoWhiteboardStroke() {
@@ -1004,6 +1130,9 @@ private extension ContentView {
         var strokes = drawing.strokes
         guard whiteboardHistory.redo(into: &strokes) else { return }
         drawing.strokes = strokes
+    }
+    private func isCurrentBrush(_ brush: WhiteboardBrush) -> Bool {
+        whiteboardPreferences.penColor(dark: colorScheme == .dark) == brush.colorRGBA && abs(whiteboardPreferences.clampedStrokeWidth - brush.clampedWidth) < 0.05
     }
     private func addCurrentWhiteboardBrush() {
         let dark = colorScheme == .dark
@@ -1023,7 +1152,7 @@ private extension ContentView {
     }
     /// Upstream undoes the last whiteboard stroke before undoing a review while the whiteboard is shown.
     private func undoStrokeOrReview() {
-        if whiteboard, !drawing.strokes.isEmpty { undoWhiteboardStroke() } else { model.undo() }
+        if whiteboard, whiteboardHistory.canUndo { undoWhiteboardStroke() } else { model.undo() }
     }
     private func redoStrokeOrReview() {
         if whiteboard, whiteboardHistory.canRedo { redoWhiteboardStroke() } else { model.redo() }
@@ -1034,10 +1163,10 @@ private extension ContentView {
         case .flipOrGood, .flipOrAgain:
             if model.revealed { model.answer(action == .flipOrGood ? 2 : 0) } else { model.reveal() }
         case .showAnswer: model.reveal()
-        case .again: model.answer(0)
-        case .hard: model.answer(1)
-        case .good: model.answer(2)
-        case .easy: model.answer(3)
+        // As upstream, an answer command first shows the answer.
+        case .again, .hard, .good, .easy:
+            guard model.revealed else { model.reveal(); break }
+            model.answer(action == .again ? 0 : action == .hard ? 1 : action == .good ? 2 : 3)
         case .replay: model.replay()
         case .recordVoice: model.recordReviewVoice()
         case .replayVoice: model.replayReviewVoice()
@@ -1047,7 +1176,7 @@ private extension ContentView {
         case .redo: redoStrokeOrReview()
         case .mark: model.toggleCurrentMark()
         case .edit: if let card = model.card { model.editorRequest = EditorRequest(cardID: card.id, deckID: card.deckID) }
-        case .add: model.editorRequest = EditorRequest(deckID: model.selected?.id ?? "0")
+        case .add: model.editorRequest = EditorRequest(deckID: model.selected?.id ?? "0", reviewCardID: model.card?.id)
         case .tags: openCardAction(.tags)
         case .setDue: openCardAction(.due)
         case .resetProgress: openCardAction(.reset)
@@ -1055,7 +1184,10 @@ private extension ContentView {
         case .bury: model.modifyCurrent { try await model.engine.bury([$0.id]) }
         case .buryNote: model.modifyCurrent { try await model.engine.bury([$0.noteID], note: true) }
         case .suspend: model.modifyCurrent { try await model.engine.suspend([$0.id]) }
-        case .suspendNote: model.modifyCurrent { _ = try await model.engine.call("SchedulerService.BuryOrSuspendCards", ["noteIds": [$0.noteID], "mode": "SUSPEND"]) }
+        case .suspendNote: model.suspendCurrentNote()
+        case .previousCardInfo: model.showPreviousCardInfo()
+        case .deckOptions: model.openDeckOptionsForReview()
+        case .deleteNote: model.deleteCurrentNote()
         case .whiteboard: updateWhiteboard { $0.toggleEnabled() }
         case .whiteboardVisibility: updateWhiteboard { $0.toggleVisible() }
         case .eraser: if whiteboard { eraser.toggle() }
@@ -1064,8 +1196,8 @@ private extension ContentView {
         case .redoWhiteboard: redoWhiteboardStroke()
         case .clearWhiteboard: clearWhiteboard()
         case .saveWhiteboard: saveWhiteboardImage()
-        case .penColor: if whiteboard { whiteboardToolPicker.toggle() }
-        case .autoAdvance: model.autoAdvance.toggle(); model.scheduleAutoAdvance()
+        case .penColor: if whiteboard { toggleWhiteboardToolPicker() }
+        case .autoAdvance: model.toggleAutoAdvance()
         case .pageUp: model.scrollCardPage(down: false)
         case .pageDown: model.scrollCardPage(down: true)
         case .exitStudy: if model.selected != nil, !model.busy { model.leave() }
