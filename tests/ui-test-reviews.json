@@ -14292,6 +14292,344 @@
         }
       ],
       "checked_at": "2026-12-25T19:17:31.498623+00:00"
+    },
+    {
+      "id": "20261226-selected-files-and-self-closing-pages",
+      "covers": [
+        [
+          51843929273,
+          1
+        ],
+        [
+          51843919785,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            51843929273,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Six of seven cases passed in 2245 s. The seventh, which waits a real minute for its timebox, was running when the step reached its limit of 40 minutes. No assertion failed."
+        },
+        {
+          "attempt": [
+            51843919785,
+            1
+          ],
+          "kind": "harness",
+          "finding": "No case ran. The step which makes ReceivedFixtures/field-search.apkg lists the names of the suites which need it, and the new suite regression-browser is not among them: FileNotFoundError before the build of the application."
+        }
+      ],
+      "root_cause": "Both suites were put together from old cases on 2026-12-26. Their total time was not added up, and the files of one of them were tied to suite names. Two parallel runs of the same source failed for other reasons. 51843890248: application defects. The page of a card opened from a note stayed at its progress view for 222 s; the main thread did not leave one layout pass (spindump at 20:57:10, 'main thread busy' in the application record) and drew the body of NoteTemplateEditor again and again. That page was opened by navigationDestination and read the dismiss environment value; the link between the two follows from published reports of the same loop and is confirmed only by the next run. Control-3 ran but did not close the page. Control-Return reached the window and ran nothing; the reason is unknown. 51843900625: application defect, a provisional engine opened the collection before the profile was ready and the real one was refused with 'Anki already open'; harness, two paste cases depended on the paste button above the keyboard.",
+      "common_resolution": "scripts/ui_fixtures.py derives the files from the selected cases and is shared with the prerequisite check. The timebox moved to a suite of shorter cases. The note type editor and the reminder list keep the path and close their pages; no page opened by navigationDestination reads dismiss. A provisional engine refuses to open. Fields and pages also hear the Return key itself, and the trace tells whether it arrived. The paste cases use the edit menu.",
+      "next_scope": [
+        "KeyboardShortcutFlowTests/testNoteAndCardEditorKeys",
+        "KeyboardShortcutFlowTests/testCardEditorKeysReachNewCardsNameAndStyling",
+        "SystemEntryFlowTests/testPastedPictureIsStoredAndTypingContinuesAfterIt",
+        "SystemEntryFlowTests/testPictureInTheVisualEditorIsStored",
+        "SystemEntryFlowTests/testHomeScreenMenuOpensTheBrowserAndTheEditor",
+        "BrowserToolsFlowTests/testFlagNameCancelEmptySaveAndRelaunchKeepNumericSearch",
+        "BrowserToolsFlowTests/testBrowserPreviewAllResultsAndContextStartKeepBothCards",
+        "BrowserFieldSearchFlowTests/testNamedFieldTextSearchCancelExactAndLiteralStar",
+        "BrowserSearchHistoryFlowTests/testCommittedSearchHistoryReuseCancelAndRelaunch",
+        "BrowserSearchFiltersFlowTests/testSavedSearchManagementDeletesOnlySelectedCaseSensitiveNameAfterRelaunch",
+        "BrowserFilterInputFlowTests/testNativeDeckSwitchAfterTypingText",
+        "BrowserForgetFlowTests/testCardResetCancelOptionsPersistAndUndoLeavesSiblingReviewed",
+        "CardGestureFlowTests/testDoubleTapAndTwoFingerTapRunTheirActions",
+        "TimeboxFlowTests/testTimeboxReportsRealElapsedMinuteAndCanContinueOrFinish",
+        "ParityDetailFlowTests/testAddingCardTemplateStatesCardCountAndPersists",
+        "SidePreviewFlowTests/testTemplatePreviewBesideTheEditorFollowsChanges",
+        "SidePreviewFlowTests/testFieldIsInsertedAtTheCursorOfTheTemplate",
+        "ReminderListFlowTests/testEditingSecondReminderLeavesFirstUnchanged",
+        "ReminderListFlowTests/testDeletingSecondReminderKeepsFirstScheduled"
+      ],
+      "evidence": [
+        {
+          "reference": "run:51843919785/job.log",
+          "sha256": "723d93360ecb768489847a36739f8accfe6850c90840b196cb674a281317ee7d"
+        },
+        {
+          "reference": "run:51843929273/job.log",
+          "sha256": "dca3ada608e78a30d78f0ec01e06d17ff0b4937f6614c23729e35df78177f1d0"
+        },
+        {
+          "reference": "run:51843929273/diag/ui-diagnostics/test-summary.json",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "reference": "run:51843929273/diag/ui-diagnostics/runner-load.json",
+          "sha256": "b98a5dafe0c8afe987cef4ace67f9a098352a6f609f988639500859e198b05df"
+        },
+        {
+          "reference": "run:51843929273/diag/ui-diagnostics/ui-prerequisites.json",
+          "sha256": "143e32a6a416d3d99d61beafc94fa9c39563b84b1e6bbe975c79be99f0a8ae98"
+        },
+        {
+          "reference": "run:51843890248/job.log",
+          "sha256": "78da8c889088790df0f6595e64f89be9cbdc0389f6365324ebd23cb12156dfc1"
+        },
+        {
+          "reference": "run:51843890248/diag/ui-diagnostics/test-summary.json",
+          "sha256": "f203d9d7f2cb8418e033c7f87346013130b8fa3a7c2ebe328eaa8b2dd9192d76"
+        },
+        {
+          "reference": "run:51843890248/diag/ui-diagnostics/runner-load.json",
+          "sha256": "3c66a6971ea8c1ddf342bb43fb5c216370f68b1e903bfa99f6c7c63d02f7c224"
+        },
+        {
+          "reference": "run:51843890248/diag/ui-diagnostics/screenshots/9DC1995F-D0EE-4EC4-8866-3E8549FF298F.txt",
+          "sha256": "e13232d4816aa3780293b58aef51e0d83ef8c797b626b19ef909fccce88af766"
+        },
+        {
+          "reference": "run:51843890248/diag/screenshots/2582D785-3FFF-4687-9129-5587733E9EA2.mp4",
+          "sha256": "346be0a63e6b8d20ba59b819234059336b63c7dba00086953ed9f1db03167f39"
+        },
+        {
+          "reference": "run:51843890248/diag/screenshots/4DC853D8-43A8-4A01-8829-BE888D6808E7.mp4",
+          "sha256": "40300d614ed84112632c222d9682f52fda11984d26e8ea78d0982356d9a795b6"
+        },
+        {
+          "reference": "run:51843890248/logs/app-0~Xb7L3pC.txt",
+          "sha256": "341187a7aef5673fbe9a22b543c539e0f09df35565441132fa9554d19a1bc809"
+        },
+        {
+          "reference": "run:51843900625/job.log",
+          "sha256": "edd2cef875093bdc41ff67332e16762f21f8e78757474878de80d4f88cb10e58"
+        },
+        {
+          "reference": "run:51843900625/diag/ui-diagnostics/test-summary.json",
+          "sha256": "7407c3986a0a1306eef1437edff8a93ec4cab7f6bfe2d927fc7991b30ef3e4e8"
+        },
+        {
+          "reference": "run:51843900625/diag/ui-diagnostics/runner-load.json",
+          "sha256": "e182d55aa8b62b597f39f337ddcf222395b7cbbabfa058cb0ca87bf79d649e69"
+        },
+        {
+          "reference": "run:51843900625/logs/app-0.txt",
+          "sha256": "5621f04796ef30fad513f0241dd5bb2d7518c1b7b6f815ee979046e5ff8c22ff"
+        }
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: the edit menu entry for pasting is matched by its complete title in the languages of the simulator; no other label matching changed.",
+        "foreground_scope": "Checked: the page of a card and the note below it have their own form identifiers, and both key cases assert which of them is present.",
+        "unique_reads_and_actions": "Checked: no failure came from a duplicate or missing match. The menu entry for pasting is still resolved as one actionable match.",
+        "live_state": "Checked: the 222 s were not a late state. The application did not answer, so a longer wait would only have hidden the defect.",
+        "keyboard_and_scroll": "Strengthened: pasting goes through the edit menu. Evidence: the recordings of 51843900625 show no paste button in one case and the keyboard introduction of iPadOS in the other.",
+        "environment": "Strengthened: files follow the selected cases, and the measured durations are added up before a suite is named. Evidence: the FileNotFoundError of 51843919785, and 2245 s for six cases in 51843929273.",
+        "first_failure_evidence": "Applied: the spindump, the recordings, the record of the application and the job log were lined up by time before the edit. The endless animation wait and the hang looked like one problem; the pixels which change and the stack showed that they are not.",
+        "failure_classification": "Strengthened: the event loop message with a busy main thread is an application defect, the animation message alone is not. The cause of the unheard Control-Return stays undetermined.",
+        "runtime_warnings": "Strengthened: pages opened by navigationDestination do not read dismiss. The loop warnings of the run before (67 lines) belong to the same way of opening the page.",
+        "device_evidence": "Checked: a hardware keyboard, pasting from another application, the Home Screen menu, card gestures with three or four fingers and shaking remain unverified on a real iPad."
+      },
+      "files": {
+        "tests/ui-test-rules.json": "3a049f5146e0b33c6d7f52f8bdfdff4b7792caec4deb07961f34a32e21dd4820",
+        "scripts/check-ui-query-predicates.py": "0c5619b5d17f656e600438f65ff74e7a3738d0bc4935db8c4430cc58bdac273b",
+        "scripts/ui_fixtures.py": "4ba88e733c059d2714c86a479abe3a0d084444f6c4d4d9eb2c57ff206b6c779e",
+        "scripts/ui-prerequisites.py": "3ac43cce7c8c23dc85804f5fde83c0d6f36e65911b363b4194b35285728aa861",
+        "scripts/select-ui-tests.py": "c9221efded3b30d34cde619c3c96f009fa2dc9647153554dc20613a53cba0648",
+        ".github/workflows/ipa.yml": "a9f2307fc003320d1e51c2fea2933a5bdc9a1ae115fbff79ee9c9431479bed1c",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "43be040f0b4a1fbc56f2fcefc4f85c005cd98b3c0699cc89f8799866c77acfa2",
+        "ios/AnkiPadUITests/KeyboardShortcutFlowTests.swift": "eb79fbe7a0fd40a84321f3fcce144b88d67dabce9445f0d429e096978c41b648",
+        "ios/AnkiPadUITests/SystemEntryFlowTests.swift": "aa58a4c1fc65b2d1721124af58363cd00e35b13a3ca1c7d8caf3b96afc41de3d",
+        "ios/AnkiPadUITests/CardGestureFlowTests.swift": "0cc209410c9a414f727e4d8831119014f8222c2e0a387c4605fd389216b63a2d",
+        "ios/AnkiPad/KeyboardActions.swift": "cf0eb38d957728dcf68e0a51276fa1a408f2493e7cc85b14a846ede37a4bd1ca",
+        "ios/AnkiPad/FieldTextEditor.swift": "9caa42b2b16eb693c30be22130c86c4c1d893e90d0253bd885c8087f900ce58c",
+        "ios/AnkiPad/NoteTemplateEditor.swift": "b7af958c2383a808e9f9c7f7ffc36d8d5f02409f44cca1c6429823f6df3bea53",
+        "ios/AnkiPad/NoteTypeManagerView.swift": "1f8ebcf45a59b8fb363ff63f58bfa272b84b7af84b529a80d9609d5737baa8a9",
+        "ios/AnkiPad/ReviewReminderSettings.swift": "d18cabfe2707af9319f400841eea4d24526c086319252eb72deb4737fc2847c2",
+        "ios/AnkiPad/ContentView.swift": "2bdb953e0abf9e87e4dfbc3b860f7eb3a8cea8c148ecc951cb04f47aee94cb5f",
+        "ios/AnkiPad/Engine.swift": "57c42bfb291bcfa505028d6e994592dbebc1febc693ae20425694e22983b8626"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "42cec978f28ae5a85a6dd17224b61ffe26be05339558721da833d496a5e0bd36"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "935a5bb31d680f9fecb1f91e06292e03d0af3b4a7d85e81be5bd76d5373e95b4"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ce0cd674f58253aa968236b235121577dc3f37ebef2a60390f7dd86735372f61"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e04a3fb8fb09d0886be5993b4b1cf78b9347e320b8e1d3bfd350b0e80767c1b"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e49d7931395fca82e2d65448147789b3e0f1b45debed40e5ae8199fd44256c25"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e474a92b40235a4dc2d2848bd8e1e5e757095b528fa7cd3169dc51da918e5933"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        },
+        {
+          "name": "presentation_bindings",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9fdface511432e6d9aca93f58baa4bb186982f49d74a521e5c3ec284c66f7229"
+        },
+        {
+          "name": "runner_load",
+          "argv": [
+            "python3",
+            "tests/runner_load_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4705078416f8b780ca57a97150e5c07dbe3e6369c67fa46564f448821819bfe2"
+        },
+        {
+          "name": "ui_types",
+          "argv": [
+            "python3",
+            "scripts/check-ui-test-types.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d34aab0391ff5e5bbea1d73c9d52cf3c1fe80635c777df2e4d02c8017db55d"
+        }
+      ],
+      "checked_at": "2026-12-25T22:14:52.002768+00:00"
     }
   ]
 }
