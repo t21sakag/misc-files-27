@@ -171,7 +171,13 @@ def main():
         (()=>{let tries=0;const check=()=>{const image=document.querySelector('img.latex'),out=document.getElementById('latex-image-status');
         if(image&&image.complete&&image.naturalWidth>0)out.textContent='Stored LaTeX image verified';else if(tries++<100)setTimeout(check,50);};check();})();
         </script>'''
-        note['fields'] = ['iPad移植の質問' + math_probe + latex_input + latex_probe + api_probe, 'Rustエンジンの解答 [sound:test.wav] <img src="test.svg">']
+        # Outside the page flow, so that the probe does not move anything the UI tests press.
+        storage_probe = r'''<div id="storage-probe" aria-live="polite" style="position:absolute;top:0;left:0"></div><script>
+        (()=>{const out=document.getElementById('storage-probe');try{let kept=localStorage.getItem('ankipad-fixture');
+          if(!kept){kept=Math.random().toString(36).slice(2,8);localStorage.setItem('ankipad-fixture',kept);}out.textContent='Kept '+kept;
+        }catch(error){out.textContent='Storage error '+error.name;}})();
+        </script>'''
+        note['fields'] = ['iPad移植の質問' + math_probe + latex_input + latex_probe + api_probe + storage_probe, 'Rustエンジンの解答 [sound:test.wav] <img src="test.svg">']
         added = source.call('NotesService.AddNote', {'note': note, 'deckId': '1'})
         assert added.get('noteId')
         (source.root / 'collection.media' / 'test.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')

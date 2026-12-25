@@ -43,6 +43,9 @@ struct FieldTextEditor: UIViewRepresentable {
     var capitalize = true
     var languageHint: String?
     var minimumHeight: CGFloat = 140
+    var identifier: String?
+    /// Templates and styling must keep their straight quotes and double hyphens.
+    var code = false
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> FieldTextView {
         let view = FieldTextView()
@@ -50,8 +53,14 @@ struct FieldTextEditor: UIViewRepresentable {
         view.backgroundColor = .clear
         view.isEditable = true
         view.alwaysBounceVertical = false
-        view.accessibilityIdentifier = "note-field-\(field)"
+        view.accessibilityIdentifier = identifier ?? "note-field-\(field)"
         view.autocorrectionType = .no
+        if code {
+            view.smartQuotesType = .no
+            view.smartDashesType = .no
+            view.smartInsertDeleteType = .no
+            view.spellCheckingType = .no
+        }
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.text = text
         configure(view)
@@ -89,6 +98,21 @@ struct FieldTextEditor: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             if textView.isFirstResponder { parent.editing.selected(textView.selectedRange, field: parent.field) }
         }
+    }
+}
+
+/// Plain monospaced source: card templates and their styling.
+struct CodeTextEditor: View {
+    @Binding var text: String
+    var field = 0
+    var shared: FieldEditingContext?
+    let identifier: String
+    var minimumHeight: CGFloat = 140
+    @StateObject private var own = FieldEditingContext()
+    var body: some View {
+        FieldTextEditor(text: $text, field: field, editing: shared ?? own,
+                        font: .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular),
+                        capitalize: false, minimumHeight: minimumHeight, identifier: identifier, code: true)
     }
 }
 

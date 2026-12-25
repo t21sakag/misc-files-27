@@ -26,6 +26,7 @@
     "testWhiteboardUndoesStrokesAndKeepsPerDeckVisibility"
   ],
   "CardAPIFlowTests": [
+    "testCardLocalStorageSurvivesRelaunch",
     "testAnkiDroidCardJavaScriptReadsNativeMetadata",
     "testJavaScriptDialogsReturnNativeInputAndDecisions",
     "testNavigationAndReviewerOptionsAPIOpenNativePanels",

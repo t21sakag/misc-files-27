@@ -184,7 +184,7 @@ struct NoteTypeEditorView: View {
                         }
                     }
                     Section(AppText.localized("スタイル（CSS）")) {
-                        TextEditor(text: configText("css")).font(.system(.body, design: .monospaced)).frame(minHeight: 180)
+                        CodeTextEditor(text: configText("css"), identifier: "notetype-css", minimumHeight: 180)
                     }
                     Section {
                         Button(AppText.localized("ノートタイプを既定に戻す"), role: .destructive) {

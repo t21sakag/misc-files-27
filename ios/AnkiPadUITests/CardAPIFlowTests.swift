@@ -1,6 +1,18 @@
 import XCTest
 
 final class CardAPIFlowTests: StudyFlowTestSupport {
+    /// Cards that remember something with localStorage find it again after the app was closed.
+    func testCardLocalStorageSurvivesRelaunch() {
+        let app = makeApplication()
+        app.launch()
+        let kept = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Kept "))
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
+        guard let before = waitForTestControl(kept, in: app, purpose: .observation)?.label else { return }
+        relaunchTestApplication(app, arguments: [])
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
+        guard let after = waitForTestControl(kept, in: app, purpose: .observation)?.label else { return }
+        XCTAssertEqual(after, before)
+    }
     func testAnkiDroidCardJavaScriptReadsNativeMetadata() {
         let app = makeApplication()
         app.launchArguments = ["--uitest-fixture"]

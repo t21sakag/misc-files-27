@@ -9,11 +9,11 @@ struct NoteTemplateEditor: View {
     private let profileID: String
     @State private var choosingDeck = false
     @State private var preview = false
-    @State private var lastTemplate = "qFormat"
-    @State private var selections: [String: TextSelection] = [:]
+    /// In the order of the text views; the last one edited receives inserted fields.
+    private static let sources = ["qFormat", "aFormat", "qFormatBrowser", "aFormatBrowser"]
+    @StateObject private var editing = FieldEditingContext()
     @State private var discardingBrowser = false
     @State private var error: String?
-    @FocusState private var activeTemplate: String?
     @State private var restoreBrowser = false
     @State private var editingBrowserAppearance = false
     @State private var draftQFormatBrowser = ""
@@ -41,8 +41,8 @@ struct NoteTemplateEditor: View {
         Form {
             // Cloze cards are named by their number.
             if !noteTypeKindIsCloze { Section(AppText.localized("名前")) { TextField(AppText.localized("カード名"), text: text("name", config: false)) } }
-            Section(AppText.localized("表面のテンプレート")) { TextEditor(text: text("qFormat"), selection: selection("qFormat")).focused($activeTemplate, equals: "qFormat").font(.system(.body, design: .monospaced)).frame(minHeight: 200).accessibilityIdentifier("template-front") }
-            Section(AppText.localized("裏面のテンプレート")) { TextEditor(text: text("aFormat"), selection: selection("aFormat")).focused($activeTemplate, equals: "aFormat").font(.system(.body, design: .monospaced)).frame(minHeight: 200) }
+            Section(AppText.localized("表面のテンプレート")) { templateSource("qFormat", identifier: "template-front", minimumHeight: 200) }
+            Section(AppText.localized("裏面のテンプレート")) { templateSource("aFormat", identifier: "template-back", minimumHeight: 200) }
             if !noteTypeKindIsCloze { // As upstream, cloze cards have no deck override.
             Section(AppText.localized("デッキの上書き")) {
                 Button { choosingDeck = true } label: {
@@ -53,9 +53,9 @@ struct NoteTemplateEditor: View {
             }
             DisclosureGroup(AppText.localized("ブラウザー表示のテンプレート")) {
                 Text(AppText.localized("表面")).font(.caption)
-                TextEditor(text: text("qFormatBrowser"), selection: selection("qFormatBrowser")).focused($activeTemplate, equals: "qFormatBrowser").font(.system(.body, design: .monospaced)).frame(minHeight: 100)
+                templateSource("qFormatBrowser", identifier: "template-browser-front", minimumHeight: 100)
                 Text(AppText.localized("裏面")).font(.caption)
-                TextEditor(text: text("aFormatBrowser"), selection: selection("aFormatBrowser")).focused($activeTemplate, equals: "aFormatBrowser").font(.system(.body, design: .monospaced)).frame(minHeight: 100)
+                templateSource("aFormatBrowser", identifier: "template-browser-back", minimumHeight: 100)
                 Button(AppText.localized("ブラウザー表示を個別に編集")) {
                     draftQFormatBrowser = text("qFormatBrowser").wrappedValue
                     draftAFormatBrowser = text("aFormatBrowser").wrappedValue
@@ -93,7 +93,6 @@ struct NoteTemplateEditor: View {
             }
         }
         .accessibilityIdentifier("template-form")
-        .onChange(of: activeTemplate) { _, key in if let key { lastTemplate = key } }
         .task {
             guard let typeID = schema["id"] as? String, let stored = NoteTypeDraft.storedOrdinal(template) else { return }
             samples = (try? await engine.specialFieldSamples(typeID: typeID, ordinal: stored, typeName: schema["name"] as? String ?? "", templateName: template["name"] as? String ?? "")) ?? [:]
@@ -111,12 +110,10 @@ struct NoteTemplateEditor: View {
             NavigationStack {
                 Form {
                     Section(AppText.localized("表面")) {
-                        TextEditor(text: $draftQFormatBrowser).font(.system(.body, design: .monospaced)).frame(minHeight: 140)
-                            .accessibilityIdentifier("template-browser-question")
+                        CodeTextEditor(text: $draftQFormatBrowser, identifier: "template-browser-question")
                     }
                     Section(AppText.localized("裏面")) {
-                        TextEditor(text: $draftAFormatBrowser).font(.system(.body, design: .monospaced)).frame(minHeight: 140)
-                            .accessibilityIdentifier("template-browser-answer")
+                        CodeTextEditor(text: $draftAFormatBrowser, identifier: "template-browser-answer")
                     }
                     Section {
                         Button(AppText.localized("既定に戻す"), role: .destructive) {
@@ -153,19 +150,19 @@ struct NoteTemplateEditor: View {
     private var browserDraftChanged: Bool {
         draftQFormatBrowser != text("qFormatBrowser").wrappedValue || draftAFormatBrowser != text("aFormatBrowser").wrappedValue
     }
-    private func selection(_ key: String) -> Binding<TextSelection?> {
-        Binding(get: { selections[key] }, set: { selections[key] = $0 })
+    private var lastTemplate: String { Self.sources[editing.lastField] }
+    private func templateSource(_ key: String, identifier: String, minimumHeight: CGFloat) -> some View {
+        CodeTextEditor(text: text(key), field: Self.sources.firstIndex(of: key) ?? 0, shared: editing, identifier: identifier, minimumHeight: minimumHeight)
     }
-    /// Inserts at the cursor of the side edited last, replacing a selection.
+    /// Inserts at the cursor of the side edited last, replacing a selection. The cursor then follows the inserted text.
     private func insert(_ value: String) {
-        let target = text(lastTemplate)
-        let content = target.wrappedValue
-        var range = content.endIndex..<content.endIndex
-        if case .selection(let selected)? = selections[lastTemplate]?.indices, selected.upperBound <= content.endIndex { range = selected }
-        let start = content.distance(from: content.startIndex, to: range.lowerBound)
+        let field = editing.lastField, target = text(Self.sources[field])
+        let content = target.wrappedValue as NSString
+        var range = editing.selections[field] ?? NSRange(location: content.length, length: 0)
+        if NSMaxRange(range) > content.length { range = NSRange(location: content.length, length: 0) }
         let updated = content.replacingCharacters(in: range, with: value)
         target.wrappedValue = updated
-        selections[lastTemplate] = TextSelection(insertionPoint: updated.index(updated.startIndex, offsetBy: start + value.count, limitedBy: updated.endIndex) ?? updated.endIndex)
+        editing.replaced(with: updated, selection: NSRange(location: range.location + (value as NSString).length, length: 0), field: field)
     }
     private func text(_ key: String, config: Bool = true, fallback: String = "") -> Binding<String> {
         Binding(get: { (config ? template["config"] as? [String: Any] ?? [:] : template)[key] as? String ?? fallback }, set: { updated in

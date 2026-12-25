@@ -21,13 +21,24 @@ final class SidePreviewFlowTests: StudyFlowTestSupport {
         let front = app.textViews.matching(identifier: "template-front")
         guard let editor = waitForTestControl(front, in: app) else { return }
         XCTAssertEqual(editor.value as? String, "{{表面}}")
-        // The left edge of the first line puts the cursor before the only field.
+        // iPadOS moves the cursor to the edge of a word, here before or inside the only field.
         editor.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 18)).tap()
         tapTestControl(app.buttons.matching(identifier: "template-insert-field"), in: app, form: app.collectionViews["template-form"])
         tapTestMenuAction(titles: ["裏面"], in: app)
         tapTestMenuAction(titles: ["通常"], in: app)
-        requireTestCondition("The field is placed at the cursor, before the existing one", in: app) {
-            front.count == 1 && front.element.value as? String == "{{裏面}}{{表面}}"
+        let first = "{{裏面}}", second = "{{type:裏面}}"
+        func frontText() -> String { front.count == 1 ? front.element.value as? String ?? "" : "" }
+        requireTestCondition("The field is placed at the cursor, not at the end", in: app) {
+            let value = frontText()
+            return value.contains(first) && !value.hasSuffix(first) && value.replacingOccurrences(of: first, with: "") == "{{表面}}"
+        }
+        // Without touching the text again, the next field follows the one just inserted.
+        tapTestControl(app.buttons.matching(identifier: "template-insert-field"), in: app, form: app.collectionViews["template-form"])
+        tapTestMenuAction(titles: ["裏面"], in: app)
+        tapTestMenuAction(titles: ["解答を入力"], in: app)
+        requireTestCondition("The cursor stays behind the inserted field", in: app) {
+            let value = frontText()
+            return value.contains(first + second) && !value.hasSuffix(second)
         }
     }
     /// The preview is next to the editor and follows unsaved changes.

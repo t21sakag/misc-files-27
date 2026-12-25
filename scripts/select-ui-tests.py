@@ -273,6 +273,7 @@ suites = {
     'parity-details': ['testDeckCardListUsesDeckFilterWithDueState', 'testAddingCardTemplateStatesCardCountAndPersists', 'testDiagonalTouchAreaRevealsAnswer', 'testStudyActionMovesFromMenuToTopBar'],
     'study-bar': ['testBottomPositionMovesTheWholeStudyBar', 'testReviewTitleAndEstimatePersistAndCanBeHidden', 'testAnswerLayoutPersistsWithTopLargeButtonsAndHiddenMode'],
     'template-editor': ['testTemplatePreviewBesideTheEditorFollowsChanges', 'testFieldIsInsertedAtTheCursorOfTheTemplate'],
+    'card-storage': ['testCardLocalStorageSurvivesRelaunch'],
     'side-preview': ['testTemplatePreviewBesideTheEditorFollowsChanges', 'testNotePreviewOpensBesideTheEditorAndFollowsTyping'],
     'parity-details-repair': ['testDeckCardListUsesDeckFilterWithDueState', 'testAddingCardTemplateStatesCardCountAndPersists', 'testDiagonalTouchAreaRevealsAnswer'],
     'all': [],
