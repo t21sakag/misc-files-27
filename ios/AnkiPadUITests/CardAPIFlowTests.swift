@@ -7,7 +7,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(app.webViews.staticTexts["AnkiDroid API metadata verified"].waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.webViews.staticTexts["MathJax typeset verified"].waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.webViews.staticTexts["Stored LaTeX image verified"].waitForExistence(timeout: 30), app.debugDescription)
@@ -34,7 +34,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let button = app.webViews.buttons["API dialogs"]
         XCTAssertTrue(button.waitForExistence(timeout: 30))
         waitUntilHittable(button)
@@ -64,7 +64,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.staticTexts["AnkiDroid API metadata verified"].waitForExistence(timeout: 30), app.debugDescription)
         web.buttons["API options"].tap()
@@ -93,19 +93,19 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.staticTexts["AnkiDroid API metadata verified"].waitForExistence(timeout: 30), app.debugDescription)
         web.buttons["API collection query"].tap()
         XCTAssertTrue(web.staticTexts["Collection access denied"].waitForExistence(timeout: 20), app.debugDescription)
-        app.buttons["デッキ"].tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         setCollectionPermission(app, enabled: true)
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(web.staticTexts["AnkiDroid API metadata verified"].waitForExistence(timeout: 30))
         web.buttons["API collection query"].tap()
         XCTAssertTrue(web.staticTexts["Collection query verified"].waitForExistence(timeout: 30), app.debugDescription)
-        app.buttons["デッキ"].tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         setCollectionPermission(app, enabled: false)
         XCTAssertEqual(app.alerts.count, 0)
     }
@@ -117,7 +117,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
         setCollectionPermission(app, enabled: false)
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["browser-open"].tap()
         let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20))
@@ -145,7 +145,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launch()
         let menu = app.buttons["collection-menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 30)); menu.tap(); app.buttons["browser-open"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["browser-open"].tap()
         let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20)); search.tap(); search.typeText("Rust")
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser-card-'")).firstMatch
@@ -194,7 +194,7 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         app.launch()
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["browser-open"].tap()
         let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20))

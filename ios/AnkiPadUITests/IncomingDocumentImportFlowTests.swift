@@ -30,8 +30,9 @@ final class IncomingDocumentImportFlowTests: StudyFlowTestSupport {
         // The confirmation sheet must already own a copy. The importer must
         // also retain that lease after the sheet and original both disappear.
         try FileManager.default.removeItem(at: file)
-        confirm.tap()
+        tapTestControl(app.buttons.matching(identifier: "incoming-import-confirm"), in: app)
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 20))
+        guard completeTestPackageImport(in: app, learningProgress: false, resultPrefix: "Received APKG question") else { return }
         waitForSyncIdle(app)
         assertBrowserContains(app, text: "Received APKG question", exists: true)
         assertBrowserContains(app, text: "APKG existing sentinel", exists: true)
@@ -104,10 +105,24 @@ final class IncomingDocumentImportFlowTests: StudyFlowTestSupport {
         app.open(file)
         let confirm = app.buttons["incoming-import-confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 30), app.debugDescription)
-        confirm.tap()
-        let failure = app.alerts["処理できませんでした"]
-        XCTAssertTrue(failure.waitForExistence(timeout: 30), app.debugDescription)
-        failure.buttons["閉じる"].tap()
+        tapTestControl(app.buttons.matching(identifier: "incoming-import-confirm"), in: app)
+        let web = try XCTUnwrap(waitForTestCardWebView(in: app, purpose: .observation))
+        let loads = web.buttons.matching(NSPredicate(format: "label == %@", "読み込む"))
+        let load = try XCTUnwrap(waitForTestControl(loads, in: app))
+        tapScreenFrame(load, in: app)
+        // The bundled error page replaces the options. It has one message and
+        // its own close button (help-ok); the import log has no such button.
+        // The reason itself is library text, so only its presence is checked.
+        let messages = web.staticTexts.matching(NSPredicate(format: "label != %@ AND label != %@", "閉じる", ""))
+        guard requireTestCondition("Bundled page reports the unreadable package", in: app, timeout: 60, condition: {
+            web.buttons.matching(NSPredicate(format: "label == %@", "閉じる")).count == 1 && loads.count == 0 && messages.count > 0
+        }) else { return }
+        XCTAssertEqual(app.alerts.count, 0)
+        tapTestControl(app.buttons.matching(identifier: "backend-close"), in: app)
+        requireTestCondition("Failed import page closes", in: app) {
+            app.buttons.matching(identifier: "backend-close").count == 0
+                && app.buttons.matching(identifier: "collection-menu").count == 1
+        }
         waitForSyncIdle(app)
         assertBrowserContains(app, text: "Invalid import previous sentinel", exists: true)
         XCTAssertEqual(try Data(contentsOf: file), bytes)

@@ -7,7 +7,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.staticTexts["AnkiDroid API metadata verified"].waitForExistence(timeout: 30), app.debugDescription)
         let options = web.buttons["API options"]
@@ -44,7 +44,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let reveal = app.buttons["reveal"]
         XCTAssertTrue(reveal.waitForExistence(timeout: 30))
         reveal.tap()
@@ -69,7 +69,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.press(forDuration: 1)
+        waitForTestControl(app.buttons.matching(identifier: "deck-1"), in: app)?.press(forDuration: 1)
         app.buttons["デッキオプション"].tap()
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 30))
@@ -86,7 +86,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
         save.tap()
         XCTAssertTrue(deck.waitForExistence(timeout: 30), app.debugDescription)
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let reveal = app.buttons["reveal"]
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
         expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: reveal)
@@ -104,7 +104,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         app.launch()
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["設定"].tap()
         let mode = app.buttons["review-display-mode"]
         revealSettingsControl(mode, in: app)
@@ -113,7 +113,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         app.buttons["settings-save"].tap()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let web = app.webViews.firstMatch
         XCTAssertTrue(web.waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["reveal"].exists)
@@ -128,7 +128,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 60), app.debugDescription)
         XCTAssertTrue(deck.isEnabled)
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let reveal = app.buttons["reveal"]
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20))
@@ -161,7 +161,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 60), app.debugDescription)
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let reveal = app.buttons["reveal"]
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
         app.buttons["whiteboard-toggle"].tap()
@@ -201,7 +201,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         app.launchArguments = []
         app.launch()
         XCTAssertTrue(deck.waitForExistence(timeout: 60), app.debugDescription)
-        deck.tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertFalse(board.exists, "Hidden whiteboard must stay hidden for this deck after relaunch")
         menu.tap()

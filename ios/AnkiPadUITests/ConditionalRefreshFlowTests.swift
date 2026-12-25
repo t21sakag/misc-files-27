@@ -6,7 +6,7 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
         app.launchArguments += ["--uitest-reminders"]
         app.launch()
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-        app.buttons["collection-menu"].tap(); app.buttons["デッキを作成"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["デッキを作成"].tap()
         let dialog = app.alerts["デッキを作成"]
         XCTAssertTrue(dialog.waitForExistence(timeout: 20))
         dialog.textFields.firstMatch.tap(); dialog.textFields.firstMatch.typeText("Empty reminder scope")
@@ -15,10 +15,12 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
         let counter = app.staticTexts["reminder-refresh-completions"]
         var beforeSettings = "0"
         func open() {
-            XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
+            // Leaving review keeps the model busy until its backup check ends,
+            // and the counter advances only after that. Read it once idle.
+            guard waitForTestControl(app.buttons.matching(identifier: "collection-menu"), in: app) != nil else { return }
             XCTAssertTrue(counter.exists)
             beforeSettings = counter.value as? String ?? "0"
-            app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
             let link = app.buttons["reminder-open"]
             revealSettingsControl(link, in: app); link.tap()
             openTestReminderForm(in: app)
@@ -76,7 +78,7 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
         let initialIDs = Set(initial.compactMap { $0["id"] as? String })
         closeAfterReading()
         let beforeSelect = counter.value as? String ?? "0"
-        app.buttons["deck-1"].tap(); refreshed(after: beforeSelect)
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app); refreshed(after: beforeSelect)
         let revealButton = app.buttons["reveal"]
         XCTAssertTrue(revealButton.waitForExistence(timeout: 30))
         let beforeReveal = counter.value as? String ?? "0"
@@ -85,7 +87,7 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(good.waitForExistence(timeout: 20))
         let beforeAnswer = counter.value as? String ?? "0"
         good.tap(); refreshed(after: beforeAnswer)
-        app.buttons["デッキ"].tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         open()
         let updated = records()
         XCTAssertFalse(updated.isEmpty, "Future days should retain conditional requests after reviewing today")

@@ -4,7 +4,7 @@ final class SyncSettingsFlowTests: StudyFlowTestSupport {
     private func openSettings(_ app: XCUIApplication) {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.tap(); app.buttons["設定"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
         XCTAssertTrue(app.scrollViews["settings-form"].waitForExistence(timeout: 20))
     }
     private func setSwitch(_ app: XCUIApplication, _ id: String, enabled: Bool) {
@@ -58,7 +58,7 @@ final class SyncSettingsFlowTests: StudyFlowTestSupport {
         app.buttons["sync-force-one-way-confirm"].firstMatch.tap()
         app.buttons["settings-save"].tap()
         waitForSyncIdle(app)
-        app.buttons["sync"].tap()
+        tapTestControl(app.buttons.matching(identifier: "sync"), in: app)
         XCTAssertTrue(app.buttons["AnkiWebのデータをこのiPadにダウンロード"].waitForExistence(timeout: 60), app.debugDescription)
         XCTAssertTrue(app.buttons["このiPadのデータをAnkiWebにアップロード"].exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "このiPad: デッキ")).firstMatch.exists)

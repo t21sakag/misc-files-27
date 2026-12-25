@@ -55,7 +55,13 @@ final class BrowserSearchIdentityFlowTests: BrowserSearchTestSupport {
         }
         tapTestControl(app.buttons.matching(identifier: "browser-actions-menu"), in: app)
         tapTestMenuAction(titles: ["デッキを移動"], in: app)
-        tapTestAlertAction(titles: [originalName], in: app.popovers.sheets, application: app)
+        let picker = app.collectionViews.matching(identifier: "deck-picker-list")
+        _ = try XCTUnwrap(waitForTestControl(picker, in: app, purpose: .observation))
+        let destination = picker.buttons.matching(identifier: "deck-picker-choice-" + deckID)
+        let choice = try XCTUnwrap(waitForTestControl(destination, in: app))
+        XCTAssertTrue(choice.label.contains(originalName), "The destination must be the synthetic scope deck")
+        tapTestControl(destination, in: app)
+        requireTestCondition("Deck picker closes after choosing the destination", in: app) { picker.count == 0 }
         requireTestCondition("Moving the fixture card clears selection", in: app) {
             let count = app.staticTexts.matching(identifier: "browser-results")
             return count.count == 1 && count.element.label.contains("0件選択中")
@@ -94,7 +100,14 @@ final class BrowserSearchIdentityFlowTests: BrowserSearchTestSupport {
         }
         app.terminate(); app.launchArguments = []; app.launch()
         _ = waitForTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
-        openNativeBrowser(app); expectRows([0, 1, 2, 3, 4], in: app)
+        // The browser reopens in the deck it was last scoped to, found by its
+        // ID after the rename. Leave that scope so history must restore it.
+        openNativeBrowser(app); expectRows([0], in: app)
+        let scopeChip = app.buttons.matching(identifier: "browser-filter-chip-decks")
+        let restoredScope = try XCTUnwrap(waitForTestControl(scopeChip, in: app))
+        XCTAssertTrue(restoredScope.label.contains(renamed), "The restored scope must show the current deck name")
+        tapTestControl(scopeChip, in: app)
+        expectRows([0, 1, 2, 3, 4], in: app)
         openHistory(app)
         let history = historyRows(app)
         requireTestCondition("Structured history resolves current deck name", in: app) {

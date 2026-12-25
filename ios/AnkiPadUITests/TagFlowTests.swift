@@ -5,7 +5,7 @@ final class TagFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launch()
         XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30))
-        app.buttons["add-note"].tap()
+        tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20))
         front.tap(); front.typeText("Tag hierarchy verification")
@@ -18,7 +18,7 @@ final class TagFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30))
         app.buttons["note-close"].tap()
         func openTags() {
-            app.buttons["collection-menu"].tap(); app.buttons["browser-open"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["browser-open"].tap()
             let filter = app.buttons["browser-filter-menu"]
             XCTAssertTrue(filter.waitForExistence(timeout: 20))
             filter.tap(); app.buttons["タグ"].tap(); app.buttons["タグ管理"].tap()

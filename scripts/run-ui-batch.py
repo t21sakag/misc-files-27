@@ -50,6 +50,9 @@ notification_cases = {
     'ReminderFlowTests/testReminderNativeSchedulePersistsReplacesAndCancels',
     'ConditionalReminderFlowTests/testConditionalDueThresholdCreatesDatedRequestsAndPreservesLegacyRepeatingMode',
     'ConditionalRefreshFlowTests/testScopedReminderRecomputesAfterActualReview',
+    'ReminderListFlowTests/testAddingSecondReminderKeepsBothAfterRelaunch',
+    'ReminderListFlowTests/testEditingSecondReminderLeavesFirstUnchanged',
+    'ReminderListFlowTests/testDeletingSecondReminderKeepsFirstScheduled',
 }
 preflight_code = None
 preflight_rebooted = False

@@ -14,9 +14,11 @@ final class BrowserForgetFlowTests: StudyFlowTestSupport {
         _ = waitForTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.open(file)
         tapTestControl(app.buttons.matching(identifier: "incoming-import-confirm"), in: app)
-        requireTestCondition("Reviewed fixture import finishes", in: app) {
-            app.buttons.matching(identifier: "incoming-import-confirm").count == 0 && app.buttons.matching(identifier: "collection-menu").count == 1
-        }
+        // These cases reset reviewed cards. The page imports that scheduling
+        // only while its learning progress switch is on, and it starts off.
+        guard requireTestCondition("Reviewed fixture confirmation closes", in: app, condition: {
+            app.buttons.matching(identifier: "incoming-import-confirm").count == 0
+        }), completeTestPackageImport(in: app, learningProgress: true, resultPrefix: "row0,") else { return app }
         tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         tapTestControl(app.buttons.matching(identifier: "browser-open"), in: app)
         _ = waitForTestControl(app.staticTexts.matching(identifier: "browser-results"), in: app, purpose: .observation)

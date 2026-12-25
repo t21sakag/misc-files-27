@@ -5,7 +5,7 @@ final class MediaFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launch()
         XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30))
-        app.buttons["add-note"].tap()
+        tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20))
         front.tap(); front.typeText("Image editing verification")
@@ -82,7 +82,7 @@ final class MediaFlowTests: StudyFlowTestSupport {
         app.buttons["note-close"].tap()
         app.terminate(); app.launchArguments = []; app.launch()
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-        app.buttons["collection-menu"].tap(); app.buttons["browser-open"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["browser-open"].tap()
         let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20))
         search.tap(); search.typeText("Image editing verification")
@@ -124,8 +124,7 @@ final class MediaFlowTests: StudyFlowTestSupport {
         }
         let original = firstNumber(deck.label)
         XCTAssertGreaterThanOrEqual(original, 0)
-        let menu = app.buttons["collection-menu"]
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["add-occlusion"].tap()
         let photos = app.buttons["occlusion-select-photo"]
         XCTAssertTrue(photos.waitForExistence(timeout: 20))
@@ -163,7 +162,7 @@ final class MediaFlowTests: StudyFlowTestSupport {
         let app = createOcclusionFromPhoto()
         func openNote() {
             let menu = app.buttons["collection-menu"]
-            XCTAssertTrue(menu.waitForExistence(timeout: 30)); menu.tap(); app.buttons["browser-open"].tap()
+            XCTAssertTrue(menu.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["browser-open"].tap()
             let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
             XCTAssertTrue(search.waitForExistence(timeout: 20)); search.tap()
             let clear = search.buttons["Clear text"]

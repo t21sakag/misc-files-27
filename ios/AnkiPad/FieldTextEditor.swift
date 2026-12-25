@@ -9,14 +9,15 @@ import UIKit
     func focused(_ field: Int, view: FieldTextView) { active = view; if lastField != field { lastField = field } }
     func selected(_ range: NSRange, field: Int) { selections[field] = range }
     func forget() { selections = [:] }
-    /// Moves the cursor after an edit which was made outside the text view.
-    func select(_ range: NSRange, field: Int) {
-        selections[field] = range
-        guard let active, active.field == field else { return }
-        DispatchQueue.main.async {
-            guard range.location + range.length <= (active.text as NSString).length else { return }
+    /// Shows an edit which was made outside the text view and moves the cursor.
+    /// Both happen at once, so typing continues in the right place even when
+    /// it arrives before SwiftUI's next update.
+    func replaced(with text: String, selection range: NSRange, field: Int) {
+        if let active, active.field == field, range.location + range.length <= (text as NSString).length {
+            if active.text != text { active.text = text }
             active.selectedRange = range
         }
+        selections[field] = range
     }
 }
 
@@ -41,6 +42,7 @@ struct FieldTextEditor: UIViewRepresentable {
     var rightToLeft = false
     var capitalize = true
     var languageHint: String?
+    var minimumHeight: CGFloat = 140
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> FieldTextView {
         let view = FieldTextView()
@@ -61,11 +63,11 @@ struct FieldTextEditor: UIViewRepresentable {
         if view.markedTextRange == nil, view.text != text { view.text = text }
         configure(view)
     }
-    /// Grows with the text, then scrolls inside the field.
+    /// Grows with the text, then scrolls inside the field. The whole row takes taps.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: FieldTextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
         let height = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        return CGSize(width: width, height: min(600, height))
+        return CGSize(width: width, height: max(minimumHeight, min(600, height)))
     }
     private func configure(_ view: FieldTextView) {
         view.field = field

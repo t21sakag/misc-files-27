@@ -95,6 +95,22 @@ final class BrowserSearchFiltersFlowTests: BrowserSearchTestSupport {
         tapTestAlertAction(titles: ["保存"], in: alert, application: app)
         requireTestCondition("Saved search naming alert closes", in: app) { alert.count == 0 }
     }
+    /// The swipe action only asks. The list keeps the name until the native
+    /// confirmation is accepted.
+    private func deleteSavedSearch(_ name: String, from lists: XCUIElementQuery, in app: XCUIApplication) throws {
+        let list = try XCTUnwrap(waitForTestControl(lists, in: app, purpose: .observation))
+        // Resolve the actual row button directly. The Cell/descendant join
+        // stalled inside XCTest snapshot traversal in 42753168312.
+        let rows = lists.buttons.matching(identifier: "browser-saved-select-" + Data(name.utf8).base64EncodedString())
+        let row = try XCTUnwrap(waitForTestControl(rows, in: app, form: list))
+        row.swipeLeft(velocity: .slow)
+        tapTestControl(lists.buttons.matching(NSPredicate(format: "label IN %@", ["Delete", "削除"])), in: app, keyboard: .keep)
+        let prompt = app.popovers.sheets
+        _ = try XCTUnwrap(waitForTestControl(prompt, in: app, keyboard: .keep, purpose: .observation))
+        requireTestCondition("Saved search remains until its deletion is confirmed", in: app) { rows.count == 1 }
+        tapTestAlertAction("browser-saved-search-delete-confirm", in: prompt, application: app)
+        requireTestCondition("Saved search deletion confirmation closes", in: app) { prompt.count == 0 }
+    }
     func testStructuredFiltersSurviveRawTypingAndFilterOnlyFieldAND() throws {
         let (app, back) = try fixture()
         openFilters(app); setFlag(1, enabled: true, in: app); applyFilters(app)
@@ -202,12 +218,7 @@ final class BrowserSearchFiltersFlowTests: BrowserSearchTestSupport {
         tapTestMenuAction(titles: ["保存した検索"], in: app)
         tapTestMenuAction(titles: ["保存した検索を管理"], in: app)
         let lists = app.collectionViews.matching(identifier: "browser-saved-search-list")
-        let list = try XCTUnwrap(waitForTestControl(lists, in: app, purpose: .observation))
-        let removalID = "browser-saved-select-" + Data("RemoveOne".utf8).base64EncodedString()
-        let removed = lists.buttons.matching(identifier: removalID)
-        let row = try XCTUnwrap(waitForTestControl(removed, in: app, form: list))
-        row.swipeLeft(velocity: .slow)
-        tapTestControl(lists.buttons.matching(NSPredicate(format: "label IN %@", ["Delete", "削除"])), in: app, keyboard: .keep)
+        try deleteSavedSearch("RemoveOne", from: lists, in: app)
         requireTestCondition("Management removal is staged before selecting another saved query", in: app) {
             lists.staticTexts.matching(NSPredicate(format: "label == %@", "RemoveOne")).count == 0
         }
@@ -243,19 +254,12 @@ final class BrowserSearchFiltersFlowTests: BrowserSearchTestSupport {
         tapTestMenuAction(titles: ["保存した検索"], in: app)
         tapTestMenuAction(titles: ["保存した検索を管理"], in: app)
         let lists = app.collectionViews.matching(identifier: "browser-saved-search-list")
-        let list = try XCTUnwrap(waitForTestControl(lists, in: app, purpose: .observation))
         let original = lists.staticTexts.matching(NSPredicate(format: "label == %@", "Literal"))
         let retained = lists.staticTexts.matching(NSPredicate(format: "label == %@", "literal"))
         requireTestCondition("Case-sensitive saved names are separate native rows", in: app) {
             original.count == 1 && retained.count == 1
         }
-        // Resolve the actual row button directly. The Cell/descendant join
-        // stalled inside XCTest snapshot traversal in 42753168312.
-        let removalID = "browser-saved-select-" + Data("Literal".utf8).base64EncodedString()
-        let rows = lists.buttons.matching(identifier: removalID)
-        let row = try XCTUnwrap(waitForTestControl(rows, in: app, form: list))
-        row.swipeLeft(velocity: .slow)
-        tapTestControl(lists.buttons.matching(NSPredicate(format: "label IN %@", ["Delete", "削除"])), in: app, keyboard: .keep)
+        try deleteSavedSearch("Literal", from: lists, in: app)
         requireTestCondition("Deleting one saved name preserves its case-distinct neighbour", in: app) {
             original.count == 0 && retained.count == 1
         }

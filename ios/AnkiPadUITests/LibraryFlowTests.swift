@@ -6,7 +6,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         app.launch()
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["デッキを作成"].tap()
         let name = app.alerts.textFields.firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 20))
@@ -104,7 +104,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         app.launch()
         let add = app.buttons["add-note"]
         XCTAssertTrue(add.waitForExistence(timeout: 30))
-        add.tap()
+        tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20), app.debugDescription)
         front.tap()
@@ -124,7 +124,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         app.buttons["note-close"].tap()
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30), app.debugDescription)
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["browser-open"].tap()
         let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20))
@@ -139,7 +139,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         app.launch()
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["statistics"].tap()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
         XCTAssertTrue(app.webViews.staticTexts["今日"].waitForExistence(timeout: 60), app.debugDescription)
@@ -155,7 +155,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         app.launch()
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["notetypes"].tap()
         let add = app.buttons["notetype-add"]
         XCTAssertTrue(add.waitForExistence(timeout: 20))
@@ -183,7 +183,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         app.launch()
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
-        deck.press(forDuration: 1)
+        waitForTestControl(app.buttons.matching(identifier: "deck-1"), in: app)?.press(forDuration: 1)
         app.buttons["デッキオプション"].tap()
         XCTAssertTrue(app.webViews.staticTexts["FSRS"].waitForExistence(timeout: 60), app.debugDescription)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
@@ -199,7 +199,7 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         app.launch()
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["shared-decks"].tap()
         let details = app.webViews.links["View fixture deck"]
         XCTAssertTrue(details.waitForExistence(timeout: 90), app.debugDescription)
@@ -213,12 +213,14 @@ final class LibraryFlowTests: StudyFlowTestSupport {
         let link = app.webViews.links["Download fixture deck"]
         XCTAssertTrue(link.waitForExistence(timeout: 30), app.debugDescription)
         link.tap()
-        let confirm = app.buttons.matching(identifier: "shared-deck-import").firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 30), (app.staticTexts["shared-browser-state"].value as? String ?? "") + "\n" + app.debugDescription)
-        confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let deck = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "deck-", "Shared fixture")).firstMatch
-        XCTAssertTrue(deck.waitForExistence(timeout: 40), app.debugDescription)
-        deck.tap()
+        let prompt = app.popovers.sheets
+        guard requireTestCondition("Downloaded deck asks before importing", in: app, failureContext: {
+            app.staticTexts["shared-browser-state"].value as? String ?? "Shared browser diagnostic unavailable"
+        }, condition: { prompt.count == 1 }) else { return }
+        tapTestAlertAction("shared-deck-import", in: prompt, application: app)
+        // The fixture deck has one new card, so learning progress stays off.
+        guard completeTestPackageImport(in: app, learningProgress: false, resultPrefix: "Shared deck fixture,") else { return }
+        tapTestControl(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "deck-", "Shared fixture")), in: app)
         XCTAssertTrue(app.webViews.staticTexts["Shared deck fixture"].waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.buttons["reveal"].waitForExistence(timeout: 20))
         XCTAssertEqual(app.alerts.count, 0)

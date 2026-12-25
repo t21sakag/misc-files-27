@@ -11,7 +11,7 @@ final class BackendThemeFlowTests: StudyFlowTestSupport {
             revealSettingsControl(item, in: app); item.tap(); app.buttons[title].firstMatch.tap()
         }
         func settings(dark: Bool, night: String) {
-            app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
             choose("app-theme-mode", dark ? "ダーク" : "ライト")
             if dark { choose("night-theme", night) }
             app.buttons["settings-save"].tap()
@@ -41,10 +41,10 @@ final class BackendThemeFlowTests: StudyFlowTestSupport {
                 app.terminate(); app.launch()
                 XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
             }
-            app.buttons["collection-menu"].tap(); app.buttons["statistics"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["statistics"].tap()
             XCTAssertTrue(app.webViews.staticTexts["今日"].waitForExistence(timeout: 60), app.debugDescription)
             inspect(theme: name, rgb: rgb, dark: dark)
-            app.buttons["deck-1"].press(forDuration: 1); app.buttons["デッキオプション"].tap()
+            waitForTestControl(app.buttons.matching(identifier: "deck-1"), in: app)?.press(forDuration: 1); app.buttons["デッキオプション"].tap()
             XCTAssertTrue(app.webViews.staticTexts["FSRS"].waitForExistence(timeout: 60), app.debugDescription)
             inspect(theme: name, rgb: rgb, dark: dark)
         }

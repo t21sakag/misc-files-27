@@ -634,6 +634,34 @@ class StudyFlowTestSupport: XCTestCase {
         return element
     }
 
+    /// Anki's bundled page owns the options of a received deck package. Learning
+    /// progress is imported only while its switch is on, and the result stays on
+    /// screen until the page is closed. The switch is a DOM checkbox, so its AX
+    /// type is not assumed; tapping its row title would open a help dialog.
+    @discardableResult
+    func completeTestPackageImport(in app: XCUIApplication, learningProgress: Bool, resultPrefix: String) -> Bool {
+        guard let web = waitForTestCardWebView(in: app, purpose: .observation) else { return false }
+        let load = web.buttons.matching(NSPredicate(format: "label == %@", "読み込む"))
+        guard waitForTestControl(load, in: app) != nil else { return false }
+        let progress = web.descendants(matching: .any).matching(NSPredicate(
+            format: "label MATCHES %@ AND (value == %@ OR value == %@)",
+            ControlLabelMatch.pattern(["学習進捗も読み込む"]), "0", "1"))
+        guard let option = waitForTestControl(progress, in: app, purpose: .observation) else { return false }
+        let desired = learningProgress ? "1" : "0"
+        if option.value as? String != desired { tapScreenFrame(option, in: app) }
+        guard requireTestCondition("Learning progress option reaches \(desired)", in: app, condition: {
+            progress.count == 1 && progress.element.value as? String == desired
+        }), let start = waitForTestControl(load, in: app) else { return false }
+        tapScreenFrame(start, in: app)
+        let result = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", resultPrefix))
+        guard waitForTestControl(result, in: app, timeout: 60, purpose: .observation) != nil,
+              tapTestControl(app.buttons.matching(identifier: "backend-close"), in: app) != nil else { return false }
+        return requireTestCondition("Import page closes after showing its result", in: app) {
+            app.buttons.matching(identifier: "backend-close").count == 0
+                && app.buttons.matching(identifier: "collection-menu").count == 1
+        }
+    }
+
     func openTestShareService(in host: XCUIApplication, useAppsList: Bool = false) {
         let composer = host.textFields.matching(identifier: "share-subject")
         let apps = host.otherElements.matching(identifier: "AppsView").tables.matching(identifier: "tableView")
@@ -948,7 +976,7 @@ class StudyFlowTestSupport: XCTestCase {
     }
 
     func addUnsyncedNote(_ app: XCUIApplication, frontText: String = "Automatic sync verification") {
-        app.buttons["add-note"].tap()
+        tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20), app.debugDescription)
         front.tap(); front.typeText(frontText)
@@ -969,7 +997,7 @@ class StudyFlowTestSupport: XCTestCase {
     func openMaintenance(_ app: XCUIApplication) {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["バックアップとチェック"].tap()
         XCTAssertTrue(app.buttons["backup-create"].waitForExistence(timeout: 20))
     }
@@ -983,7 +1011,7 @@ class StudyFlowTestSupport: XCTestCase {
     }
 
     func assertBrowserContains(_ app: XCUIApplication, text: String, exists: Bool) {
-        app.buttons["collection-menu"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         app.buttons["browser-open"].tap()
         let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "検索（")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20))
@@ -1006,7 +1034,7 @@ class StudyFlowTestSupport: XCTestCase {
     func setCollectionPermission(_ app: XCUIApplication, enabled: Bool) {
         let menu = app.buttons["collection-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         tapScreenFrame(app.buttons["設定"], in: app)
         let toggle = app.switches.matching(identifier: "allow-collection-card-api")
         revealSettingsControl(app.switches["allow-collection-card-api"], in: app)

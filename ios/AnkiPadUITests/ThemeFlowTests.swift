@@ -6,7 +6,7 @@ final class ThemeFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launchArguments = []
         app.launch()
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); app.buttons["add-note"].tap()
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20)); front.tap()
         front.typeText("""
@@ -16,7 +16,7 @@ final class ThemeFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30)); app.buttons["note-close"].tap()
         func openSettings() {
             XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-            app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
         }
         func pick(_ identifier: String, _ title: String) {
             let picker = app.buttons[identifier]
@@ -42,7 +42,7 @@ final class ThemeFlowTests: StudyFlowTestSupport {
             for channel in pixel.prefix(3) { XCTAssertLessThanOrEqual(abs(Int(channel) - Int(expected)), 5, "Actual native deck-list background: \(pixel)") }
         }
         func inspectCard(_ expected: String) {
-            app.buttons["deck-1"].tap()
+            tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
             XCTAssertTrue(app.buttons["reveal"].waitForExistence(timeout: 30), app.debugDescription)
             guard let web = waitForTestCardWebView(in: app, purpose: .observation) else { return }
             let inspect = web.buttons["Inspect card theme"]
@@ -59,7 +59,7 @@ final class ThemeFlowTests: StudyFlowTestSupport {
             })
             tapScreenFrame(inspect, in: app)
             XCTAssertTrue(web.staticTexts["Theme verified " + expected].waitForExistence(timeout: 20), app.debugDescription)
-            app.buttons["デッキ"].tap()
+            tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         }
         openSettings(); pick("app-theme-mode", "ダーク"); pick("night-theme", "ダーク")
         saveAndRelaunch(); nativeBackground(48); inspectCard("dark")

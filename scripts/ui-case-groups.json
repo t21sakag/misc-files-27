@@ -242,5 +242,19 @@
   ],
   "DeckSelectionFlowTests": [
     "testSearchCreateChildCancelAndPersistNoteDestination"
+  ],
+  "BrowserSplitEditorFlowTests": [
+    "testUnsavedSplitEditorChangeAsksBeforeOpeningAnotherNote"
+  ],
+  "ReminderListFlowTests": [
+    "testAddingSecondReminderKeepsBothAfterRelaunch",
+    "testEditingSecondReminderLeavesFirstUnchanged",
+    "testDeletingSecondReminderKeepsFirstScheduled"
+  ],
+  "BrowserRepositionFlowTests": [
+    "testNewCardsAreRepositionedInSelectionOrder"
+  ],
+  "NoteFormatBarFlowTests": [
+    "testBoldButtonPlacesTypedTextInsideItsTags"
   ]
 }

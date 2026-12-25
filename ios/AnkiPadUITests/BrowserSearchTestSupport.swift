@@ -26,10 +26,10 @@ class BrowserSearchTestSupport: StudyFlowTestSupport {
             }) else { return (app, back) }
         }
         tapTestControl(app.buttons.matching(identifier: "incoming-import-confirm"), in: app)
-        requireTestCondition("Field fixture import closes confirmation", in: app) {
+        // Every fixture card is new, so learning progress stays off.
+        guard requireTestCondition("Field fixture confirmation closes", in: app, condition: {
             app.buttons.matching(identifier: "incoming-import-confirm").count == 0
-                && app.buttons.matching(identifier: "collection-menu").count == 1
-        }
+        }), completeTestPackageImport(in: app, learningProgress: false, resultPrefix: "row0,") else { return (app, back) }
         openBrowser("", in: app)
         expectRows([0, 1, 2, 3, 4], in: app)
         return (app, back)

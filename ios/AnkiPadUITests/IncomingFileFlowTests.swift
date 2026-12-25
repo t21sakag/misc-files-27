@@ -65,7 +65,7 @@ final class IncomingFileFlowTests: StudyFlowTestSupport {
         app.buttons["note-close"].tap()
         app.terminate(); app.launchArguments = []; app.launch()
         XCTAssertTrue(app.buttons["deck-1"].waitForExistence(timeout: 30))
-        app.buttons["deck-1"].tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(app.webViews.images.firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertEqual(try Data(contentsOf: file), bytes)
         XCTAssertEqual(app.alerts.count, 0)
@@ -177,7 +177,7 @@ final class IncomingFileFlowTests: StudyFlowTestSupport {
         app.buttons["note-close"].tap()
         app.terminate(); app.launchArguments = []; app.launch()
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-        app.buttons["collection-menu"].tap(); app.buttons["browser-open"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["browser-open"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "browser-card-")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), app.debugDescription); row.tap()
         XCTAssertTrue(front.waitForExistence(timeout: 20), app.debugDescription)

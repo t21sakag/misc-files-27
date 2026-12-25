@@ -8,7 +8,7 @@ final class DeckBackgroundFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(first.waitForExistence(timeout: 30))
         // The backend omits an empty default deck once another deck exists.
         // Keep both rows visible while checking selection moves between them.
-        app.buttons["add-note"].tap()
+        tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20)); front.tap(); front.typeText("Current deck selection verification")
         app.buttons["note-save"].tap()
@@ -17,7 +17,7 @@ final class DeckBackgroundFlowTests: StudyFlowTestSupport {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND selected == %@", NSNumber(value: expected)), object: item)
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, app.debugDescription)
         }
-        func settings() { app.buttons["collection-menu"].tap(); app.buttons["設定"].tap() }
+        func settings() { tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap() }
         func save() {
             app.buttons["settings-save"].tap()
             XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30))
@@ -45,16 +45,17 @@ final class DeckBackgroundFlowTests: StudyFlowTestSupport {
         let theme = app.buttons["app-theme-mode"]
         revealSettingsControl(theme, in: app); theme.tap(); app.buttons["ライト"].firstMatch.tap(); save()
         selected(first, true); rowPixel(236)
-        app.buttons["collection-menu"].tap(); app.buttons["デッキを作成"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["デッキを作成"].tap()
         app.alerts.textFields.firstMatch.typeText("Selection scope")
         app.alerts.buttons["保存"].tap()
-        let other = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'deck-' AND label CONTAINS 'Selection scope'")).firstMatch
-        XCTAssertTrue(other.waitForExistence(timeout: 30)); other.tap()
-        XCTAssertTrue(app.buttons["デッキ"].waitForExistence(timeout: 30)); app.buttons["デッキ"].tap()
+        let otherRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'deck-' AND label CONTAINS 'Selection scope'"))
+        let other = otherRow.element
+        XCTAssertTrue(other.waitForExistence(timeout: 30)); tapTestControl(otherRow, in: app)
+        XCTAssertTrue(app.buttons["デッキ"].waitForExistence(timeout: 30)); tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         selected(other, true); selected(first, false)
         app.terminate(); app.launch()
         XCTAssertTrue(other.waitForExistence(timeout: 30)); selected(other, true); selected(first, false)
-        first.tap(); XCTAssertTrue(app.buttons["デッキ"].waitForExistence(timeout: 30)); app.buttons["デッキ"].tap()
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app); XCTAssertTrue(app.buttons["デッキ"].waitForExistence(timeout: 30)); tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         selected(first, true); selected(other, false)
         settings()
         let background = app.buttons["deck-background-open"]
@@ -79,7 +80,7 @@ final class DeckBackgroundFlowTests: StudyFlowTestSupport {
         let deck = app.buttons["deck-1"]
         XCTAssertTrue(deck.waitForExistence(timeout: 30))
         func settings() {
-            app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
         }
         func openBackground() {
             let link = app.buttons["deck-background-open"]

@@ -5,18 +5,18 @@ final class ButtonTimingFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launchArguments = []
         app.launch()
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); app.buttons["add-note"].tap()
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20)); front.tap(); front.typeText("Button hold timing verification")
         app.buttons["note-save"].tap()
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30)); app.buttons["note-close"].tap()
         let deck = app.buttons["deck-1"], reveal = app.buttons["reveal"], good = app.buttons["answer-2"]
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(reveal.waitForExistence(timeout: 30)); reveal.tap()
         XCTAssertTrue(good.waitForExistence(timeout: 20), "Default remains a normal tap")
-        app.buttons["デッキ"].tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         func settings() {
-            app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
         }
         func enter(_ id: String, _ value: String) {
             let field = app.textFields[id]
@@ -44,7 +44,7 @@ final class ButtonTimingFlowTests: StudyFlowTestSupport {
         app.buttons["settings-save"].tap()
         XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30))
         app.terminate(); app.launch()
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(reveal.waitForExistence(timeout: 30)); reveal.tap()
         XCTAssertFalse(good.exists); XCTAssertTrue(reveal.exists)
         reveal.press(forDuration: 0.2)
@@ -54,7 +54,7 @@ final class ButtonTimingFlowTests: StudyFlowTestSupport {
         XCTAssertFalse(good.exists, "Leaving the button must cancel the pending hold")
         reveal.press(forDuration: 0.9)
         XCTAssertTrue(good.waitForExistence(timeout: 20), app.debugDescription)
-        app.buttons["デッキ"].tap(); settings()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app); settings()
         let hold = app.textFields["answer-hold-time"], interval = app.textFields["review-button-interval"]
         revealSettingsControl(hold, in: app); XCTAssertEqual(hold.value as? String, "650")
         revealSettingsControl(interval, in: app); XCTAssertEqual(interval.value as? String, "330")

@@ -264,6 +264,10 @@ suites = {
     'widgets': ['testWidgetRoutesOpenReviewOptionsAndDraftWithoutSaving', 'testWidgetRouteWaitsForUnsavedEditorAndRejectsMissingDeck'],
     'widget-core': ['testWidgetRoutesOpenReviewOptionsAndDraftWithoutSaving'],
     'widget-deferred': ['testWidgetRouteWaitsForUnsavedEditorAndRejectsMissingDeck'],
+    'browser-split-editor': ['testUnsavedSplitEditorChangeAsksBeforeOpeningAnotherNote'],
+    'reminder-list': ['testAddingSecondReminderKeepsBothAfterRelaunch', 'testEditingSecondReminderLeavesFirstUnchanged', 'testDeletingSecondReminderKeepsFirstScheduled'],
+    'browser-reposition': ['testNewCardsAreRepositionedInSelectionOrder'],
+    'note-format-bar': ['testBoldButtonPlacesTypedTextInsideItsTags'],
     'all': [],
 }
 suite, mode = sys.argv[1:]

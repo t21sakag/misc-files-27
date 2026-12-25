@@ -6,7 +6,7 @@ final class CardExternalLaunchFlowTests: StudyFlowTestSupport {
         app.launchArguments = []
         app.launch()
         XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30))
-        app.buttons["add-note"].tap()
+        tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20)); front.tap()
         front.typeText("""
@@ -15,7 +15,7 @@ final class CardExternalLaunchFlowTests: StudyFlowTestSupport {
         app.buttons["note-save"].tap()
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30)); app.buttons["note-close"].tap()
         let deck = app.buttons["deck-1"]
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let link = app.webViews.links["Open fixture app settings"]
         XCTAssertTrue(link.waitForExistence(timeout: 30))
         let context = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Media context:'")).firstMatch
@@ -26,8 +26,8 @@ final class CardExternalLaunchFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(denied.waitForExistence(timeout: 20))
         XCTAssertTrue(denied.label.contains("許可されていません"))
         XCTAssertEqual(app.state, .runningForeground)
-        app.buttons["デッキ"].tap()
-        app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
         let outer = app.switches.matching(identifier: "allow-card-external-launch")
         revealSettingsControl(outer.firstMatch, in: app)
         let toggle = outer.children(matching: .switch).count > 0 ? outer.children(matching: .switch) : outer
@@ -37,7 +37,7 @@ final class CardExternalLaunchFlowTests: StudyFlowTestSupport {
         app.buttons["settings-save"].tap()
         XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30))
         app.terminate(); app.launch()
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(link.waitForExistence(timeout: 30)); link.tap()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 30), app.debugDescription)

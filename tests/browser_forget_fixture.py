@@ -26,8 +26,10 @@ with tempfile.TemporaryDirectory() as directory:
         'options':{'withMedia':False,'withScheduling':True},'limit':{'wholeCollection':{}}})
     imported=Engine(Path(directory)/'reimported')
     presets=imported.call('ImportExportService.GetImportAnkiPackagePresets')
-    # Match production Engine.importPackage: native confirmation preserves scheduling/configs.
-    presets.update(withScheduling=True,withDeckConfigs=True)
+    # The bundled import page starts from these presets, with learning progress off.
+    assert not presets.get('withScheduling',False) and not presets.get('withDeckConfigs',False)
+    # The UI cases turn on that one switch; deck options keep their default.
+    presets.update(withScheduling=True)
     imported.call('ImportExportService.ImportAnkiPackage',{'packagePath':str(package),'options':presets})
     reviewed=imported.call('SearchService.SearchCards',{'search':'is:review'})['ids'];assert len(reviewed)==6
     assert not imported.call('SearchService.SearchCards',{'search':'is:new'}).get('ids',[])

@@ -7,7 +7,8 @@ class ReminderFlowTestSupport: StudyFlowTestSupport {
         let ids: Set<String>
     }
 
-    func openReminderSettings(in app: XCUIApplication) {
+    /// Opens the reminder list, whatever it already contains.
+    func openReminderList(in app: XCUIApplication) {
         if !app.navigationBars["設定"].exists {
             tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
             tapTestMenuAction(titles: ["設定"], in: app)
@@ -15,6 +16,14 @@ class ReminderFlowTestSupport: StudyFlowTestSupport {
         let links = app.buttons.matching(identifier: "reminder-open")
         revealSettingsControl(links.element, in: app)
         tapTestControl(links, in: app)
+        requireTestCondition("Reminder list is ready", in: app) {
+            let add = app.collectionViews["reminder-list"].buttons.matching(identifier: "reminder-add")
+            return add.count == 1 && add.element.isEnabled
+        }
+    }
+
+    func openReminderSettings(in app: XCUIApplication) {
+        openReminderList(in: app)
         openTestReminderForm(in: app)
     }
 

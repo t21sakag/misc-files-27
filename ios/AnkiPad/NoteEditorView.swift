@@ -147,8 +147,8 @@ struct NoteEditorView: View {
                                             field: index, editing: editing,
                                             font: UIFont(name: fieldConfig(current, index)["fontName"] as? String ?? "Arial", size: fieldFontSize(current, index: index)) ?? .systemFont(ofSize: fieldFontSize(current, index: index)),
                                             rightToLeft: fieldConfig(current, index)["rtl"] as? Bool == true, capitalize: capitalizeEditor,
-                                            languageHint: FieldLanguageHint.language(fieldConfig(current, index)))
-                                .frame(minHeight: max(140, fieldFontSize(current, index: index) * 4.5))
+                                            languageHint: FieldLanguageHint.language(fieldConfig(current, index)),
+                                            minimumHeight: max(140, fieldFontSize(current, index: index) * 4.5))
                             }
                             Menu {
                                 Button(AppText.localized("ファイルから画像・音声を追加"), systemImage: "folder") { mediaField = index; importingMedia = true }
@@ -447,7 +447,7 @@ struct NoteEditorView: View {
         let end = NSRange(location: (current.fields[field] as NSString).length, length: 0)
         let result = FieldFormatting.apply(wrapper, to: current.fields[field], selection: visualEditor ? end : editing.selections[field] ?? end)
         document?.fields[field] = result.text; dirty = true
-        editing.select(result.selection, field: field)
+        editing.replaced(with: result.text, selection: result.selection, field: field)
     }
     private func insertContent(_ content: String, field: Int) { insert(FieldWrapper(label: "", prefix: content, suffix: ""), field: field) }
     /// Kept values are stored as HTML, so line breaks must be converted for a new note too.

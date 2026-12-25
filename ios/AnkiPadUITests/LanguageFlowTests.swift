@@ -4,7 +4,7 @@ final class LanguageFlowTests: StudyFlowTestSupport {
     func testLanguageSavesOnRelaunchAndKeepsNoteTextWithTranslatedKeys() {
         let app = makeApplication(); app.launchArguments = []; app.launch()
         XCTAssertTrue(app.buttons["deck-1"].waitForExistence(timeout: 30))
-        app.buttons["add-note"].tap()
+        tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20), app.debugDescription)
         front.tap(); front.typeText("保存")
@@ -14,7 +14,7 @@ final class LanguageFlowTests: StudyFlowTestSupport {
 
         func settings(_ title: String) {
             XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-            app.buttons["collection-menu"].tap(); app.buttons[title].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons[title].tap()
             XCTAssertTrue(app.scrollViews["settings-form"].waitForExistence(timeout: 20), app.debugDescription)
         }
         func choose(_ title: String) {
@@ -42,7 +42,7 @@ final class LanguageFlowTests: StudyFlowTestSupport {
         app.terminate(); app.launch()
         XCTAssertTrue(app.buttons["deck-1"].waitForExistence(timeout: 30))
 
-        app.buttons["collection-menu"].tap(); app.buttons["browser-open"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["browser-open"].tap()
         let search = app.searchFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "Search (")).firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(search.placeholderValue?.hasPrefix("Search (") == true, app.debugDescription)
@@ -52,7 +52,7 @@ final class LanguageFlowTests: StudyFlowTestSupport {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS[c] %@ AND label CONTAINS[c] %@", "Cards: 1", "Selected: 0"), object: count)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed, app.debugDescription)
         app.buttons["Close"].firstMatch.tap()
-        app.buttons["collection-menu"].tap(); app.buttons["statistics"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["statistics"].tap()
         XCTAssertTrue(app.webViews.staticTexts["Today"].waitForExistence(timeout: 60), "Backend language must also be English: " + app.debugDescription)
         app.buttons["backend-close"].tap()
 

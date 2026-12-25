@@ -5,7 +5,7 @@ final class MotionFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launchArguments = []
         app.launch()
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); app.buttons["add-note"].tap()
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20)); front.tap()
         front.typeText("""
@@ -20,7 +20,7 @@ final class MotionFlowTests: StudyFlowTestSupport {
         }
         func settings() {
             XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-            app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
         }
         func animationToggleQuery() -> XCUIElementQuery {
             let outer = app.switches.matching(identifier: "remove-app-animations")
@@ -38,7 +38,7 @@ final class MotionFlowTests: StudyFlowTestSupport {
             XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30))
         }
         func checkDialog(animated: Bool) {
-            app.buttons["deck-1"].tap()
+            tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
             guard let web = waitForTestCardWebView(in: app, purpose: .observation) else { return }
             guard let button = waitForTestControl(
                 web.buttons.matching(NSPredicate(format: "label == %@", "Check motion dialog")),
@@ -54,7 +54,7 @@ final class MotionFlowTests: StudyFlowTestSupport {
                 in: app, timeout: 30, purpose: .observation
             ) != nil else { return }
             observation("presentation=" + (animated ? "animated" : "none"))
-            app.buttons["デッキ"].tap()
+            tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         }
         // System Reduce Motion is observed, never overridden by this test.
         observation("system=normal")

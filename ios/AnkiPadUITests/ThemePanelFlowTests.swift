@@ -27,7 +27,7 @@ final class ThemePanelFlowTests: StudyFlowTestSupport {
             XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 20), .completed, "Actual \(identifier) pixel: \(pixel())")
         }
         for (title, expected) in [("ダーク", 48), ("ブラック", 0)] {
-            app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
             let mode = app.buttons["app-theme-mode"]
             revealSettingsControl(mode, in: app); mode.tap(); app.buttons["ダーク"].firstMatch.tap()
             let night = app.buttons["night-theme"]
@@ -35,13 +35,13 @@ final class ThemePanelFlowTests: StudyFlowTestSupport {
             app.buttons["settings-save"].tap()
             XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30))
             app.terminate(); app.launch(); XCTAssertTrue(app.buttons["deck-1"].waitForExistence(timeout: 30))
-            app.buttons["ankiweb-account"].tap(); background("account-form", expected)
+            tapTestControl(app.buttons.matching(identifier: "ankiweb-account"), in: app); background("account-form", expected)
             app.navigationBars["AnkiWeb"].buttons["閉じる"].tap()
             XCTAssertTrue(app.navigationBars["AnkiWeb"].waitForNonExistence(timeout: 30))
-            app.buttons["collection-menu"].tap(); app.buttons["profiles-open"].tap(); background("profiles-form", expected)
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["profiles-open"].tap(); background("profiles-form", expected)
             app.buttons["profiles-close"].tap()
             XCTAssertTrue(app.navigationBars["プロファイル"].waitForNonExistence(timeout: 30))
-            app.buttons["add-note"].tap(); background("note-form", expected); app.buttons["note-close"].tap()
+            tapTestControl(app.buttons.matching(identifier: "add-note"), in: app); background("note-form", expected); app.buttons["note-close"].tap()
             XCTAssertTrue(app.navigationBars["ノートを追加"].waitForNonExistence(timeout: 30))
             openMaintenance(app); background("maintenance-form", expected); app.buttons["maintenance-close"].tap()
             XCTAssertTrue(app.navigationBars["バックアップとチェック"].waitForNonExistence(timeout: 30))

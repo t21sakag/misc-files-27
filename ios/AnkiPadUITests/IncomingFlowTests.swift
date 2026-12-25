@@ -34,7 +34,7 @@ final class IncomingFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launch()
         XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30))
-        app.buttons["add-note"].tap()
+        tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20))
         front.tap(); front.typeText("Unsaved incoming sentinel")
@@ -56,7 +56,7 @@ final class IncomingFlowTests: StudyFlowTestSupport {
         app.launchArguments = []
         app.launch()
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-        app.buttons["collection-menu"].tap(); app.buttons["テキストからノートを追加"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["テキストからノートを追加"].tap()
         let subject = app.textFields["shared-text-subject"], body = app.textViews["shared-text-body"]
         XCTAssertTrue(subject.waitForExistence(timeout: 20))
         subject.tap(); subject.typeText("Incoming subject & <literal>")
@@ -95,7 +95,7 @@ final class IncomingFlowTests: StudyFlowTestSupport {
         app.launchArguments = []
         app.launch()
         XCTAssertTrue(app.buttons["collection-menu"].waitForExistence(timeout: 30))
-        app.buttons["collection-menu"].tap(); app.buttons["notetypes"].tap()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["notetypes"].tap()
         func create(_ name: String) {
             XCTAssertTrue(app.buttons["notetype-add"].waitForExistence(timeout: 20))
             app.buttons["notetype-add"].tap()
@@ -115,7 +115,7 @@ final class IncomingFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(app.buttons["Guard Wide"].waitForExistence(timeout: 30), app.debugDescription)
         create("Guard Narrow")
         app.navigationBars["ノートタイプ"].buttons["閉じる"].tap()
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); app.buttons["add-note"].tap()
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let form = app.collectionViews["note-form"]
         func choose(_ type: String) {
             let picker = app.buttons["note-type"]

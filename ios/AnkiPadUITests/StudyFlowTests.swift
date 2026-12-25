@@ -6,7 +6,7 @@ final class StudyFlowTests: StudyFlowTestSupport {
         let profile = prepareSyncProfile(app, name: "Empty download safety check", withFixture: false)
         let account = app.buttons["ankiweb-account"]
         XCTAssertTrue(account.waitForExistence(timeout: 30))
-        account.tap()
+        tapTestControl(app.buttons.matching(identifier: "ankiweb-account"), in: app)
         let username = app.textFields["login-username"]
         XCTAssertTrue(username.waitForExistence(timeout: 20))
         username.tap()
@@ -23,7 +23,7 @@ final class StudyFlowTests: StudyFlowTestSupport {
         app.terminate()
         app.launch()
         XCTAssertTrue(app.staticTexts["fixture@example.test"].waitForExistence(timeout: 30), app.debugDescription)
-        app.buttons["ankiweb-account"].tap()
+        tapTestControl(app.buttons.matching(identifier: "ankiweb-account"), in: app)
         app.buttons["logout"].tap()
         app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(app.buttons["login-entry"].waitForExistence(timeout: 20))
@@ -104,7 +104,7 @@ final class StudyFlowTests: StudyFlowTestSupport {
         app.launch()
         let sync = app.buttons["sync"]
         XCTAssertTrue(sync.waitForExistence(timeout: 30))
-        sync.tap()
+        tapTestControl(app.buttons.matching(identifier: "sync"), in: app)
         XCTAssertTrue(app.staticTexts["同期しました"].waitForExistence(timeout: 60), app.debugDescription)
         XCTAssertEqual(app.alerts.count, 0)
         removeSyncProfile(app, id: profile)
@@ -121,7 +121,7 @@ final class StudyFlowTests: StudyFlowTestSupport {
         let interrupted = app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "前回の同期が中断されました")).firstMatch
         XCTAssertTrue(interrupted.waitForExistence(timeout: 60), app.debugDescription)
         app.alerts.buttons["閉じる"].tap()
-        app.buttons["sync"].tap()
+        tapTestControl(app.buttons.matching(identifier: "sync"), in: app)
         XCTAssertTrue(app.staticTexts["同期しました"].waitForExistence(timeout: 60), app.debugDescription)
         XCTAssertEqual(app.alerts.count, 0)
         removeSyncProfile(app, id: profile)

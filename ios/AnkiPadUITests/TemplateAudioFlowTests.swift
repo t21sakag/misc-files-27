@@ -5,7 +5,7 @@ final class TemplateAudioFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launchArguments = []
         app.launch()
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); app.buttons["add-note"].tap()
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20)); front.tap()
         let captureHTML = """
@@ -16,7 +16,7 @@ final class TemplateAudioFlowTests: StudyFlowTestSupport {
         app.buttons["note-save"].tap()
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30)); app.buttons["note-close"].tap()
         let deck = app.buttons["deck-1"]
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         func tapWeb(_ button: XCUIElement) {
             waitUntilHittable(button)
             // XCTest's WebKit activation point was 52pt below the actual frame.
@@ -34,7 +34,7 @@ final class TemplateAudioFlowTests: StudyFlowTestSupport {
         let secondRejected = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Capture rejected 2:'")).firstMatch
         XCTAssertTrue(secondRejected.waitForExistence(timeout: 20))
         XCTAssertFalse(consent.exists, "Declining must not cause repeated prompts in this view")
-        app.buttons["デッキ"].tap(); XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app); XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(start.waitForExistence(timeout: 30)); tapWeb(start)
         XCTAssertTrue(consent.waitForExistence(timeout: 20), app.debugDescription); consent.buttons["許可"].tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "許可", "OK"])).firstMatch
@@ -55,8 +55,8 @@ final class TemplateAudioFlowTests: StudyFlowTestSupport {
         let stopped = app.webViews.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "Native capture none; background stops [1-9][0-9]*; tracks ended (true|false)")).firstMatch
         XCTAssertTrue(stopped.waitForExistence(timeout: 20), app.debugDescription)
         print("Background microphone observation: " + stopped.label)
-        app.buttons["デッキ"].tap()
-        app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
         let outer = app.switches.matching(identifier: "allow-template-audio-recording")
         revealSettingsControl(outer.firstMatch, in: app)
         let toggle = outer.children(matching: .switch).count > 0 ? outer.children(matching: .switch) : outer
@@ -66,7 +66,7 @@ final class TemplateAudioFlowTests: StudyFlowTestSupport {
         app.buttons["settings-save"].tap()
         XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30))
         app.terminate(); app.launch()
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(start.waitForExistence(timeout: 30)); tapWeb(start)
         XCTAssertTrue(consent.waitForExistence(timeout: 20), "Revoking must require consent again")
         consent.buttons["キャンセル"].tap()

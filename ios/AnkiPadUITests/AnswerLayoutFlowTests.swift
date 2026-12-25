@@ -5,13 +5,13 @@ final class AnswerLayoutFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launch()
         let deck = app.buttons["deck-1"]
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         let reveal = app.buttons["reveal"]
         XCTAssertTrue(reveal.waitForExistence(timeout: 30))
         let originalHeight = reveal.frame.height
-        app.buttons["デッキ"].tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         func settings() {
-            app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app); app.buttons["設定"].tap()
             let position = app.buttons["answer-position"]
             revealSettingsControl(position, in: app)
         }
@@ -42,7 +42,7 @@ final class AnswerLayoutFlowTests: StudyFlowTestSupport {
         app.buttons["settings-save"].tap()
         XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30), app.debugDescription)
         app.terminate(); app.launchArguments = []; app.launch()
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(reveal.waitForExistence(timeout: 30))
         XCTAssertGreaterThan(reveal.frame.height, originalHeight)
         let web = app.webViews.firstMatch
@@ -57,13 +57,13 @@ final class AnswerLayoutFlowTests: StudyFlowTestSupport {
         XCTAssertLessThan(hard.frame.midX, easy.frame.midX)
         XCTAssertLessThan(again.frame.midX, good.frame.midX)
         XCTAssertLessThanOrEqual(good.frame.maxY, web.frame.minY + 2)
-        app.buttons["デッキ"].tap()
+        tapTestControl(app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", "デッキ")), in: app)
         settings()
         app.buttons["answer-position"].tap(); app.buttons["表示しない"].firstMatch.tap()
         app.buttons["settings-save"].tap()
         XCTAssertTrue(app.navigationBars["設定"].waitForNonExistence(timeout: 30), app.debugDescription)
         app.terminate(); app.launchArguments = []; app.launch()
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(app.webViews.staticTexts["AnkiDroid API metadata verified"].waitForExistence(timeout: 30))
         XCTAssertFalse(reveal.exists)
         XCTAssertFalse(good.exists)

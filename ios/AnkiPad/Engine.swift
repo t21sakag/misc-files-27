@@ -164,6 +164,18 @@ actor Engine {
         else { _ = try await longCall(request.method, request.arguments) }
         return url
     }
+    #if DEBUG
+    func importTestFixture(_ url: URL) throws {
+        try start()
+        let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".apkg")
+        try FileManager.default.copyItem(at: url, to: local)
+        defer { try? FileManager.default.removeItem(at: local) }
+        var options = try call("ImportExportService.GetImportAnkiPackagePresets")
+        options["withScheduling"] = true
+        options["withDeckConfigs"] = true
+        _ = try call("ImportExportService.ImportAnkiPackage", ["packagePath": local.path, "options": options])
+    }
+    #endif
     func applyCustomSyncCertificate(_ pem: String?) throws {
         let result = try call("SyncService.SetCustomCertificate", ["val": pem ?? ""])
         guard result["val"] as? Bool == true else {

@@ -27,11 +27,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = b'<!doctype html><html><head><title>Share route fixture</title><meta name="viewport" content="width=device-width"></head><body><h1>Share route fixture</h1><p>Public synthetic text for the OS share service.</p></body></html>'
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
-        elif self.path in ('/shared', '/details'):
+        elif self.path in ('/shared/decks', '/shared/info/1'):
+            # AnkiWeb's list and deck pages. The app opens the first and returns
+            # to the second when a download fails.
             details = '<h1>Shared deck fixture</h1><a href="/svc/shared/download-deck/1?t=fixture-key">Download fixture deck</a>'
-            listing = '<h1>Shared deck search</h1><a href="/details" onclick="showDeck();return false;">View fixture deck</a>'
-            script = '<script>function showDeck(){history.pushState({},"","/details");document.body.innerHTML=' + json.dumps(details) + ';}window.onpopstate=()=>location.reload();</script>'
-            body = ('<!doctype html><meta name="viewport" content="width=device-width"><body>' + (listing if self.path == '/shared' else details) + '</body>' + script).encode()
+            listing = '<h1>Shared deck search</h1><a href="/shared/info/1" onclick="showDeck();return false;">View fixture deck</a>'
+            script = '<script>function showDeck(){history.pushState({},"","/shared/info/1");document.body.innerHTML=' + json.dumps(details) + ';}window.onpopstate=()=>location.reload();</script>'
+            body = ('<!doctype html><meta name="viewport" content="width=device-width"><body>' + (listing if self.path == '/shared/decks' else details) + '</body>' + script).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Set-Cookie', 'shared_fixture=1; HttpOnly; SameSite=Lax; Path=/')

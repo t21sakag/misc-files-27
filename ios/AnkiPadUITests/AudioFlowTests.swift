@@ -56,13 +56,13 @@ final class AudioFlowTests: StudyFlowTestSupport {
         let app = makeApplication()
         app.launch()
         let add = app.buttons["add-note"]
-        XCTAssertTrue(add.waitForExistence(timeout: 30)); add.tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         let front = app.textViews["note-field-0"]
         XCTAssertTrue(front.waitForExistence(timeout: 20)); front.tap(); front.typeText("Next card clears temporary recording")
         app.buttons["note-save"].tap()
         XCTAssertTrue(app.staticTexts["note-added"].waitForExistence(timeout: 30)); app.buttons["note-close"].tap()
         let deck = app.buttons["deck-1"]
-        XCTAssertTrue(deck.waitForExistence(timeout: 30)); deck.tap()
+        XCTAssertTrue(deck.waitForExistence(timeout: 30)); tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(app.webViews.staticTexts["AnkiDroid API metadata verified"].waitForExistence(timeout: 30))
         let reveal = app.buttons["reveal"]
         XCTAssertTrue(reveal.waitForExistence(timeout: 30)); reveal.tap()

@@ -68,7 +68,8 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         app.open(file)
         tapTestControl(app.buttons.matching(identifier: "incoming-import-confirm"), in: app)
         XCTAssertTrue(app.buttons["incoming-import-confirm"].waitForNonExistence(timeout: 30), app.debugDescription)
-        guard waitForTestControl(app.buttons.matching(identifier: "sync"), in: app) != nil else { return app }
+        guard completeTestPackageImport(in: app, learningProgress: false, resultPrefix: "PreviewScope 0,"),
+              waitForTestControl(app.buttons.matching(identifier: "sync"), in: app) != nil else { return app }
         browser("PreviewScope", count: 6, in: app)
         options(app)
         setOption("browser-options-notes", enabled: true, in: app)
@@ -90,10 +91,33 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         _ = waitForTestControl(app.navigationBars.matching(identifier: "プレビュー \(position) / \(total)"), in: app, purpose: .observation)
         guard let web = waitForTestCardWebView(in: app, purpose: .observation) else { return }
         _ = waitForTestControl(web.staticTexts.matching(NSPredicate(format: "label == %@", text)), in: app, purpose: .observation)
-        guard let previous = waitForTestControl(app.buttons.matching(identifier: "preview-previous"), in: app, purpose: .observation),
-              let next = waitForTestControl(app.buttons.matching(identifier: "preview-next"), in: app, purpose: .observation) else { return }
-        XCTAssertEqual(previous.isEnabled, position > 1, app.debugDescription)
-        XCTAssertEqual(next.isEnabled, position < total, app.debugDescription)
+        expectPreviewQuestion(previous: position > 1, in: app)
+    }
+    @discardableResult
+    private func expectPreviewSide(answer: Bool, in app: XCUIApplication) -> Bool {
+        let side = app.buttons.matching(identifier: "preview-toggle-side")
+        return requireTestCondition("Preview shows its \(answer ? "answer" : "question") side", in: app) {
+            side.count == 1 && side.element.label == (answer ? "表面を表示" : "解答を表示")
+        }
+    }
+    /// Next is available on every question, including the last card's, because
+    /// it shows the answer before it moves on.
+    private func expectPreviewQuestion(previous: Bool, in app: XCUIApplication) {
+        guard expectPreviewSide(answer: false, in: app),
+              let backward = waitForTestControl(app.buttons.matching(identifier: "preview-previous"), in: app, purpose: .observation),
+              let forward = waitForTestControl(app.buttons.matching(identifier: "preview-next"), in: app, purpose: .observation) else { return }
+        requireTestCondition("Question navigation has previous \(previous) and next available", in: app) {
+            backward.isEnabled == previous && forward.isEnabled
+        }
+    }
+    /// The first press shows the answer and the second opens the following card.
+    private func advancePreview(from position: Int, total: Int, in app: XCUIApplication) {
+        let next = app.buttons.matching(identifier: "preview-next")
+        guard expectPreviewSide(answer: false, in: app), tapTestControl(next, in: app) != nil,
+              expectPreviewSide(answer: true, in: app) else { return }
+        XCTAssertEqual(app.navigationBars.matching(identifier: "プレビュー \(position) / \(total)").count, 1,
+                       "Showing the answer must stay on the same card")
+        tapTestControl(next, in: app)
     }
     private func selectAllNotes(_ app: XCUIApplication) {
         tapTestControl(app.buttons.matching(identifier: "browser-actions-menu"), in: app)
@@ -105,14 +129,14 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         let app = try previewFixtureBrowser()
         openBrowserPreview(app)
         expectPreviewCard("PreviewScope 0", position: 1, total: 3, in: app)
-        tapTestControl(app.buttons.matching(identifier: "preview-next"), in: app)
+        advancePreview(from: 1, total: 3, in: app)
         expectPreviewCard("PreviewScope 1", position: 2, total: 3, in: app)
         capture("Notes preview uses one representative per note", in: app)
         tapTestControl(app.buttons.matching(identifier: "preview-close"), in: app)
         selectAllNotes(app)
         openBrowserPreview(app)
         expectPreviewCard("PreviewScope 0", position: 1, total: 6, in: app)
-        tapTestControl(app.buttons.matching(identifier: "preview-next"), in: app)
+        advancePreview(from: 1, total: 6, in: app)
         expectPreviewCard("Second card: PreviewScope 0", position: 2, total: 6, in: app)
         capture("Selected notes preview expands sibling cards", in: app)
         XCTAssertEqual(app.alerts.count, 0)
@@ -130,9 +154,9 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         capture("Row zero reselected after row two", in: app)
         openBrowserPreview(app)
         expectPreviewCard("PreviewScope 2", position: 1, total: 4, in: app)
-        tapTestControl(app.buttons.matching(identifier: "preview-next"), in: app)
+        advancePreview(from: 1, total: 4, in: app)
         expectPreviewCard("Second card: PreviewScope 2", position: 2, total: 4, in: app)
-        tapTestControl(app.buttons.matching(identifier: "preview-next"), in: app)
+        advancePreview(from: 2, total: 4, in: app)
         expectPreviewCard("PreviewScope 0", position: 3, total: 4, in: app)
         capture("Preview follows selection insertion order and excludes unselected note", in: app)
         XCTAssertEqual(app.alerts.count, 0)
@@ -142,29 +166,26 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         addNote("PreviewScope A", in: app)
         addNote("PreviewScope B", in: app)
         browser("PreviewScope", count: 2, in: app)
-        func expectCard(_ text: String, previous: Bool, next: Bool) {
-            guard let web = waitForTestCardWebView(in: app, purpose: .observation) else { return }
-            _ = waitForTestControl(web.staticTexts.matching(NSPredicate(format: "label == %@", text)), in: app, purpose: .observation)
-            guard let backward = waitForTestControl(app.buttons.matching(identifier: "preview-previous"), in: app, purpose: .observation),
-                  let forward = waitForTestControl(app.buttons.matching(identifier: "preview-next"), in: app, purpose: .observation) else { return }
-            XCTAssertEqual(backward.isEnabled, previous, app.debugDescription)
-            XCTAssertEqual(forward.isEnabled, next, app.debugDescription)
-        }
         tapTestControl(app.buttons.matching(identifier: "browser-actions-menu"), in: app)
         tapTestMenuAction(titles: ["プレビュー"], in: app)
-        expectCard("PreviewScope A", previous: false, next: true)
-        tapTestControl(app.buttons.matching(identifier: "preview-next"), in: app)
-        expectCard("PreviewScope B", previous: true, next: false)
+        expectPreviewCard("PreviewScope A", position: 1, total: 2, in: app)
+        advancePreview(from: 1, total: 2, in: app)
+        expectPreviewCard("PreviewScope B", position: 2, total: 2, in: app)
         capture("All browser results preview reaches second card", in: app)
+        // The last card still has an answer to show; only then does next stop.
+        tapTestControl(app.buttons.matching(identifier: "preview-next"), in: app)
+        guard expectPreviewSide(answer: true, in: app),
+              let end = waitForTestControl(app.buttons.matching(identifier: "preview-next"), in: app, purpose: .observation) else { return }
+        requireTestCondition("Next stops on the last answer", in: app) { !end.isEnabled }
         tapTestControl(app.buttons.matching(identifier: "preview-close"), in: app)
         let lastRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "browser-card-", "PreviewScope B"))
         guard let row = waitForTestControl(lastRow, in: app) else { return }
         XCTContext.runActivity(named: "Open context for unique second browser row") { _ in row.press(forDuration: 1) }
         tapTestMenuAction(titles: ["プレビュー"], in: app)
-        expectCard("PreviewScope B", previous: true, next: false)
+        expectPreviewCard("PreviewScope B", position: 2, total: 2, in: app)
         capture("Context preview starts at second row with both cards", in: app)
         tapTestControl(app.buttons.matching(identifier: "preview-previous"), in: app)
-        expectCard("PreviewScope A", previous: false, next: true)
+        expectPreviewCard("PreviewScope A", position: 1, total: 2, in: app)
         XCTAssertEqual(app.alerts.count, 0)
     }
     func testFlagNameCancelEmptySaveAndRelaunchKeepNumericSearch() {
@@ -307,6 +328,8 @@ final class BrowserToolsFlowTests: StudyFlowTestSupport {
         XCTAssertEqual(query.value as? String, search)
         let deckName = name.value as? String ?? ""
         XCTAssertFalse(deckName.isEmpty)
+        XCTAssertEqual(readTestSwitchValue(app.switches.matching(identifier: "filtered-allow-empty"), in: app), "0",
+                       "A deck without cards is built only after opting in")
         tapTestControl(app.buttons.matching(identifier: "filtered-build"), in: app)
         XCTAssertTrue(app.textFields["filtered-search"].waitForNonExistence(timeout: 30), app.debugDescription)
         closeBrowser(app)
