@@ -15,12 +15,12 @@ final class SidePreviewFlowTests: StudyFlowTestSupport {
         typeInEmptyTestField(app.textFields.matching(identifier: "notetype-name"), text: name, in: app)
         tapTestControl(app.buttons.matching(identifier: "notetype-create"), in: app)
         tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", name)), in: app)
-        tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", "カード 1")), in: app)
+        tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", "カード 1")), in: app, form: app.collectionViews["notetype-form"])
         // A type without notes shows its field names.
         requireTestCondition("The front appears beside the editor", in: app) {
             self.previewText("表面", in: app).count >= 1 && self.previewText("裏面", in: app).count == 0
         }
-        tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", "フィールドを挿入")), in: app)
+        tapTestControl(app.buttons.matching(identifier: "template-insert-field"), in: app, form: app.collectionViews["template-form"])
         tapTestMenuAction(titles: ["裏面"], in: app)
         tapTestMenuAction(titles: ["通常"], in: app)
         requireTestCondition("The inserted field reaches the preview without saving", in: app) {

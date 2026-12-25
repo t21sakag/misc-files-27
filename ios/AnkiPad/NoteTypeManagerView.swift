@@ -197,12 +197,13 @@ struct NoteTypeEditorView: View {
                     }
                 } else { ProgressView() }
             }
+            .accessibilityIdentifier("notetype-form")
             .disabled(busy)
             .studyThemeSurface().navigationTitle(AppText.localized("ノートタイプを編集"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("キャンセル")) { if dirty { discarding = true } else { dismiss() } } }
-                ToolbarItemGroup(placement: .confirmationAction) {
-                    EditButton()
+                ToolbarItem(placement: .topBarTrailing) { EditButton() }
+                ToolbarItem(placement: .confirmationAction) {
                     Button(AppText.localized("保存")) { save() }.disabled(!loaded || busy || fields.isEmpty || templates.isEmpty).accessibilityIdentifier("notetype-save")
                 }
             }
@@ -259,11 +260,11 @@ struct NoteTypeEditorView: View {
     private var addTemplateControl: some View {
         Group {
             if templates.count > 1 {
-                Menu(AppText.localized("テンプレートを追加")) {
+                Menu {
                     ForEach(templates.indices, id: \.self) { index in
                         Button(AppText.localized("「\(String(templates[index]["name"] as? String ?? ""))」をもとに追加")) { prepareTemplate(copying: index) }
                     }
-                }
+                } label: { Text(AppText.localized("テンプレートを追加")).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
             } else { Button(AppText.localized("テンプレートを追加")) { prepareTemplate(copying: 0) } }
         }
         .accessibilityIdentifier("notetype-template-add")

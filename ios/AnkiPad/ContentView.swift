@@ -49,6 +49,7 @@ struct ContentView: View {
     @State private var importing = false
     #if DEBUG
     @State private var lastReviewSwipe = "none"
+    @State private var lastReviewTap = "none"
     #endif
     @State private var pendingTemplateAction: Int?
     @State private var templateActionKey: String?
@@ -79,10 +80,8 @@ struct ContentView: View {
     @State private var tapSuppressedUntil = Date.distantPast
     @AppStorage("whiteboardPencilOnly") private var legacyPencilOnly = false
     @AppStorage("keepWhiteboard") private var keepWhiteboard = false
-    @AppStorage("reviewGestureConfiguration") private var gestureConfigurationData = Data()
     @AppStorage("reviewKeyboardConfiguration") private var keyboardConfigurationData = Data()
     @AppStorage("reviewGamepadConfiguration") private var gamepadConfigurationData = Data()
-    @AppStorage("reviewTouchConfiguration") private var touchConfigurationData = Data()
     @AppStorage("reviewToolbarConfiguration") private var toolbarConfigurationData = Data()
     @AppStorage("answerButtonPosition") private var answerButtonPosition = "bottom"
     @AppStorage("answerButtonSize") private var answerButtonSize = 100
@@ -95,7 +94,6 @@ struct ContentView: View {
     @AppStorage("hideHomeIndicatorInReview") private var hideHomeIndicatorInReview = false
     @AppStorage("hideHardAndEasyButtons") private var hideHardAndEasyButtons = false
     @AppStorage("showBottomNavigationBar") private var showBottomNavigationBar = false
-    @AppStorage("navigationDrawerSwipeAnywhere") private var navigationDrawerSwipeAnywhere = false
     @AppStorage("showCardAnswerButtonTime") private var answerHoldMilliseconds = 0
     @AppStorage("dayTheme") private var dayTheme = "1"
     @AppStorage("nightTheme") private var nightTheme = "3"
@@ -265,7 +263,7 @@ struct ContentView: View {
         .statusBarHidden(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || hideSystemBarsInReview))
         .persistentSystemOverlays(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || hideHomeIndicatorInReview) ? .hidden : .automatic)
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
-            guard model.selected == nil, !model.busy, navigationDrawerSwipeAnywhere || value.startLocation.x < 28, value.translation.width > 60, abs(value.translation.height) < value.translation.width else { return }
+            guard model.selected == nil, !model.busy, UserDefaults.standard.bool(forKey: "navigationDrawerSwipeAnywhere") || value.startLocation.x < 28, value.translation.width > 60, abs(value.translation.height) < value.translation.width else { return }
             model.showingNavigationDrawer = true
         })
         .simultaneousGesture(TapGesture(count: 3).onEnded {
@@ -1162,16 +1160,21 @@ struct ContentView: View {
                 scriptEventError: { model.cardToast = $0 },
                 scriptDialogChanged: { model.cardDialogPresented = $0 },
                 swipeHandler: { x, y in
-                    let action = ReviewGestureConfiguration.load(gestureConfigurationData).action(x: x, y: y)
+                    // Read at the gesture: stored values that the body never shows are not kept up to date.
+                    let action = ReviewGestureConfiguration.load().action(x: x, y: y)
                     #if DEBUG
                     lastReviewSwipe = "\(Int(x)),\(Int(y)) action=\(action.rawValue) readyAtInput=\(model.schedulerReady) busyAtInput=\(model.busy) blockedAtInput=\(model.reviewingInteractionBlocked)"
                     #endif
                     guard swipeReview, !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked else { return }
                     performGesture(action)
                 }, tapHandler: { x, y in
+                    let action = ReviewTouchConfiguration.load().action(x: x, y: y, revealed: model.revealed)
+                    #if DEBUG
+                    lastReviewTap = String(format: "%.2f,%.2f", x, y) + " action=\(action.rawValue)"
+                    #endif
                     guard !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
                           model.card?.mutationKey == card.mutationKey, Date() >= tapSuppressedUntil else { return }
-                    performGesture(ReviewTouchConfiguration.load(touchConfigurationData).action(x: x, y: y, revealed: model.revealed))
+                    performGesture(action)
                 }, openSpeechVoices: { model.openSpeechVoicePicker() })
                 if whiteboard {
                     WhiteboardCanvas(drawing: $drawing, pencilOnly: whiteboardPreferences.stylusOnly, eraser: eraser,
@@ -1202,7 +1205,7 @@ struct ContentView: View {
                     }
                 }
                 if ProcessInfo.processInfo.arguments.contains("--uitest-fixture") {
-                    Text("swipe enabled=\(swipeReview) busy=\(model.busy) blocked=\(model.reviewingInteractionBlocked) ready=\(model.schedulerReady) pan=\(lastReviewSwipe)")
+                    Text("swipe enabled=\(swipeReview) busy=\(model.busy) blocked=\(model.reviewingInteractionBlocked) ready=\(model.schedulerReady) pan=\(lastReviewSwipe) tap=\(lastReviewTap)")
                         .font(.caption2).foregroundStyle(.secondary).allowsHitTesting(false)
                         .accessibilityIdentifier("review-swipe-diagnostics")
                 }

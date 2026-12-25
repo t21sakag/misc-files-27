@@ -272,6 +272,7 @@ suites = {
     'reviewer-repair': ['testAutoAdvancePausesWhileEditing', 'testCustomSchedulingChangesAnswerInterval', 'testImportedDeckCanBeReviewedAndUndone'],
     'parity-details': ['testDeckCardListUsesDeckFilterWithDueState', 'testAddingCardTemplateStatesCardCountAndPersists', 'testDiagonalTouchAreaRevealsAnswer', 'testStudyActionMovesFromMenuToTopBar'],
     'side-preview': ['testTemplatePreviewBesideTheEditorFollowsChanges', 'testNotePreviewOpensBesideTheEditorAndFollowsTyping'],
+    'parity-details-repair': ['testDeckCardListUsesDeckFilterWithDueState', 'testAddingCardTemplateStatesCardCountAndPersists', 'testDiagonalTouchAreaRevealsAnswer'],
     'all': [],
 }
 suite, mode = sys.argv[1:]

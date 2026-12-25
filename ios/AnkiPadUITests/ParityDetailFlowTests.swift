@@ -18,7 +18,9 @@ final class ParityDetailFlowTests: StudyFlowTestSupport {
         let fields = app.navigationBars.matching(identifier: "カードブラウザー").searchFields
             .matching(NSPredicate(format: "label == %@", "検索（deck:、tag:、is:due など）"))
         requireTestCondition("The search text stays free for typing", in: app) {
-            fields.count == 1 && !(fields.element.value as? String ?? "").contains("deck:")
+            // An empty native field reports its placeholder, which mentions "deck:" too.
+            guard fields.count == 1, let value = fields.element.value as? String else { return fields.count == 1 }
+            return value.isEmpty || value == fields.element.placeholderValue
         }
         tapTestControl(app.buttons.matching(identifier: "browser-filter-menu"), in: app)
         tapTestMenuAction(titles: ["状態"], in: app)
@@ -39,7 +41,8 @@ final class ParityDetailFlowTests: StudyFlowTestSupport {
         let row = app.buttons.matching(NSPredicate(format: "label == %@", name))
         tapTestControl(row, in: app)
         let add = app.buttons.matching(identifier: "notetype-template-add")
-        tapTestControl(add, in: app)
+        let form = app.collectionViews["notetype-form"]
+        tapTestControl(add, in: app, form: form)
         let prompt = app.alerts.matching(identifier: "カードテンプレートを追加しますか？")
         guard waitForTestControl(prompt, in: app, keyboard: .keep, purpose: .observation) != nil else { return }
         requireTestCondition("A type without notes makes no cards", in: app) {
@@ -53,7 +56,7 @@ final class ParityDetailFlowTests: StudyFlowTestSupport {
         if structure.count == 1 { tapTestControl(structure, in: app, keyboard: .keep) }
         tapTestControl(row, in: app)
         // With two card types the button offers each of them as the source.
-        tapTestControl(add, in: app)
+        tapTestControl(add, in: app, form: form)
         waitForTestControl(menuActions(titles: ["「カード 2」をもとに追加"], in: app), in: app, purpose: .observation)
     }
     /// A menu action can be shown at the top instead, and hidden actions leave the menu.
@@ -107,6 +110,7 @@ final class ParityDetailFlowTests: StudyFlowTestSupport {
         tapTestControl(app.buttons.matching(identifier: "settings-save"), in: app)
         tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         waitForTestControl(app.buttons.matching(identifier: "reveal"), in: app)
+        waitForTestControl(app.webViews.staticTexts.matching(identifier: "AnkiDroid API metadata verified"), in: app, purpose: .observation)
         // The lower left corner square of the 3×3 grid belongs to the bottom area here.
         guard let web = waitForTestCardWebView(in: app) else { return }
         tapScreenFrame(web, in: app, normalizedOffset: CGVector(dx: 0.25, dy: 0.92))

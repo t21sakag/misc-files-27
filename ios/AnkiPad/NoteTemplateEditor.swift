@@ -63,7 +63,7 @@ struct NoteTemplateEditor: View {
                 }.accessibilityIdentifier("template-browser-appearance-open")
             }
             Section {
-                Menu(AppText.localized("フィールドを挿入"), systemImage: "text.badge.plus") {
+                Menu {
                     ForEach((schema["fields"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }, id: \.self) { name in
                         Menu(name) {
                             Button(AppText.localized("通常")) { insert("{{" + name + "}}") }
@@ -78,7 +78,9 @@ struct NoteTemplateEditor: View {
                             Button { insert("{{" + name + "}}") } label: { Text(name); if let sample = samples[name], !sample.isEmpty { Text(sample) } }
                         }
                     }
-                }
+                } label: {
+                    Label(AppText.localized("フィールドを挿入"), systemImage: "text.badge.plus").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.accessibilityIdentifier("template-insert-field")
                 Button(AppText.localized("Markdownとしてコピー"), systemImage: "doc.on.doc") {
                     let config = template["config"] as? [String: Any] ?? [:]
                     let css = (schema["config"] as? [String: Any])?["css"] as? String ?? ""
@@ -90,6 +92,7 @@ struct NoteTemplateEditor: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .accessibilityIdentifier("template-form")
         .onChange(of: activeTemplate) { _, key in if let key { lastTemplate = key } }
         .task {
             guard let typeID = schema["id"] as? String, let stored = NoteTypeDraft.storedOrdinal(template) else { return }
