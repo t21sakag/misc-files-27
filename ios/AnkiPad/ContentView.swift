@@ -88,13 +88,13 @@ struct ContentView: View {
     @AppStorage("showLargeAnswerButtons") private var largeAnswerButtons = false
     @AppStorage("showDeckTitle") private var showDeckTitle = false
     @AppStorage("showETA") private var showETA = false
-    @AppStorage("reviewerFrameStyle") private var reviewerFrameStyle = ReviewerFrameStyle.none.rawValue
+    @AppStorage("reviewerFrameStyle") private var reviewerFrameStyle = ReviewerFrameStyle.card.rawValue
     @AppStorage("reviewerToolbarPosition") private var reviewerToolbarPosition = ReviewerToolbarPosition.top.rawValue
     @AppStorage("hideSystemBarsInReview") private var hideSystemBarsInReview = false
-    @AppStorage("showAnswerFeedback") private var showAnswerFeedback = false
+    @AppStorage("hideHomeIndicatorInReview") private var hideHomeIndicatorInReview = false
     @AppStorage("hideHardAndEasyButtons") private var hideHardAndEasyButtons = false
     @AppStorage("showBottomNavigationBar") private var showBottomNavigationBar = false
-    @AppStorage("navDrawerGesture") private var navDrawerGesture = true
+    @AppStorage("navigationDrawerSwipeAnywhere") private var navigationDrawerSwipeAnywhere = false
     @AppStorage("showCardAnswerButtonTime") private var answerHoldMilliseconds = 0
     @AppStorage("dayTheme") private var dayTheme = "1"
     @AppStorage("nightTheme") private var nightTheme = "3"
@@ -170,9 +170,20 @@ struct ContentView: View {
                 }
             }
     }
+    private var toolbarConfiguration: ReviewToolbarConfiguration { ReviewToolbarConfiguration.load(toolbarConfigurationData) }
+    private var activeNavigationTitle: String {
+        guard let selected = model.selected else {
+            return model.profileRegistry.profiles.count > 1 ? "AnkiPad · " + model.currentProfile.name : "AnkiPad"
+        }
+        guard showDeckTitle else { return "" }
+        if let card = model.card, let subdeck = model.decks.first(where: { $0.id == card.deckID }) {
+            return subdeck.name
+        }
+        return selected.name
+    }
     @ViewBuilder private var customReviewToolbar: some View {
-        let configuration = ReviewToolbarConfiguration.load(toolbarConfigurationData)
-        if configuration.enabled && model.reviewDisplayMode == .buttonsAndMenu && !configuration.items.isEmpty {
+        let configuration = toolbarConfiguration
+        if configuration.enabled && model.effectiveReviewDisplayMode == .buttonsAndMenu && !configuration.items.isEmpty {
             ScrollView(.horizontal) {
                 HStack {
                     ForEach(configuration.items) { item in
@@ -237,16 +248,20 @@ struct ContentView: View {
             }
         }
         .disabled(!model.profilesReady)
-        .navigationTitle(model.selected.map { showDeckTitle ? $0.name : "" } ?? (model.profileRegistry.profiles.count > 1 ? "AnkiPad · " + model.currentProfile.name : "AnkiPad"))
+        .navigationTitle(activeNavigationTitle)
         .navigationBarTitleDisplayMode(model.selected == nil ? .large : .inline)
         .toolbar { navigationToolbar }
-        .toolbar(model.selected != nil && model.reviewDisplayMode.isFullscreen ? .hidden : .visible, for: .navigationBar)
-        .statusBarHidden(model.selected != nil && (model.reviewDisplayMode.isFullscreen || hideSystemBarsInReview))
+        .toolbar(model.selected != nil && model.effectiveReviewDisplayMode.isFullscreen ? .hidden : .visible, for: .navigationBar)
+        .statusBarHidden(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || hideSystemBarsInReview))
+        .persistentSystemOverlays(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || hideHomeIndicatorInReview) ? .hidden : .automatic)
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
-            guard navDrawerGesture, model.selected == nil, !model.busy, value.startLocation.x < 28, value.translation.width > 60 else { return }
+            guard model.selected == nil, !model.busy, navigationDrawerSwipeAnywhere || value.startLocation.x < 28, value.translation.width > 60 else { return }
             model.showingNavigationDrawer = true
         })
-        .simultaneousGesture(TapGesture(count: 3).onEnded { tapSuppressedUntil = Date().addingTimeInterval(0.8); model.reviewDisplayMode = .buttonsAndMenu }, including: model.selected != nil && model.reviewDisplayMode.isFullscreen ? .all : .subviews)
+        .simultaneousGesture(TapGesture(count: 3).onEnded {
+            tapSuppressedUntil = Date().addingTimeInterval(0.8)
+            model.revealFullscreenControlsTemporarily()
+        }, including: model.selected != nil && model.effectiveReviewDisplayMode.isFullscreen ? .all : .subviews)
     }
     @ToolbarContentBuilder private var navigationToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -255,11 +270,27 @@ struct ContentView: View {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if model.selected != nil {
-                Button(action: model.replay) { Image(systemName: "speaker.wave.2") }.accessibilityLabel(AppText.localized("音声を再生")).accessibilityIdentifier("review-replay-audio")
-                Button { updateWhiteboard { $0.toggleEnabled() } } label: { Image(systemName: whiteboardPreferences.enabled ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle") }.accessibilityLabel(AppText.localized("手書きボード")).accessibilityIdentifier("whiteboard-toggle")
+                let placement = toolbarConfiguration
+                if placement.replayPlacement == .always {
+                    Button(action: model.replay) { Image(systemName: "speaker.wave.2") }.accessibilityLabel(AppText.localized("音声を再生")).accessibilityIdentifier("review-replay-audio")
+                }
+                if placement.whiteboardPlacement == .always {
+                    Button { updateWhiteboard { $0.toggleEnabled() } } label: { Image(systemName: whiteboardPreferences.enabled ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle") }.accessibilityLabel(AppText.localized("手書きボード")).accessibilityIdentifier("whiteboard-toggle")
+                }
                 if whiteboard { Button { clearWhiteboard() } label: { Image(systemName: "trash") }.accessibilityLabel(AppText.localized("手書きを消す")) }
-                Button(AppText.localized("取り消す"), action: undoStrokeOrReview).disabled(model.busy || !model.profilesReady).accessibilityIdentifier("review-undo")
+                if placement.undoPlacement == .always {
+                    Button(AppText.localized("取り消す"), action: undoStrokeOrReview).disabled(model.busy || !model.profilesReady).accessibilityIdentifier("review-undo")
+                }
                 Menu {
+                    if placement.replayPlacement == .menu {
+                        Button(AppText.localized("音声を再生"), systemImage: "speaker.wave.2", action: model.replay).accessibilityIdentifier("review-replay-audio")
+                    }
+                    if placement.whiteboardPlacement == .menu {
+                        Button(whiteboardPreferences.enabled ? AppText.localized("手書きボードを無効にする") : AppText.localized("手書きボード"), systemImage: whiteboardPreferences.enabled ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle") { updateWhiteboard { $0.toggleEnabled() } }.accessibilityIdentifier("whiteboard-toggle")
+                    }
+                    if placement.undoPlacement == .menu {
+                        Button(AppText.localized("取り消す"), systemImage: "arrow.uturn.backward", action: undoStrokeOrReview).disabled(model.busy || !model.profilesReady).accessibilityIdentifier("review-undo")
+                    }
                     Button(AppText.localized("やり直す")) { redoStrokeOrReview() }
                     Button(AppText.localized("自分の声を録音・再生"), systemImage: "mic") {
                         model.openReviewVoice()
@@ -483,7 +514,7 @@ struct ContentView: View {
         .sheet(item: $filteredDeck, onDismiss: openPendingExternalRequest) { FilteredDeckView(model: model, request: $0) }
         .sheet(item: $reminderDeck, onDismiss: openPendingExternalRequest) { request in
             NavigationStack {
-                ReviewReminderSettingsView(profile: model.currentProfile, engine: model.engine, decks: model.decks, initialDeckID: request.deck.id)
+                ReviewReminderSettingsView(model: model, initialDeckID: request.deck.id)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(AppText.localized("閉じる")) { reminderDeck = nil }.accessibilityIdentifier("reminder-close")
@@ -625,8 +656,8 @@ struct ContentView: View {
     }
     private func openPendingReminder() {
         guard model.profilesReady, !model.busy, phase == .active,
-              !model.reviewingInteractionBlocked, let id = notificationRoute.take() else { return }
-        guard model.profileRegistry.profiles.contains(where: { $0.id == id }) else {
+              !model.reviewingInteractionBlocked, let target = notificationRoute.take() else { return }
+        guard model.profileRegistry.profiles.contains(where: { $0.id == target.profileID }) else {
             model.error = AppText.localized("通知のプロファイルが見つかりません。削除済みの可能性があります。")
             return
         }
@@ -634,8 +665,13 @@ struct ContentView: View {
         Task {
             defer { openingReminder = false; openPendingExternalRequest() }
             do {
-                try await model.switchProfile(id)
+                try await model.switchProfile(target.profileID)
                 if model.selected != nil { model.leave() }
+                guard let deckID = target.deckID else { return }
+                guard try await model.engine.decks().contains(where: { $0.id == deckID }) else {
+                    throw EngineError(message: AppText.localized("通知のデッキが見つかりません。削除済みの可能性があります。"))
+                }
+                try await model.openWidgetRoute(WidgetRoute(profileID: target.profileID, deckID: deckID, destination: .review))
             } catch { model.error = error.localizedDescription }
         }
     }
@@ -643,7 +679,7 @@ struct ContentView: View {
         model.profilesReady && !model.busy && !model.isSyncing && phase == .active
             && !model.reviewingInteractionBlocked && !localCollectionPresentationActive
             && !model.chooseFullSync && model.confirmDirection == nil && !model.meteredSyncPrompt
-            && !openingReminder && !browserSessionActive && notificationRoute.profileID == nil
+            && !openingReminder && !browserSessionActive && notificationRoute.target == nil
     }
     #if DEBUG
     private var incomingInspection: String {
@@ -748,14 +784,14 @@ struct ContentView: View {
             }
         } else if let draft = IncomingNoteDraft(url: url) {
             guard ExternalAPIPreferences.isEnabled() else {
-                model.error = AppText.localized("外部連携URL・カードAPIは設定で無効になっています。")
+                model.error = AppText.localized("外部連携URLは設定で無効になっています。")
                 return
             }
             pendingNoteActions.append(.edit(EditorRequest(initialDraft: draft)))
             openPendingExternalRequest()
         } else if BrowserLink(url: url) != nil {
             guard ExternalAPIPreferences.isEnabled() else {
-                model.error = AppText.localized("外部連携URL・カードAPIは設定で無効になっています。")
+                model.error = AppText.localized("外部連携URLは設定で無効になっています。")
                 return
             }
             if browserLinks.receive(url) { openPendingExternalRequest() }
@@ -781,7 +817,7 @@ struct ContentView: View {
             model.collectionPresentationActive = active
             if !active { model.processPendingAutomaticSync() }
         }
-        .onChange(of: notificationRoute.profileID) { _, _ in openPendingReminder() }
+        .onChange(of: notificationRoute.target) { _, _ in openPendingReminder() }
         .onChange(of: model.profilesReady) { _, _ in openPendingReminder() }
         .onChange(of: model.busy) { _, busy in if !busy { openPendingReminder() } }
         .onChange(of: phase) { _, value in
@@ -914,14 +950,11 @@ struct ContentView: View {
         .searchable(text: $deckSearch, prompt: AppText.localized("デッキを検索"))
     }
     private var effectiveAnswerPosition: AnswerButtonPosition {
-        model.reviewDisplayMode == .allGone ? .none : (AnswerButtonPosition(rawValue: answerButtonPosition) ?? .bottom)
+        model.effectiveReviewDisplayMode == .allGone ? .none : (AnswerButtonPosition(rawValue: answerButtonPosition) ?? .bottom)
     }
     private var answerScale: CGFloat { CGFloat(min(200, max(10, answerButtonSize))) / 100 }
     private func ratingButton(_ rating: Int, card: StudyCard) -> some View {
         Button {
-            if showAnswerFeedback && ratings.indices.contains(rating) {
-                model.showCardToast(ratings[rating].0, short: true)
-            }
             model.answerFromButton(rating, cardKey: card.mutationKey)
         } label: {
             VStack(spacing: 6 * answerScale) {
@@ -971,12 +1004,8 @@ struct ContentView: View {
                 .accessibilityIdentifier("reveal")
         }
     }
-    @ViewBuilder private var reviewer: some View {
-        if let card = model.card {
-            if showETA && !model.reviewDisplayMode.isFullscreen {
-                ReviewETAView(engine: model.engine, cardKey: card.mutationKey)
-            }
-            if model.showReviewTopbar && model.reviewDisplayMode != .allGone {
+    @ViewBuilder private func reviewStatusBar(_ card: StudyCard) -> some View {
+        if model.showReviewTopbar && model.effectiveReviewDisplayMode != .allGone {
             HStack {
                 if card.options.showCounts { Text(card.counts) }
                 if card.marked {
@@ -995,8 +1024,28 @@ struct ContentView: View {
                     }
                 }
             }.font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).padding(12)
+            .accessibilityIdentifier("review-status-bar")
+        }
+    }
+    private func nextLearnMessage(_ info: StudyCongratsInfo) -> String {
+        let secs = max(0, info.secsUntilNextLearn)
+        let minutes = max(1, (secs + 30) / 60)
+        if minutes < 60 {
+            return AppText.localized("次の学習カードまで約\(String(minutes))分です（残り\(String(info.learnRemaining))枚）。")
+        }
+        let hours = max(1, (minutes + 30) / 60)
+        return AppText.localized("次の学習カードまで約\(String(hours))時間です（残り\(String(info.learnRemaining))枚）。")
+    }
+    @ViewBuilder private var reviewer: some View {
+        if let card = model.card {
+            let resolvedFrame = ReviewerFrameStyle.resolve(reviewerFrameStyle)
+            if showETA && !model.effectiveReviewDisplayMode.isFullscreen {
+                ReviewETAView(engine: model.engine, cardKey: card.mutationKey)
             }
-            if reviewerToolbarPosition == ReviewerToolbarPosition.top.rawValue { customReviewToolbar }
+            if reviewerToolbarPosition == ReviewerToolbarPosition.top.rawValue {
+                reviewStatusBar(card)
+                customReviewToolbar
+            }
             if effectiveAnswerPosition == .top { answerControls(card) }
             ZStack {
                 ReviewerWebView(html: model.revealed ? (model.answerOverride ?? card.answer) : card.question, css: card.css,
@@ -1022,7 +1071,7 @@ struct ContentView: View {
                     guard !whiteboard, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
                           model.card?.mutationKey == card.mutationKey, Date() >= tapSuppressedUntil else { return }
                     performGesture(ReviewTouchConfiguration.load(touchConfigurationData).action(x: x, y: y, revealed: model.revealed))
-                })
+                }, openSpeechVoices: { model.openSpeechVoicePicker() })
                 if whiteboard {
                     WhiteboardCanvas(drawing: $drawing, pencilOnly: whiteboardPreferences.stylusOnly, eraser: eraser,
                                      penColor: whiteboardPreferences.penColor(dark: colorScheme == .dark).map(UIColor.init(whiteboardRGBA:)),
@@ -1058,30 +1107,76 @@ struct ContentView: View {
                 }
                 #endif
             }
+            .padding(resolvedFrame == .card ? 8 : 0)
             .overlay {
-                if reviewerFrameStyle != ReviewerFrameStyle.none.rawValue {
-                    RoundedRectangle(cornerRadius: reviewerFrameStyle == ReviewerFrameStyle.card.rawValue ? 12 : 0)
+                if resolvedFrame == .card {
+                    RoundedRectangle(cornerRadius: 12)
                         .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
                         .padding(4)
                         .allowsHitTesting(false)
                 }
             }
             if model.showingReviewVoice { ReviewVoiceBar(model: model, recorder: model.reviewVoice) }
-            if reviewerToolbarPosition == ReviewerToolbarPosition.bottom.rawValue { customReviewToolbar }
+            if reviewerToolbarPosition == ReviewerToolbarPosition.bottom.rawValue {
+                reviewStatusBar(card)
+                customReviewToolbar
+            }
             if effectiveAnswerPosition == .bottom { answerControls(card) }
         } else if model.finished {
-            ContentUnavailableView(AppText.localized("このデッキの学習は終了です"), systemImage: "checkmark.circle", description: Text(AppText.localized("デッキ一覧に戻って、別のデッキを選べます。")))
-                .accessibilityIdentifier("review-finished")
-            if let deck = model.decks.first(where: { $0.id == model.selected?.id }) {
-                HStack {
-                    if !deck.filtered { Button(AppText.localized("カスタム学習")) { customStudy = CustomStudyRequest(deck: deck) }.accessibilityIdentifier("finished-custom-study") }
-                    if buriedDecks.contains(deck.id) {
-                        Button(AppText.localized("今日非表示にしたカードを戻す")) { model.run { try await model.engine.unburyDeck(deck.id); try await model.reloadAfterEditing() } }
-                            .accessibilityIdentifier("finished-unbury")
+            let info = model.congratsInfo
+            let currentDeck = model.decks.first(where: { $0.id == model.selected?.id })
+            let hasBuried = (info?.haveBuried ?? false) || (currentDeck.map { buriedDecks.contains($0.id) } ?? false)
+            ScrollView {
+                VStack(spacing: 16) {
+                    ContentUnavailableView {
+                        Label(AppText.localized("このデッキの学習は終了です"), systemImage: "checkmark.circle")
+                    } description: {
+                        VStack(spacing: 8) {
+                            if let info {
+                                if info.hasNextLearn {
+                                    Text(nextLearnMessage(info)).accessibilityIdentifier("finished-next-learn")
+                                }
+                                if info.reviewRemaining {
+                                    Text(AppText.localized("今日の復習カードの上限に達しました。")).accessibilityIdentifier("finished-review-limit")
+                                }
+                                if info.newRemaining {
+                                    Text(AppText.localized("今日の新規カードの上限に達しました。")).accessibilityIdentifier("finished-new-limit")
+                                }
+                                if info.haveBuried {
+                                    Text(AppText.localized("今日非表示にしたカードがあります。")).accessibilityIdentifier("finished-buried-status")
+                                }
+                                if !info.plainDescription.isEmpty {
+                                    Text(info.plainDescription).font(.footnote).foregroundStyle(.secondary)
+                                        .padding(.top, 4)
+                                }
+                            } else {
+                                Text(AppText.localized("デッキ一覧に戻って、別のデッキを選べます。"))
+                            }
+                        }
                     }
-                    Button(AppText.localized("デッキオプション")) { openDeckOptions(DeckOptionsTarget(id: deck.id, name: deck.fullName, filtered: deck.filtered)) }
-                        .accessibilityIdentifier("finished-deck-options")
-                }.buttonStyle(.bordered).disabled(model.busy).padding(.bottom, 40)
+                    .accessibilityIdentifier("review-finished")
+                    if let deck = currentDeck {
+                        HStack {
+                            if !deck.filtered {
+                                Button(AppText.localized("カスタム学習")) { customStudy = CustomStudyRequest(deck: deck) }
+                                    .accessibilityIdentifier("finished-custom-study")
+                            }
+                            if hasBuried {
+                                Button(AppText.localized("今日非表示にしたカードを戻す")) {
+                                    model.run { try await model.engine.unburyDeck(deck.id); try await model.reloadAfterEditing() }
+                                }
+                                .accessibilityIdentifier("finished-unbury")
+                            }
+                            Button(AppText.localized("デッキオプション")) {
+                                openDeckOptions(DeckOptionsTarget(id: deck.id, name: deck.fullName, filtered: deck.filtered))
+                            }
+                            .accessibilityIdentifier("finished-deck-options")
+                        }
+                        .buttonStyle(.bordered).disabled(model.busy).padding(.bottom, 40)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
             }
         } else { Spacer() }
     }

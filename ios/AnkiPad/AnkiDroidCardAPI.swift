@@ -68,7 +68,10 @@ extension StudyModel {
         let engine = self.engine
         guard let current = card, current.id == cardID, current.mutationKey == mutationKey else { return try result("Card is no longer active", success: false) }
         let version = request["version"] as? String ?? ""
-        guard !(request["developer"] as? String ?? "").isEmpty, version.range(of: #"^0\.0\.3(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z"#, options: .regularExpression) != nil else { return try result(-1, success: false) }
+        guard !(request["developer"] as? String ?? "").isEmpty, version.range(of: #"^0\.0\.3(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z"#, options: .regularExpression) != nil else {
+            showCardToast(AppText.localized("このカードのスクリプトは無効なAnkiDroid APIバージョンまたは開発者名を指定しています。"), short: false)
+            return try result(-1, success: false)
+        }
         let parameter = request["data"] as? String ?? (request["data"].map { String(describing: $0) } ?? "")
         switch endpoint {
         case "sttSetLanguage": return try result(cardRecognition.setLanguage(parameter))
@@ -196,7 +199,7 @@ extension StudyModel {
                 try await reloadAfterCardAPIMutation()
             case "resetProgress":
                 try await engine.backup()
-                _ = try await engine.call("SchedulerService.ScheduleCardsAsNew", ["cardIds": [current.id], "log": true, "restorePosition": false, "resetCounts": false, "context": "REVIEWER"])
+                _ = try await engine.call("SchedulerService.ScheduleCardsAsNew", ["cardIds": [current.id], "log": true, "restorePosition": false, "resetCounts": false])
                 try await reloadAfterCardAPIMutation()
             default: break
             }

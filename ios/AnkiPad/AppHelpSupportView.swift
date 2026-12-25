@@ -8,13 +8,20 @@ import Security
 #endif
 
 enum ReviewerFrameStyle: String, CaseIterable, Identifiable {
-    case none, card, box
+    case card, box
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .none: AppText.localized("枠なし")
         case .card: AppText.localized("カード枠")
-        case .box: AppText.localized("ボックス枠")
+        case .box: AppText.localized("ボックス（枠・余白なし）")
+        }
+    }
+    /// Migrate legacy `"none"` (borderless) to `.box`; default fresh installs to upstream `.card`.
+    static func resolve(_ rawValue: String?) -> Self {
+        switch rawValue {
+        case "box", "none": .box
+        case "card": .card
+        default: .card
         }
     }
 }
@@ -71,7 +78,7 @@ struct AppHelpView: View {
         List {
             Section(AppText.localized("基本的な使い方")) {
                 Text(AppText.localized("デッキをタップして学習を開始し、問題を確認したら「解答を表示」をタップして評価ボタン（もう一度・難しい・普通・簡単）を選びます。"))
-                Text(AppText.localized("右上の「＋」から新しいノートや画像穴埋めカード、フィルターデッキを作成できます。"))
+                Text(AppText.localized("右上の「＋」から新しいノートを追加できます。画像穴埋めやフィルターデッキは隣の「…」メニューから作成できます。"))
             }
             Section(AppText.localized("検索とブラウザー")) {
                 Text(AppText.localized("カードブラウザーでは deck:、tag:、note:、flag:、is:due、is:new、is:review、prop:ivl>=10 などの検索式を使えます。"))
@@ -79,11 +86,25 @@ struct AppHelpView: View {
             Section(AppText.localized("同期とバックアップ")) {
                 Text(AppText.localized("AnkiWebアカウントまたは独自の同期サーバーでコレクションとメディアを同期できます。変更前にはローカルバックアップが自動作成されます。"))
             }
-            Section(AppText.localized("オンラインマニュアル")) {
+            Section(AppText.localized("オンラインマニュアルとFAQ")) {
                 Link(AppText.localized("AnkiDroid マニュアル"), destination: URL(string: "https://docs.ankidroid.org/")!)
                     .accessibilityIdentifier("help-ankidroid-manual")
                 Link(AppText.localized("Anki マニュアル"), destination: URL(string: "https://docs.ankiweb.net/")!)
                     .accessibilityIdentifier("help-anki-manual")
+                Link(AppText.localized("よくある質問（FAQ）"), destination: URL(string: "https://faqs.ankiweb.net/")!)
+                    .accessibilityIdentifier("help-anki-faq")
+            }
+            Section(AppText.localized("コミュニティと報告")) {
+                Link(AppText.localized("フォーラム"), destination: URL(string: "https://forums.ankiweb.net/")!)
+                    .accessibilityIdentifier("help-forum")
+                Link(AppText.localized("不具合を報告"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/issues")!)
+                    .accessibilityIdentifier("help-issue-report")
+            }
+            Section(AppText.localized("プライバシーと規約")) {
+                Link(AppText.localized("プライバシーポリシー"), destination: URL(string: "https://ankidroid.org/privacy.html")!)
+                    .accessibilityIdentifier("help-privacy-policy")
+                Link(AppText.localized("AnkiWeb 利用規約"), destination: URL(string: "https://ankiweb.net/account/terms")!)
+                    .accessibilityIdentifier("help-ankiweb-terms")
             }
         }
         .studyThemeSurface()
@@ -101,6 +122,16 @@ struct AppSupportView: View {
                 Link(AppText.localized("OpenCollective で AnkiDroid を寄付支援"), destination: URL(string: "https://opencollective.com/ankidroid")!)
                     .accessibilityIdentifier("support-ankidroid-donate")
             }
+            Section(AppText.localized("参加とフィードバック")) {
+                Link(AppText.localized("翻訳に協力"), destination: URL(string: "https://docs.ankidroid.org/contributing.html#translating")!)
+                    .accessibilityIdentifier("support-ankidroid-translate")
+                Link(AppText.localized("開発に参加"), destination: URL(string: "https://github.com/ankidroid/Anki-Android")!)
+                    .accessibilityIdentifier("support-ankidroid-development")
+                Link(AppText.localized("その他の貢献方法"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/wiki/Contributing")!)
+                    .accessibilityIdentifier("support-ankidroid-contributing")
+                Link(AppText.localized("フィードバックを送る"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/issues")!)
+                    .accessibilityIdentifier("support-ankidroid-feedback")
+            }
         }
         .studyThemeSurface()
         .navigationTitle(AppText.localized("AnkiDroidを支援"))
@@ -108,6 +139,9 @@ struct AppSupportView: View {
 }
 
 struct AppAboutView: View {
+    @State private var copiedDebugInfo = false
+    private let backendVersion = "26.09.3"
+    private let fsrsVersion = "6.6.2"
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0"
     }
@@ -116,6 +150,20 @@ struct AppAboutView: View {
     }
     private var commit: String {
         Bundle.main.infoDictionary?["AnkiPadSourceCommit"] as? String ?? "development"
+    }
+    private var osVersion: String {
+        UIDevice.current.systemName + " " + UIDevice.current.systemVersion
+    }
+    private var debugInfoText: String {
+        [
+            "AnkiPad: \(version) (\(build))",
+            "Source commit: \(commit)",
+            "Baseline: AnkiDroid v2.26.0alpha7",
+            "Anki backend: \(backendVersion)",
+            "FSRS: \(fsrsVersion)",
+            "OS: \(osVersion)",
+            "Language: \(AppText.language)"
+        ].joined(separator: "\n")
     }
     var body: some View {
         List {
@@ -126,6 +174,19 @@ struct AppAboutView: View {
                     .accessibilityIdentifier("about-commit")
                 LabeledContent(AppText.localized("対応ベースライン"), value: "AnkiDroid v2.26.0alpha7")
                     .accessibilityIdentifier("about-baseline")
+                LabeledContent(AppText.localized("Ankiバックエンド"), value: backendVersion)
+                    .accessibilityIdentifier("about-backend-version")
+                LabeledContent(AppText.localized("FSRS"), value: fsrsVersion)
+                    .accessibilityIdentifier("about-fsrs-version")
+                LabeledContent(AppText.localized("OSバージョン"), value: osVersion)
+                    .accessibilityIdentifier("about-os-version")
+                Button {
+                    UIPasteboard.general.string = debugInfoText
+                    copiedDebugInfo = true
+                } label: {
+                    Label(copiedDebugInfo ? AppText.localized("デバッグ情報をコピーしました") : AppText.localized("デバッグ情報をコピー"), systemImage: copiedDebugInfo ? "checkmark" : "doc.on.doc")
+                }
+                .accessibilityIdentifier("about-copy-debug-info")
             }
             Section {
                 NavigationLink(AppText.localized("ヘルプと使い方")) { AppHelpView() }

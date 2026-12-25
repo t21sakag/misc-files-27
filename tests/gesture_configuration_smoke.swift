@@ -74,13 +74,35 @@ import Foundation
         precondition(restoredTouch.action(x: 0, y: 0, revealed: true) == .none)
         precondition(restoredTouch.action(x: .nan, y: 0, revealed: false) == .none)
         precondition(restoredTouch.action(x: -0.1, y: 0, revealed: false) == .none)
+        touch.question["4"] = .replay
+        touch.applyFourZones(top: .hint, bottom: .showAnswer, left: .undo, right: .mark, revealed: false)
+        precondition(touch.question["0"] == .hint && touch.question["1"] == .hint && touch.question["2"] == .hint)
+        precondition(touch.question["6"] == .showAnswer && touch.question["7"] == .showAnswer && touch.question["8"] == .showAnswer)
+        precondition(touch.question["3"] == .undo && touch.question["5"] == .mark)
+        precondition(touch.question["4"] == .replay, "Center zone must remain untouched by 4-zone apply")
+        precondition(touch.answer["0"] == nil && touch.answer["8"] == .good, "Question 4-zone apply must not touch answer side")
+        let restoredFourZone = ReviewTouchConfiguration.load(try JSONEncoder().encode(touch))
+        precondition(restoredFourZone.action(x: 0.5, y: 0.5, revealed: false) == .replay)
+        precondition(restoredFourZone.action(x: 0.5, y: 0.1, revealed: false) == .hint)
+        precondition(restoredFourZone.action(x: 0.1, y: 0.5, revealed: false) == .undo)
+        precondition(restoredFourZone.action(x: 0.9, y: 0.5, revealed: false) == .mark)
+        precondition(restoredFourZone.action(x: 0.5, y: 0.9, revealed: false) == .showAnswer)
         var toolbar = ReviewToolbarConfiguration()
         toolbar.enabled = true
         toolbar.items = [ReviewToolbarItem(action: .user9), ReviewToolbarItem(action: .recordVoice)]
+        toolbar.replayPlacement = .menu
+        toolbar.whiteboardPlacement = .disabled
+        toolbar.undoPlacement = .always
         let restoredToolbar = ReviewToolbarConfiguration.load(try JSONEncoder().encode(toolbar))
         precondition(restoredToolbar.enabled)
         precondition(restoredToolbar.items.map(\.action) == [.user9, .recordVoice])
         precondition(restoredToolbar.items.map(\.id) == toolbar.items.map(\.id))
+        precondition(restoredToolbar.replayPlacement == .menu)
+        precondition(restoredToolbar.whiteboardPlacement == .disabled)
+        precondition(restoredToolbar.undoPlacement == .always)
+        let legacyToolbar = ReviewToolbarConfiguration.load(Data(#"{"enabled":true,"items":[]}"#.utf8))
+        precondition(legacyToolbar.enabled && legacyToolbar.replayPlacement == .always && legacyToolbar.whiteboardPlacement == .always && legacyToolbar.undoPlacement == .always,
+                     "Legacy toolbar JSON without placement fields must default to .always")
         toolbar.items.append(toolbar.items[0])
         let invalidToolbarData = try JSONEncoder().encode(toolbar)
         precondition(!ReviewToolbarConfiguration.load(invalidToolbarData).enabled)

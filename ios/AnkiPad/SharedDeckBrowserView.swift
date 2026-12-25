@@ -164,7 +164,10 @@ struct SharedDeckWebView: UIViewRepresentable {
         view.scrollView.backgroundColor = theme.nativeBackground
     }
     func updateUIView(_ view: WKWebView, context: Context) { applyTheme(view) }
-    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) { coordinator.cancel(); coordinator.dialogs.cancel(); view.stopLoading()
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        coordinator.stopObserving()
+        if coordinator.state.webView === view { coordinator.state.webView = nil }
+        coordinator.cancel(); coordinator.dialogs.cancel(); view.stopLoading()
         view.configuration.userContentController.removeScriptMessageHandler(forName: "sharedDeckStatus")
     }
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKDownloadDelegate, WKUIDelegate, WKScriptMessageHandler {
@@ -185,9 +188,16 @@ struct SharedDeckWebView: UIViewRepresentable {
         }
         private var historyObservation: NSKeyValueObservation?
         func observeHistory(_ view: WKWebView) {
-            historyObservation = view.observe(\.canGoBack, options: [.initial, .new]) { [weak state = self.state] view, _ in
-                DispatchQueue.main.async { state?.canGoBack = view.canGoBack }
+            historyObservation = view.observe(\.canGoBack, options: [.initial, .new]) { [weak state = self.state] observed, _ in
+                DispatchQueue.main.async {
+                    guard let state, state.webView === observed else { return }
+                    state.canGoBack = observed.canGoBack
+                }
             }
+        }
+        func stopObserving() {
+            historyObservation?.invalidate()
+            historyObservation = nil
         }
         private var destination: URL?
         // WebKit reports a frame-policy interruption when navigation becomes a
@@ -327,7 +337,10 @@ struct SharedDeckWebView: UIViewRepresentable {
             if webView.url != downloadNavigationURL { downloadNavigationURL = nil }
             state.loading = true
         }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { state.loading = false; state.canGoBack = webView.canGoBack }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            state.loading = false
+            if state.webView === webView { state.canGoBack = webView.canGoBack }
+        }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             state.loading = false
             record("navigation error " + (error as NSError).domain + ":" + String((error as NSError).code))

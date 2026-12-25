@@ -22,11 +22,16 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         }
         XCTAssertTrue(voice.waitForExistence(timeout: 20), app.debugDescription)
         voice.tap()
-        let panel = app.navigationBars["自分の声"]
-        XCTAssertTrue(panel.waitForExistence(timeout: 20), app.debugDescription)
-        XCTAssertTrue(app.buttons["録音を開始"].exists)
-        XCTAssertFalse(app.buttons["録音を再生"].exists)
-        panel.buttons["閉じる"].tap()
+        let voiceClose = app.buttons.matching(identifier: "voice-close")
+        let voiceRecord = app.buttons.matching(identifier: "voice-record")
+        let voiceReplay = app.buttons.matching(identifier: "voice-replay")
+        guard let record = waitForTestControl(voiceRecord, in: app, purpose: .observation) else { return }
+        XCTAssertEqual(record.label, "録音を開始")
+        XCTAssertEqual(voiceReplay.count, 0)
+        tapTestControl(voiceClose, in: app, keyboard: .keep)
+        guard requireTestCondition("Voice bar closes cleanly", in: app, condition: {
+            voiceClose.count == 0
+        }) else { return }
         XCTAssertTrue(options.waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["reveal"].exists)
         XCTAssertTrue(web.staticTexts["AnkiDroid API metadata verified"].exists)

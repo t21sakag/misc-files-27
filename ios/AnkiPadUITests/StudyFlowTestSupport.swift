@@ -111,23 +111,36 @@ class StudyFlowTestSupport: XCTestCase {
     func completeTestReminderSave(in app: XCUIApplication) {
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "許可"]))
-        let reminder = app.navigationBars["学習リマインダー"]
-        let settings = app.navigationBars["設定"]
+        let form = app.collectionViews["reminder-form"], list = app.collectionViews["reminder-list"]
         guard requireTestCondition("Reminder permission prompt or save outcome", in: app,
                                    failureContext: { system.debugDescription }, condition: {
             allow.count > 0 || app.alerts.count > 0
-                || (!reminder.exists && settings.exists)
+                || (!form.exists && list.exists)
         }) else { return }
         if allow.count > 0 {
             tapTestControl(allow, in: system, keyboard: .keep)
         }
         guard requireTestCondition("Reminder save outcome after authorization", in: app,
                                    failureContext: { system.debugDescription }, condition: {
-            app.alerts.count > 0 || (!reminder.exists && settings.exists)
+            app.alerts.count > 0 || (!form.exists && list.exists)
         }) else { return }
         XCTAssertEqual(app.alerts.count, 0, reminderFailureContext(app))
-        XCTAssertFalse(reminder.exists, reminderFailureContext(app))
-        XCTAssertTrue(settings.exists, reminderFailureContext(app))
+        XCTAssertFalse(form.exists, reminderFailureContext(app))
+        XCTAssertTrue(list.exists, reminderFailureContext(app))
+        // The list of reminders is one level below the settings.
+        tapTestControl(app.navigationBars["学習リマインダー"].buttons.matching(NSPredicate(format: "label == %@", "設定")), in: app)
+        requireTestCondition("Settings are foreground after leaving reminders", in: app) {
+            !list.exists && app.navigationBars["設定"].exists
+        }
+    }
+
+    /// The settings link opens the list. Edit its only reminder, or add the first one.
+    func openTestReminderForm(in app: XCUIApplication) {
+        let list = app.collectionViews["reminder-list"], form = app.collectionViews["reminder-form"]
+        let rows = list.buttons.matching(identifier: "reminder-row-0"), add = list.buttons.matching(identifier: "reminder-add")
+        guard requireTestCondition("Reminder list is foreground", in: app, condition: { list.isHittable && add.count == 1 && add.element.isEnabled }) else { return }
+        tapTestControl(rows.count == 1 ? rows : add, in: app)
+        requireTestCondition("Reminder form is foreground", in: app) { form.isHittable }
     }
 
     enum TestKeyboardPolicy { case keep, dismiss }

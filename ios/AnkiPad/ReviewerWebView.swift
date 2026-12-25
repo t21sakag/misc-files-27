@@ -65,6 +65,12 @@ struct ReviewerWebView: UIViewRepresentable {
     var scriptDialogChanged: ((Bool) -> Void)? = nil
     var swipeHandler: ((Double, Double) -> Void)? = nil
     var tapHandler: ((Double, Double) -> Void)? = nil
+    var openSpeechVoices: (() -> Void)? = nil
+    private func applyInspectable(_ view: WKWebView) {
+        if #available(iOS 16.4, *) {
+            view.isInspectable = UserDefaults.standard.bool(forKey: "debugWebViewInspectable")
+        }
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -92,6 +98,7 @@ struct ReviewerWebView: UIViewRepresentable {
         }
         #endif
         let view = WKWebView(frame: .zero, configuration: configuration)
+        applyInspectable(view)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator.dialogs
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.reviewPanEnded(_:)))
@@ -107,9 +114,11 @@ struct ReviewerWebView: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: WKWebView, context: Context) {
+        applyInspectable(view)
         view.pageZoom = reviewZoom
         context.coordinator.swipeHandler = swipeHandler
         context.coordinator.tapHandler = tapHandler
+        context.coordinator.openSpeechVoices = openSpeechVoices
         context.coordinator.dialogs.presentedChanged = scriptDialogChanged
         context.coordinator.playTag = playTag
         context.coordinator.cardID = cardID
@@ -142,7 +151,9 @@ struct ReviewerWebView: UIViewRepresentable {
         context.coordinator.loaded = key
         if !canReveal { context.coordinator.tapToken = UUID().uuidString }
         let audioLabel = NSRegularExpression.escapedTemplate(for: TypedAnswerMarkup.escape(AppText.localized("音声を再生")))
+        let voicesLabel = NSRegularExpression.escapedTemplate(for: TypedAnswerMarkup.escape(AppText.localized("読み上げ音声を表示")))
         var content = "<script>window.__ankiPadTapToken='" + context.coordinator.tapToken + "';</script>" + (stableReveal ?? html).replacingOccurrences(of: #"\[anki:play:([qa]):([0-9]+)\]"#, with: #"<a href="ankiplay://$1/$2" aria-label="\#(audioLabel)">▶︎</a>"#, options: .regularExpression)
+        content = content.replacingOccurrences(of: #"\{\{\s*tts-voices\s*:[^}]*\}\}|\[anki:tts-voices\]"#, with: #"<a href="ankittsvoices://open">\#(voicesLabel)</a>"#, options: .regularExpression)
         if hideAudioButtons { content = content.replacingOccurrences(of: #"<a href="ankiplay://[^"]+"[^>]*>.*?</a>"#, with: "", options: .regularExpression) }
         if !answer, let typing {
             let answerLabel = TypedAnswerMarkup.escape(AppText.localized("解答を入力"))
@@ -316,6 +327,7 @@ struct ReviewerWebView: UIViewRepresentable {
         weak var reviewPan: UIPanGestureRecognizer?
         var swipeHandler: ((Double, Double) -> Void)?
         var tapHandler: ((Double, Double) -> Void)?
+        var openSpeechVoices: (() -> Void)?
         var tapToken = ""
         private var panStart: (offset: CGPoint, time: TimeInterval)?
         @objc func reviewPanEnded(_ gesture: UIPanGestureRecognizer) {
@@ -520,6 +532,11 @@ struct ReviewerWebView: UIViewRepresentable {
             guard let url = action.request.url else { decisionHandler(.cancel); return }
             if url.scheme == "ankiplay", let index = Int(url.lastPathComponent), let side = url.host {
                 if action.sourceFrame.isMainFrame { playTag?(side == "a", index) }
+                decisionHandler(.cancel)
+                return
+            }
+            if url.scheme == "ankittsvoices" {
+                if action.sourceFrame.isMainFrame { openSpeechVoices?() }
                 decisionHandler(.cancel)
                 return
             }

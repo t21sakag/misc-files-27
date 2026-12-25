@@ -21,6 +21,7 @@ final class ReminderFlowTests: ReminderFlowTestSupport {
         openReminderSettings(in: app)
         setReminderSwitch("reminder-enabled", enabled: true, in: app, searchUpward: false)
         setReminderSwitch("reminder-sound", enabled: false, in: app, searchUpward: false)
+        changeReminderMinimum(increment: false, expected: 0, in: app) // Repeating reminders have no condition.
         for day in 3...7 { setReminderSwitch("reminder-weekday-\(day)", enabled: false, in: app) }
         saveReminderSettings(in: app)
         openReminderSettings(in: app)

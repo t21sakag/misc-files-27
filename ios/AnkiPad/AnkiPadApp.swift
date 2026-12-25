@@ -45,6 +45,37 @@ struct AnkiPadApp: App {
     }
 }
 
+struct StudyCongratsInfo: Equatable {
+    let learnRemaining: Int
+    let secsUntilNextLearn: Int
+    let reviewRemaining: Bool
+    let newRemaining: Bool
+    let haveSchedBuried: Bool
+    let haveUserBuried: Bool
+    let isFilteredDeck: Bool
+    let deckDescription: String
+    var haveBuried: Bool { haveSchedBuried || haveUserBuried }
+    var hasNextLearn: Bool { secsUntilNextLearn < 86_400 }
+    init(response: [String: Any]) {
+        let learn = response["learnRemaining"] as? Int ?? 0
+        learnRemaining = learn
+        secsUntilNextLearn = response["secsUntilNextLearn"] as? Int ?? (learn > 0 ? 0 : 86_400)
+        reviewRemaining = response["reviewRemaining"] as? Bool ?? false
+        newRemaining = response["newRemaining"] as? Bool ?? false
+        haveSchedBuried = response["haveSchedBuried"] as? Bool ?? false
+        haveUserBuried = response["haveUserBuried"] as? Bool ?? false
+        isFilteredDeck = response["isFilteredDeck"] as? Bool ?? false
+        deckDescription = response["deckDescription"] as? String ?? ""
+    }
+    var plainDescription: String {
+        guard !deckDescription.isEmpty else { return "" }
+        let stripped = deckDescription
+            .replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        return stripped.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 @MainActor final class StudyModel: ObservableObject {
     @Published var engine = Engine()
     let profileStore: ProfileRegistryStore = {
@@ -83,7 +114,30 @@ struct AnkiPadApp: App {
     @Published var answerOverride: String?
     @Published var autoAdvance = false
     @Published var reviewDisplayMode = ReviewDisplayMode(rawValue: UserDefaults.standard.integer(forKey: "reviewDisplayMode")) ?? .buttonsAndMenu {
-        didSet { UserDefaults.standard.set(reviewDisplayMode.rawValue, forKey: "reviewDisplayMode") }
+        didSet {
+            UserDefaults.standard.set(reviewDisplayMode.rawValue, forKey: "reviewDisplayMode")
+            clearTemporaryFullscreenReveal()
+        }
+    }
+    @Published var fullscreenControlsTemporarilyRevealed = false
+    private var fullscreenRevealTask: Task<Void, Never>?
+    var effectiveReviewDisplayMode: ReviewDisplayMode {
+        fullscreenControlsTemporarilyRevealed ? .buttonsAndMenu : reviewDisplayMode
+    }
+    func revealFullscreenControlsTemporarily() {
+        guard reviewDisplayMode.isFullscreen else { return }
+        fullscreenControlsTemporarilyRevealed = true
+        fullscreenRevealTask?.cancel()
+        fullscreenRevealTask = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 10_000_000_000) }
+            catch { return }
+            self?.fullscreenControlsTemporarilyRevealed = false
+        }
+    }
+    private func clearTemporaryFullscreenReveal() {
+        fullscreenRevealTask?.cancel()
+        fullscreenRevealTask = nil
+        if fullscreenControlsTemporarilyRevealed { fullscreenControlsTemporarilyRevealed = false }
     }
     @Published var showReviewTopbar = UserDefaults.standard.object(forKey: "showReviewTopbar") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showReviewTopbar, forKey: "showReviewTopbar") }
@@ -118,6 +172,7 @@ struct AnkiPadApp: App {
     @Published var cardDialogPresented = false
     @Published var error: String?
     @Published var finished = false
+    @Published var congratsInfo: StudyCongratsInfo?
     @Published var account: SyncCredentials?
     @Published var showingAccount = false
     @Published var showingBrowser = false
@@ -504,7 +559,7 @@ struct AnkiPadApp: App {
     }
     func resumeReviewInteraction() {
         guard reviewSceneActive, !reviewingInteractionBlocked else { return }
-        if card != nil { UIApplication.shared.isIdleTimerDisabled = UserDefaults.standard.object(forKey: "keepScreenOn") as? Bool ?? true }
+        UIApplication.shared.isIdleTimerDisabled = card != nil && UserDefaults.standard.bool(forKey: "keepScreenOn")
         if let paused = interactionPauseStarted { pausedReviewSeconds += Date().timeIntervalSince(paused); interactionPauseStarted = nil }
         if pendingQuestionAudio, !revealed, let card {
             pendingQuestionAudio = false
@@ -592,12 +647,12 @@ struct AnkiPadApp: App {
         }
     }
     func stopCardAudioForRecognition() { cancelSpeechPlayback(); cardSpeech.stop() }
-    func showCardToast(_ text: String, short: Bool) {
+    func showCardToast(_ text: String, short: Bool, durationNanoseconds: UInt64? = nil) {
         toastTask?.cancel()
         cardToast = text
         UIAccessibility.post(notification: .announcement, argument: text)
         toastTask = Task {
-            do { try await Task.sleep(nanoseconds: short ? 2_000_000_000 : 3_500_000_000) }
+            do { try await Task.sleep(nanoseconds: durationNanoseconds ?? (short ? 2_000_000_000 : 3_500_000_000)) }
             catch { return }
             cardToast = nil
         }
@@ -673,7 +728,13 @@ struct AnkiPadApp: App {
             self.decks = try await self.engine.decks()
         }
     }
-    func refresh() { run { self.decks = try await self.engine.decks() } }
+    func refresh() {
+        run {
+            self.decks = try await self.engine.decks()
+            // The engine decides whether the configured interval has passed.
+            try await self.engine.backup(force: false)
+        }
+    }
     func select(_ deck: Deck) {
         run { try await self.startReview(deck) }
     }
@@ -685,6 +746,8 @@ struct AnkiPadApp: App {
         autoAdvance = false // Each study session starts with automatic advance off.
         showingReviewVoice = reviewVoiceBarKey.map { UserDefaults.standard.bool(forKey: $0) } ?? false
         reviewButtonTiming = ReviewButtonTiming()
+        clearTemporaryFullscreenReveal()
+        congratsInfo = nil
         timebox.start(now: ProcessInfo.processInfo.systemUptime)
         timeboxReport = nil
         try await loadNext()
@@ -703,16 +766,23 @@ struct AnkiPadApp: App {
         typedAnswer = ""
         answerOverride = nil
         finished = false
+        congratsInfo = nil
+        clearTemporaryFullscreenReveal()
         card = try await engine.next()
         schedulerReady = card?.customScheduling.isEmpty ?? true
         started = Date()
-        UIApplication.shared.isIdleTimerDisabled = UserDefaults.standard.object(forKey: "keepScreenOn") as? Bool ?? true
+        UIApplication.shared.isIdleTimerDisabled = card != nil && UserDefaults.standard.bool(forKey: "keepScreenOn")
         stoppedAt = nil
         pausedReviewSeconds = 0
         interactionPauseStarted = reviewingInteractionBlocked && card != nil ? Date() : nil
         pendingQuestionAudio = false
         finished = card == nil
-        if card == nil { UIApplication.shared.isIdleTimerDisabled = false }
+        if card == nil {
+            UIApplication.shared.isIdleTimerDisabled = false
+            if let response = try? await engine.call("SchedulerService.CongratsInfo") {
+                congratsInfo = StudyCongratsInfo(response: response)
+            }
+        }
         prepareVoiceSpeechContexts()
         if let card {
             if reviewingInteractionBlocked { pendingQuestionAudio = card.options.autoplay }
@@ -743,6 +813,12 @@ struct AnkiPadApp: App {
             let preferences = try await self.engine.preferences()
             let seconds = (preferences["reviewing"] as? [String: Any])?["timeLimitSecs"] as? Int ?? 0
             try await self.engine.answer(card, rating: rating, elapsed: self.elapsed())
+            if UserDefaults.standard.object(forKey: "showAnswerFeedback") as? Bool ?? true {
+                let labels = [AppText.localized("もう一度"), AppText.localized("難しい"), AppText.localized("普通"), AppText.localized("簡単")]
+                if labels.indices.contains(rating) {
+                    self.showCardToast(labels[rating], short: true, durationNanoseconds: 1_000_000_000)
+                }
+            }
             self.previousCardID = card.id
             self.timeboxReport = self.timebox.recordAnswer(limitSeconds: seconds, now: ProcessInfo.processInfo.systemUptime)
             try await self.loadNext()
@@ -881,6 +957,9 @@ struct AnkiPadApp: App {
         selected = nil
         pendingQuestionAudio = false
         card = nil
+        finished = false
+        congratsInfo = nil
+        clearTemporaryFullscreenReveal()
         autoTask?.cancel()
         UIApplication.shared.isIdleTimerDisabled = false
         run {

@@ -12,11 +12,11 @@ extension StudyModel {
             do {
                 try await Task.sleep(nanoseconds: 300_000_000)
                 guard currentProfileID == profile.id, !busy, !showingSettings, !showingProfiles else { return }
-                let config = try ReviewReminderStore.load(profileID: profile.id)
-                guard config.enabled, config.conditional else { return }
+                let configs = try ReviewReminderStore.load(profileID: profile.id)
+                guard configs.contains(where: { $0.enabled && $0.conditional }) else { return }
                 let lease = UIApplication.shared.beginBackgroundTask(withName: "Refresh reminders") { Task { @MainActor in if self.reminderRefreshGeneration == generation { self.reminderRefreshTask?.cancel() } } }
                 defer { if lease != .invalid { UIApplication.shared.endBackgroundTask(lease) } }
-                try await ReviewReminderStore.save(config, profile: profile, engine: engine, requestPermission: false)
+                try await ReviewReminderStore.save(configs, profile: profile, engine: engine, requestPermission: false)
                 if currentProfileID == profile.id, reminderRefreshGeneration == generation {
                     reminderUpdateError = nil
                     #if DEBUG

@@ -12,9 +12,33 @@ struct AccountView: View {
     @State private var importingCertificate = false
     @State private var certificateSummary = CustomSyncCertificateStore.summary()
     @State private var certificateError: String?
+    @State private var serverStatus: SyncServerStatus?
+    @State private var serverStatusError: String?
+    @State private var checkingServerStatus = false
+    @State private var loadedEndpoint = false
     private var valid: Bool {
         !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty &&
         (!customServer || (["https", "http"].contains(URL(string: endpoint)?.scheme ?? "") && URL(string: endpoint)?.host != nil))
+    }
+    private func hasCustomEndpoint(_ account: SyncCredentials) -> Bool {
+        !(account.endpoint?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+    @ViewBuilder private var certificateControls: some View {
+        if let certificateSummary {
+            LabeledContent(AppText.localized("登録した証明書"), value: certificateSummary)
+                .accessibilityIdentifier("custom-server-certificate-summary")
+            Button(AppText.localized("証明書を削除"), role: .destructive) {
+                CustomSyncCertificateStore.clear()
+                self.certificateSummary = nil
+            }.accessibilityIdentifier("custom-server-certificate-remove")
+        }
+        Button(AppText.localized("自己署名・独自CA証明書を選択"), systemImage: "lock.doc") {
+            importingCertificate = true
+        }.accessibilityIdentifier("custom-server-certificate")
+        if let certificateError {
+            Text(certificateError).font(.caption).foregroundStyle(.red)
+                .accessibilityIdentifier("custom-server-certificate-error")
+        }
     }
     var body: some View {
         NavigationStack {
@@ -22,9 +46,47 @@ struct AccountView: View {
                 if let account = model.account {
                     Section(AppText.localized("AnkiWebアカウント")) {
                         Text(account.username)
+                        LabeledContent(AppText.localized("接続先サーバー"), value: account.endpoint?.isEmpty == false ? account.endpoint! : "AnkiWeb")
+                            .accessibilityIdentifier("account-sync-endpoint")
+                        Text(AppText.localized("接続先サーバーを変更する場合は、一度ログアウトして再度ログインしてください。"))
+                            .font(.caption).foregroundStyle(.secondary)
                         if let date = model.lastSync { LabeledContent(AppText.localized("最終同期"), value: date.formatted()) }
+                        if let serverStatus {
+                            LabeledContent(AppText.localized("サーバーの同期状態"), value: serverStatus.title)
+                                .accessibilityIdentifier("account-sync-server-status")
+                        }
+                        if let serverStatusError {
+                            Text(serverStatusError).font(.caption).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("account-sync-server-status-error")
+                        }
+                        Button {
+                            checkingServerStatus = true
+                            serverStatusError = nil
+                            Task {
+                                defer { checkingServerStatus = false }
+                                do { serverStatus = try await model.checkSyncServerStatus() }
+                                catch { serverStatusError = error.localizedDescription }
+                            }
+                        } label: {
+                            HStack {
+                                Text(AppText.localized("サーバーの状態を確認"))
+                                if checkingServerStatus { Spacer(); ProgressView() }
+                            }
+                        }
+                        .disabled(model.busy || checkingServerStatus)
+                        .accessibilityIdentifier("account-check-server-status")
                         Button(AppText.localized("今すぐ同期")) { dismiss(); model.synchronize() }.disabled(model.busy)
-                        Button(AppText.localized("ログアウト"), role: .destructive) { model.logout() }.accessibilityIdentifier("logout").disabled(model.busy)
+                        Button(AppText.localized("ログアウト"), role: .destructive) {
+                            endpoint = account.endpoint ?? model.lastCustomSyncEndpoint()
+                            serverStatus = nil
+                            serverStatusError = nil
+                            model.logout()
+                        }.accessibilityIdentifier("logout").disabled(model.busy)
+                    }
+                    if hasCustomEndpoint(account) {
+                        Section(AppText.localized("独自同期サーバーの証明書")) {
+                            certificateControls
+                        }
                     }
                 } else {
                     Section(AppText.localized("AnkiWebにログイン")) {
@@ -36,8 +98,10 @@ struct AccountView: View {
                         Button(AppText.localized("ログインして同期")) {
                             let submittedPassword = password
                             password = ""
+                            let targetEndpoint = customServer ? endpoint : nil
+                            if let targetEndpoint { model.rememberCustomSyncEndpoint(targetEndpoint) }
                             model.login(username: username.trimmingCharacters(in: .whitespacesAndNewlines),
-                                password: submittedPassword, endpoint: customServer ? endpoint : nil)
+                                password: submittedPassword, endpoint: targetEndpoint)
                         }.disabled(!valid || model.busy).accessibilityIdentifier("login-submit")
                         if model.isSyncing { ProgressView(model.syncStatus) }
                         Link(AppText.localized("AnkiWebのアカウントを作成"), destination: URL(string: "https://ankiweb.net/account/register")!)
@@ -51,21 +115,7 @@ struct AccountView: View {
                         if customServer {
                             TextField("https://server.example/", text: $endpoint)
                                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("custom-server-endpoint")
-                            if let certificateSummary {
-                                LabeledContent(AppText.localized("登録した証明書"), value: certificateSummary)
-                                    .accessibilityIdentifier("custom-server-certificate-summary")
-                                Button(AppText.localized("証明書を削除"), role: .destructive) {
-                                    CustomSyncCertificateStore.clear()
-                                    self.certificateSummary = nil
-                                }.accessibilityIdentifier("custom-server-certificate-remove")
-                            }
-                            Button(AppText.localized("自己署名・独自CA証明書を選択"), systemImage: "lock.doc") {
-                                importingCertificate = true
-                            }.accessibilityIdentifier("custom-server-certificate")
-                            if let certificateError {
-                                Text(certificateError).font(.caption).foregroundStyle(.red)
-                                    .accessibilityIdentifier("custom-server-certificate-error")
-                            }
+                            certificateControls
                         }
                     }
                     Section {
@@ -80,6 +130,15 @@ struct AccountView: View {
             .studyThemeSurface().navigationTitle("AnkiWeb")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(model.busy ? AppText.localized("中止") : AppText.localized("閉じる")) { password = ""; if model.busy { model.cancelSync() } else { dismiss() } } } }
             .interactiveDismissDisabled(model.busy)
+            .onAppear {
+                if !loadedEndpoint {
+                    loadedEndpoint = true
+                    if endpoint.isEmpty { endpoint = model.lastCustomSyncEndpoint() }
+                    if let currentEndpoint = model.account?.endpoint, !currentEndpoint.isEmpty {
+                        model.rememberCustomSyncEndpoint(currentEndpoint)
+                    }
+                }
+            }
             .onChange(of: customServer) { _, _ in traceAccountInput("server.changed") }
             .onChange(of: model.busy) { _, _ in traceAccountInput("busy.changed") }
             .overlay(alignment: .bottom) {

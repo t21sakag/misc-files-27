@@ -38,7 +38,7 @@ struct SettingsView: View {
     @State private var removeAnimations = UserDefaults.standard.bool(forKey: "safeDisplay")
     @State private var deckBackgroundChange = DeckBackgroundChange.unchanged
     @State private var reviewZoom: Double = UserDefaults.standard.object(forKey: "reviewZoom") as? Double ?? 1.0
-    @State private var keepScreenOn: Bool = UserDefaults.standard.object(forKey: "keepScreenOn") as? Bool ?? true
+    @State private var keepScreenOn: Bool = UserDefaults.standard.bool(forKey: "keepScreenOn")
     @State private var gestureConfiguration = ReviewGestureConfiguration.load()
     @State private var keyboardConfiguration = ReviewKeyboardConfiguration.load()
     @State private var previewKeyboardConfiguration = PreviewKeyboardConfiguration.load()
@@ -49,10 +49,12 @@ struct SettingsView: View {
     @State private var keepWhiteboard: Bool = UserDefaults.standard.object(forKey: "keepWhiteboard") as? Bool ?? false
     @State private var newlineReplace: Bool = UserDefaults.standard.object(forKey: "noteEditorNewlineReplace") as? Bool ?? true
     @State private var enableExternalAPI: Bool = ExternalAPIPreferences.isEnabled()
-    @State private var navigationDrawerGesture: Bool = UserDefaults.standard.object(forKey: "navDrawerGesture") as? Bool ?? true
-    @State private var reviewerFrameStyle = ReviewerFrameStyle(rawValue: UserDefaults.standard.string(forKey: "reviewerFrameStyle") ?? "none") ?? .none
+    @State private var navigationDrawerSwipeAnywhere: Bool = UserDefaults.standard.bool(forKey: "navigationDrawerSwipeAnywhere")
+    @State private var reviewerFrameStyle = ReviewerFrameStyle.resolve(UserDefaults.standard.string(forKey: "reviewerFrameStyle"))
     @State private var hideSystemBars: Bool = UserDefaults.standard.bool(forKey: "hideSystemBarsInReview")
-    @State private var showAnswerFeedback: Bool = UserDefaults.standard.bool(forKey: "showAnswerFeedback")
+    @State private var hideHomeIndicator: Bool = UserDefaults.standard.bool(forKey: "hideHomeIndicatorInReview")
+    @State private var debugWebViewInspectable: Bool = UserDefaults.standard.bool(forKey: "debugWebViewInspectable")
+    @State private var showAnswerFeedback: Bool = UserDefaults.standard.object(forKey: "showAnswerFeedback") as? Bool ?? true
     @State private var reviewerToolbarPosition = ReviewerToolbarPosition(rawValue: UserDefaults.standard.string(forKey: "reviewerToolbarPosition") ?? "top") ?? .top
     @State private var hideHardAndEasy: Bool = UserDefaults.standard.bool(forKey: "hideHardAndEasyButtons")
     @State private var showBottomNavigationBar: Bool = UserDefaults.standard.bool(forKey: "showBottomNavigationBar")
@@ -90,7 +92,7 @@ struct SettingsView: View {
                             .disabled(busy || model.isSyncing).accessibilityIdentifier("sync-force-one-way")
                     }
                     Section(AppText.localized("学習時間")) {
-                        Stepper(AppText.localized("学習の区切り: \(timeboxMinutes.wrappedValue)分（0で無効）"), value: timeboxMinutes, in: 0...120)
+                        Stepper(AppText.localized("学習の区切り: \(timeboxMinutes.wrappedValue)分（0で無効）"), value: timeboxMinutes, in: 0...999)
                             .accessibilityIdentifier("timebox-limit")
                         Text(AppText.localized("指定時間を過ぎてカードに回答したときに、回答枚数を知らせます。続行か終了を選べます。"))
                             .font(.caption).foregroundStyle(.secondary)
@@ -126,7 +128,7 @@ struct SettingsView: View {
                         NavigationLink(AppText.localized("デッキ一覧の背景")) {
                             DeckBackgroundSettingsView(root: model.engine.root, change: $deckBackgroundChange)
                         }.accessibilityIdentifier("deck-background-open")
-                        VStack(alignment: .leading) { Text(AppText.localized("カードの拡大率: \(String(Int(reviewZoom * 100)) + "%")")); Slider(value: $reviewZoom, in: 0.5...2.5, step: 0.05) }
+                        VStack(alignment: .leading) { Text(AppText.localized("カードの拡大率: \(String(Int((reviewZoom * 100).rounded())) + "%")")); Slider(value: $reviewZoom, in: 0.1...3.0, step: 0.1) }
                         Stepper(AppText.localized("画像の拡大率: \(String(imageZoom) + "%")"), value: $imageZoom, in: 50...300, step: 10)
                             .accessibilityIdentifier("image-zoom")
                         Toggle(AppText.localized("カード内容を上下の中央に表示"), isOn: $centerVertically).accessibilityIdentifier("center-vertically")
@@ -199,7 +201,7 @@ struct SettingsView: View {
                         Toggle(AppText.localized("画像をPNGで取り込む"), isOn: boolean("editing", "pasteImagesAsPng"))
                     }
                     Section { NavigationLink(AppText.localized("ライセンスとソース")) { OpenSourceLicensesView() } }
-                    Section { NavigationLink(AppText.localized("学習リマインダー")) { ReviewReminderSettingsView(profile: model.currentProfile, engine: model.engine, decks: model.decks) }.accessibilityIdentifier("reminder-open") }
+                    Section { NavigationLink(AppText.localized("学習リマインダー")) { ReviewReminderSettingsView(model: model) }.accessibilityIdentifier("reminder-open") }
                     Section(AppText.localized("カードのJavaScript権限")) {
                         Toggle(AppText.localized("テンプレートからマイク録音を許可"), isOn: $allowTemplateAudioRecording).accessibilityIdentifier("allow-template-audio-recording")
                         Text(AppText.localized("有効にして保存すると、iPadOSのマイク許可も確認します。カメラへのアクセスは許可しません。"))
@@ -230,12 +232,18 @@ struct SettingsView: View {
                                 ForEach(ReviewerToolbarPosition.allCases) { Text($0.title).tag($0) }
                             }.accessibilityIdentifier("reviewer-toolbar-position").labelsHidden().pickerStyle(.menu)
                         }
-                        Toggle(AppText.localized("全画面学習時にステータスバーも隠す"), isOn: $hideSystemBars).accessibilityIdentifier("hide-system-bars")
+                        Toggle(AppText.localized("学習中にステータスバーを隠す"), isOn: $hideSystemBars).accessibilityIdentifier("hide-system-bars")
+                        Toggle(AppText.localized("ホームインジケーターを隠す"), isOn: $hideHomeIndicator).accessibilityIdentifier("hide-home-indicator")
                         Toggle(AppText.localized("解答評価時にフィードバックを表示"), isOn: $showAnswerFeedback).accessibilityIdentifier("show-answer-feedback")
                         Toggle(AppText.localized("「難しい」「簡単」ボタンを隠す"), isOn: $hideHardAndEasy).accessibilityIdentifier("hide-hard-and-easy")
                         Toggle(AppText.localized("プレーンテキスト編集時の改行をHTMLの改行に置換"), isOn: $newlineReplace).accessibilityIdentifier("note-newline-replace")
-                        Toggle(AppText.localized("画面端スワイプでナビゲーションを開く"), isOn: $navigationDrawerGesture).accessibilityIdentifier("nav-drawer-gesture")
-                        Toggle(AppText.localized("外部連携URL・カードAPIを有効にする"), isOn: $enableExternalAPI).accessibilityIdentifier("enable-external-api")
+                        Toggle(AppText.localized("画面のどこからでもナビゲーションを開く"), isOn: $navigationDrawerSwipeAnywhere).accessibilityIdentifier("nav-drawer-gesture")
+                        Text(AppText.localized("オフでも画面の左端から右へスワイプするとナビゲーションを開けます。"))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Toggle(AppText.localized("外部連携URLを有効にする"), isOn: $enableExternalAPI).accessibilityIdentifier("enable-external-api")
+                        Toggle(AppText.localized("HTML/JavaScriptのデバッグ"), isOn: $debugWebViewInspectable).accessibilityIdentifier("debug-webview-inspectable")
+                        Text(AppText.localized("有効にすると、SafariのWebインスペクタで学習カードのHTML/JavaScriptを調べられます。"))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Section(AppText.localized("画面レイアウトの実験的機能")) {
                         Toggle(AppText.localized("下部ナビゲーションバーを表示"), isOn: $showBottomNavigationBar).accessibilityIdentifier("dev-bottom-nav")
@@ -314,9 +322,11 @@ struct SettingsView: View {
                             UserDefaults.standard.set(removeAnimations, forKey: "safeDisplay")
                             UserDefaults.standard.set(newlineReplace, forKey: "noteEditorNewlineReplace")
                             ExternalAPIPreferences.setEnabled(enableExternalAPI)
-                            UserDefaults.standard.set(navigationDrawerGesture, forKey: "navDrawerGesture")
+                            UserDefaults.standard.set(navigationDrawerSwipeAnywhere, forKey: "navigationDrawerSwipeAnywhere")
                             UserDefaults.standard.set(reviewerFrameStyle.rawValue, forKey: "reviewerFrameStyle")
                             UserDefaults.standard.set(hideSystemBars, forKey: "hideSystemBarsInReview")
+                            UserDefaults.standard.set(hideHomeIndicator, forKey: "hideHomeIndicatorInReview")
+                            UserDefaults.standard.set(debugWebViewInspectable, forKey: "debugWebViewInspectable")
                             UserDefaults.standard.set(showAnswerFeedback, forKey: "showAnswerFeedback")
                             UserDefaults.standard.set(reviewerToolbarPosition.rawValue, forKey: "reviewerToolbarPosition")
                             UserDefaults.standard.set(hideHardAndEasy, forKey: "hideHardAndEasyButtons")

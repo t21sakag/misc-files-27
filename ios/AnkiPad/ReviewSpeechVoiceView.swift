@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ReviewSpeechVoiceView: View {
     @ObservedObject var model: StudyModel
@@ -6,6 +7,9 @@ struct ReviewSpeechVoiceView: View {
     @State private var choice: ReviewSpeechChoice
     @State private var query = ""
     @State private var error: String?
+    @State private var confirmingResetAll = false
+    @State private var statusMessage: String?
+    @State private var statusTask: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
     init(model: StudyModel, request: ReviewSpeechRequest) {
         self.model = model; self.request = request
@@ -15,11 +19,42 @@ struct ReviewSpeechVoiceView: View {
         request.voices.filter { query.isEmpty || $0.name.localizedStandardContains(query) || $0.language.localizedStandardContains(query) }
             .sorted { ($0.language, $0.name, $0.id) < ($1.language, $1.name, $1.id) }
     }
-    private func row(_ value: ReviewSpeechChoice, title: String, id: String) -> some View {
-        Button { searchFocused = false; model.audio.stop(); choice = value } label: {
-            HStack { Text(title).foregroundStyle(.primary); Spacer(); if value == choice { Image(systemName: "checkmark") } }
-                .frame(maxWidth: .infinity).contentShape(Rectangle())
-        }.buttonStyle(.borderless).accessibilityIdentifier("speech-choice-" + id).accessibilityValue(choice == value ? AppText.localized("選択中") : "")
+    private func showStatus(_ message: String) {
+        statusTask?.cancel()
+        statusMessage = message
+        UIAccessibility.post(notification: .announcement, argument: message)
+        statusTask = Task {
+            do { try await Task.sleep(nanoseconds: 2_500_000_000) }
+            catch { return }
+            statusMessage = nil
+        }
+    }
+    private func copyTemplateVoiceName(_ voice: InstalledSpeechVoice) {
+        UIPasteboard.general.string = voice.id
+        showStatus(AppText.localized("テンプレート用の音声名をコピーしました。"))
+    }
+    private func row(_ value: ReviewSpeechChoice, title: String, id: String, copyVoice: InstalledSpeechVoice? = nil) -> some View {
+        HStack {
+            Button { searchFocused = false; model.audio.stop(); choice = value } label: {
+                HStack { Text(title).foregroundStyle(.primary); Spacer(); if value == choice { Image(systemName: "checkmark") } }
+                    .frame(maxWidth: .infinity).contentShape(Rectangle())
+            }.buttonStyle(.borderless).accessibilityIdentifier("speech-choice-" + id).accessibilityValue(choice == value ? AppText.localized("選択中") : "")
+            if let copyVoice {
+                Button { copyTemplateVoiceName(copyVoice) } label: {
+                    Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(AppText.localized("テンプレート用の名前をコピー"))
+                .accessibilityIdentifier("speech-copy-voice-" + copyVoice.id)
+            }
+        }
+        .contextMenu {
+            if let copyVoice {
+                Button(AppText.localized("テンプレート用の名前をコピー"), systemImage: "doc.on.doc") {
+                    copyTemplateVoiceName(copyVoice)
+                }
+            }
+        }
     }
     var body: some View {
         NavigationStack {
@@ -34,9 +69,12 @@ struct ReviewSpeechVoiceView: View {
                     row(.system, title: AppText.localized("システムの音声"), id: "system")
                     row(.off, title: AppText.localized("自動読み上げをしない"), id: "off")
                     Button(AppText.localized("読み上げ言語をリセット"), role: .destructive) {
-                        ReviewSpeechPreferences.resetChoices(profileID: request.profileID)
-                        choice = .system
+                        confirmingResetAll = true
                     }.accessibilityIdentifier("speech-reset-all")
+                    if let statusMessage {
+                        Text(statusMessage).font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("speech-status-message")
+                    }
                 } footer: {
                     Text(request.context.scope.side == .question
                          ? AppText.localized("このデッキの表面の音声を設定します。カードが指定した言語を優先します。")
@@ -44,7 +82,7 @@ struct ReviewSpeechVoiceView: View {
                 }
                 Section(AppText.localized("利用できる音声")) {
                     ForEach(voices, id: \.id) { voice in
-                        row(ReviewSpeechChoice(mode: .voice, voiceID: voice.id), title: voice.name + " · " + voice.language, id: voice.id)
+                        row(ReviewSpeechChoice(mode: .voice, voiceID: voice.id), title: voice.name + " · " + voice.language, id: voice.id, copyVoice: voice)
                     }
                 }
             }
@@ -82,6 +120,17 @@ struct ReviewSpeechVoiceView: View {
             .alert(AppText.localized("音声を設定できませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
+            .confirmationDialog(AppText.localized("すべてのデッキの読み上げ言語をリセットしますか？"), isPresented: $confirmingResetAll, titleVisibility: .visible) {
+                Button(AppText.localized("すべてリセット"), role: .destructive) {
+                    ReviewSpeechPreferences.resetChoices(profileID: request.profileID)
+                    choice = .system
+                    showStatus(AppText.localized("すべてのデッキの読み上げ言語をリセットしました。"))
+                }.accessibilityIdentifier("speech-reset-all-confirm")
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: {
+                Text(AppText.localized("この操作は現在のカードだけでなく、すべてのデッキと表面・裏面の音声設定を消去します。キャンセルで元に戻すことはできません。"))
+            }
+            .onDisappear { statusTask?.cancel() }
         }
     }
 }

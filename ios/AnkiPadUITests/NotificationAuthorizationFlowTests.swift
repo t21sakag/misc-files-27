@@ -15,7 +15,7 @@ final class NotificationAuthorizationFlowTests: StudyFlowTestSupport {
             let links = app.buttons.matching(identifier: "reminder-open")
             revealSettingsControl(links.element, in: app)
             tapTestControl(links, in: app)
-            requireTestCondition("Reminder form is foreground", in: app) { form.isHittable }
+            openTestReminderForm(in: app)
         }
         func toggle(_ id: String, _ desired: Bool) {
             let controls = app.switches.matching(identifier: id)
@@ -42,7 +42,12 @@ final class NotificationAuthorizationFlowTests: StudyFlowTestSupport {
             XCTAssertEqual(ids, Set(try XCTUnwrap(result["savedIDs"] as? [String])), value)
             return ids
         }
-        open(); toggle("reminder-enabled", true); save()
+        open(); toggle("reminder-enabled", true)
+        let minimum = form.steppers.matching(identifier: "reminder-minimum-due")
+        revealFormControl(minimum.element, in: form, topInset: 40, bottomInset: 10)
+        tapTestControl(minimum.buttons.matching(identifier: "reminder-minimum-due-Decrement"), in: app)
+        requireTestCondition("Reminder has no condition", in: app) { minimum.element.value as? String == "0" }
+        save()
         open(); let initial = try snapshot(); XCTAssertEqual(initial.count, 7)
         toggle("reminder-sound", false); save()
         open(); let replaced = try snapshot(); XCTAssertEqual(replaced.count, 7)

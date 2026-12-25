@@ -82,7 +82,7 @@ extension StudyModel {
         SyncActivityStore().clear(profileID: profile.id)
         // The signed-in AnkiWeb browser session must not outlive its profile.
         try? await WKWebsiteDataStore.remove(forIdentifier: SharedDeckPolicy.websiteDataID(profileID: profile.id))
-        for key in ["lastSync", "lastBrowserSearch", "allowCollectionCardAPI", "automaticSync", "syncMediaPending", "syncCleanStamp"] {
+        for key in ["lastSync", "lastBrowserSearch", "browserLastDeck", "allowCollectionCardAPI", "automaticSync", "syncMediaPending", "syncCleanStamp", "lastCustomSyncEndpoint"] {
             UserDefaults.standard.removeObject(forKey: profilePreferenceKey(key, profileID: profile.id))
         }
     }

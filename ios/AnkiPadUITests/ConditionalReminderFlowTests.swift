@@ -7,14 +7,17 @@ final class ConditionalReminderFlowTests: ReminderFlowTestSupport {
         app.launch()
         openReminderSettings(in: app)
         setReminderSwitch("reminder-enabled", enabled: true, in: app)
-        changeReminderMinimum(increment: true, expected: 1, in: app)
+        requireTestCondition("New reminders need one due card", in: app) {
+            app.steppers.matching(identifier: "reminder-minimum-due").element.value as? String == "1"
+        }
         saveReminderSettings(in: app, closeSettings: true)
         app.terminate(); app.launchArguments = ["--uitest-reminders"]; app.launch()
         openReminderSettings(in: app)
         let dated = try readReminderSchedule(in: app).pending
         XCTAssertFalse(dated.isEmpty)
-        XCTAssertLessThanOrEqual(dated.count, 14)
-        XCTAssertTrue(dated.allSatisfy { $0["repeats"] as? Bool == false && ($0["year"] as? Int ?? 0) > 2020 })
+        XCTAssertLessThanOrEqual(dated.count, 25)
+        XCTAssertTrue(dated.allSatisfy { ($0["repeats"] as? Bool == false) == (($0["year"] as? Int ?? 0) > 2020) })
+        XCTAssertEqual(dated.filter { $0["repeats"] as? Bool == true }.count, 1, "A monthly notice continues when the app stays closed")
         changeReminderMinimum(increment: true, expected: 2, in: app) // One due card cannot meet two.
         saveReminderSettings(in: app, closeSettings: true)
         openReminderSettings(in: app)

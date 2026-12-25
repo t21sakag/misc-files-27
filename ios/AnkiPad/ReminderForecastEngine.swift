@@ -1,5 +1,9 @@
 import Foundation
 extension Engine {
+    func reminderDeckName(_ id: String) throws -> String? {
+        let decks = try call("DecksService.GetDeckNames", ["includeFiltered": true])["entries"] as? [[String: Any]] ?? []
+        return (decks.first { $0["id"] as? String == id }?["name"] as? String)?.components(separatedBy: "::").last
+    }
     func reminderForecast(_ config: ReviewReminderConfiguration, now: Date) throws -> [ReviewReminderForecast] {
         let today = try call("SchedulerService.SchedTimingToday")
         let cutoff = Double(today["nextDayAt"] as? String ?? "") ?? 0

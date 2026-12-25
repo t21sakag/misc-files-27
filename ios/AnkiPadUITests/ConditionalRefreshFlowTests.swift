@@ -21,16 +21,10 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
             app.buttons["collection-menu"].tap(); app.buttons["設定"].tap()
             let link = app.buttons["reminder-open"]
             revealSettingsControl(link, in: app); link.tap()
-            XCTAssertTrue(app.collectionViews["reminder-form"].waitForExistence(timeout: 20))
+            openTestReminderForm(in: app)
         }
         func reveal(_ item: XCUIElement) {
             revealFormControl(item, in: app.collectionViews["reminder-form"], bottomInset: 8, maximumAttempts: 20)
-        }
-        let minimum = app.steppers["reminder-minimum-due"]
-        func changeMinimum(_ increment: Bool) {
-            reveal(minimum)
-            let button = minimum.buttons.matching(NSPredicate(format: "identifier ENDSWITH %@", increment ? "-Increment" : "-Decrement")).firstMatch
-            XCTAssertTrue(button.exists, app.debugDescription); button.tap()
         }
         func save() {
             let button = app.buttons["reminder-save"]
@@ -50,28 +44,30 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
         }
         func chooseDeck(_ title: String) {
             let picker = app.buttons["reminder-deck"]
-            reveal(picker); picker.tap(); app.buttons[title].firstMatch.tap()
+            reveal(picker); picker.tap()
+            tapTestControl(app.collectionViews["deck-picker-list"].buttons.matching(NSPredicate(format: "label == %@", title)), in: app)
+            requireTestCondition("Deck picker closed", in: app) { !app.collectionViews["deck-picker-list"].exists }
         }
         func refreshed(after value: String) {
             let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", value), object: counter)
             XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 30), .completed, app.debugDescription)
         }
         func closeAfterReading() {
-            app.navigationBars["学習リマインダー"].buttons.firstMatch.tap()
-            app.navigationBars["設定"].buttons["キャンセル"].tap()
+            tapTestControl(app.navigationBars["リマインダーを編集"].buttons.matching(NSPredicate(format: "label == %@", "学習リマインダー")), in: app)
+            tapTestControl(app.navigationBars["学習リマインダー"].buttons.matching(NSPredicate(format: "label == %@", "設定")), in: app)
+            tapTestControl(app.navigationBars["設定"].buttons.matching(NSPredicate(format: "label == %@", "キャンセル")), in: app)
             refreshed(after: beforeSettings)
         }
         open()
         let outer = app.switches.matching(identifier: "reminder-enabled")
-        XCTAssertTrue(outer.firstMatch.waitForExistence(timeout: 20))
+        _ = waitForTestControl(outer, in: app, form: app.collectionViews["reminder-form"], purpose: .observation)
         XCTAssertTrue(setTestSwitch(outer, enabled: true, in: app))
-        changeMinimum(true)
         chooseDeck("Empty reminder scope")
         save()
         open(); XCTAssertTrue(records().isEmpty, "Cards in other decks must not satisfy this empty scope")
         chooseDeck("すべてのデッキ")
         let noReviews = app.switches.matching(identifier: "reminder-no-reviews")
-        reveal(noReviews.firstMatch)
+        reveal(noReviews.element)
         XCTAssertTrue(setTestSwitch(noReviews, enabled: true, in: app))
         save()
         open()
@@ -94,7 +90,7 @@ final class ConditionalRefreshFlowTests: StudyFlowTestSupport {
         let updated = records()
         XCTAssertFalse(updated.isEmpty, "Future days should retain conditional requests after reviewing today")
         XCTAssertTrue(Set(updated.compactMap { $0["id"] as? String }).isDisjoint(with: initialIDs))
-        XCTAssertTrue(updated.allSatisfy { $0["repeats"] as? Bool == false })
+        XCTAssertEqual(updated.filter { $0["repeats"] as? Bool == true }.count, 1)
         XCTAssertEqual(app.alerts.count, 0)
     }
 }

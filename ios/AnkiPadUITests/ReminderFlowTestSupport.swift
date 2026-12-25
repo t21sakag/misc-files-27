@@ -15,9 +15,7 @@ class ReminderFlowTestSupport: StudyFlowTestSupport {
         let links = app.buttons.matching(identifier: "reminder-open")
         revealSettingsControl(links.element, in: app)
         tapTestControl(links, in: app)
-        requireTestCondition("Reminder form is foreground", in: app) {
-            app.collectionViews["reminder-form"].isHittable
-        }
+        openTestReminderForm(in: app)
     }
 
     func setReminderSwitch(_ id: String, enabled: Bool, in app: XCUIApplication, searchUpward: Bool = true) {

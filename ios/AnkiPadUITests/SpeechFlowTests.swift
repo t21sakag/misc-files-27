@@ -143,8 +143,10 @@ final class SpeechFlowTests: StudyFlowTestSupport {
         tapTestControl(app.buttons.matching(identifier: "voice-reference"), in: app)
         waitForTestControl(app.navigationBars.matching(identifier: "読み上げ音声"), in: app, purpose: .observation)
         choose(app, "speech-choice-off")
-        waitForTestControl(app.navigationBars.matching(identifier: "自分の声"), in: app, purpose: .observation)
-        tapTestControl(app.navigationBars["自分の声"].buttons.matching(identifier: "閉じる"), in: app)
+        let voiceClose = app.buttons.matching(identifier: "voice-close")
+        waitForTestControl(voiceClose, in: app, purpose: .observation)
+        tapTestControl(voiceClose, in: app, keyboard: .keep)
+        requireTestCondition("Voice bar closes cleanly", in: app) { voiceClose.count == 0 }
         waitForTestControl(app.buttons.matching(identifier: "answer-2"), in: app)
         waitForTestControl(app.webViews.staticTexts.matching(NSPredicate(format: "label MATCHES %@", ControlLabelMatch.pattern(["Back without native audio"]))), in: app, purpose: .observation)
         XCTAssertFalse(app.alerts.element.exists)

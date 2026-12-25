@@ -67,10 +67,14 @@ final class AudioFlowTests: StudyFlowTestSupport {
         let reveal = app.buttons["reveal"]
         XCTAssertTrue(reveal.waitForExistence(timeout: 30)); reveal.tap()
         XCTAssertTrue(app.buttons["answer-2"].waitForExistence(timeout: 20))
+        let voiceClose = app.buttons.matching(identifier: "voice-close")
+        let recordQuery = app.buttons.matching(identifier: "voice-record")
+        let replayQuery = app.buttons.matching(identifier: "voice-replay")
         func openVoice() {
-            app.buttons["reviewer-menu"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            app.buttons["自分の声を録音・再生"].firstMatch.tap()
-            XCTAssertTrue(app.navigationBars["自分の声"].waitForExistence(timeout: 20))
+            tapTestControl(app.buttons.matching(identifier: "reviewer-menu"), in: app)
+            tapTestMenuAction(titles: ["自分の声を録音・再生"], in: app)
+            _ = waitForTestControl(voiceClose, in: app, purpose: .observation)
+            _ = waitForTestControl(recordQuery, in: app, purpose: .observation)
         }
         openVoice()
         let record = app.buttons["voice-record"]
@@ -86,8 +90,6 @@ final class AudioFlowTests: StudyFlowTestSupport {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [captured], timeout: 30), .completed)
         stop.tap()
-        let replay = app.buttons["voice-replay"]
-        let replayQuery = app.buttons.matching(identifier: "voice-replay")
         guard tapTestControl(replayQuery, in: app, keyboard: .keep) != nil else { return }
         guard requireTestCondition("Voice replay starts playing", in: app, timeout: 20, condition: {
             replayQuery.count == 1 && replayQuery.element(boundBy: 0).label == "録音を一時停止"
@@ -100,19 +102,25 @@ final class AudioFlowTests: StudyFlowTestSupport {
         guard requireTestCondition("Voice comparison starts playing", in: app, timeout: 20, condition: {
             replayQuery.count == 1 && replayQuery.element(boundBy: 0).label == "録音を一時停止"
         }) else { return }
-        app.navigationBars["自分の声"].buttons["閉じる"].tap()
+        tapTestControl(voiceClose, in: app, keyboard: .keep)
+        guard requireTestCondition("Voice bar closes without changing reviewer state", in: app, condition: {
+            voiceClose.count == 0
+        }) else { return }
         XCTAssertTrue(app.buttons["answer-2"].waitForExistence(timeout: 20), "Recording must not change reviewer state")
         openVoice()
-        XCTAssertTrue(replay.waitForExistence(timeout: 20), "Temporary recording survives closing its panel")
-        app.navigationBars["自分の声"].buttons["閉じる"].tap()
+        _ = waitForTestControl(replayQuery, in: app, purpose: .observation)
+        tapTestControl(voiceClose, in: app, keyboard: .keep)
+        guard requireTestCondition("Voice bar closes before answering", in: app, condition: {
+            voiceClose.count == 0
+        }) else { return }
         app.buttons["answer-2"].tap()
         guard let nextWeb = waitForTestCardWebView(in: app, purpose: .observation) else { return }
         guard requireTestCondition("Next card loads and replaces previous card content", in: app, timeout: 60, condition: {
             nextWeb.staticTexts.matching(NSPredicate(format: "label == %@", "Next card clears temporary recording")).count == 1
         }) else { return }
         openVoice()
-        XCTAssertFalse(replay.exists, "Advancing to another card must remove the old temporary recording")
-        XCTAssertTrue(record.exists)
+        XCTAssertEqual(replayQuery.count, 0, "Advancing to another card must remove the old temporary recording")
+        XCTAssertEqual(recordQuery.count, 1)
         XCTAssertEqual(app.alerts.count, 0)
     }
 }

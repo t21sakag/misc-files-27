@@ -318,15 +318,25 @@ struct NoteTypeEditorView: View {
 
 struct NoteFieldEditor: View {
     @Binding var value: [String: Any]
+    private var selectedLanguage: Binding<String> {
+        Binding(
+            get: { FieldLanguageHint.language(value["config"] as? [String: Any] ?? [:]) ?? "" },
+            set: { value["config"] = FieldLanguageHint.setting($0.isEmpty ? nil : $0, in: value["config"] as? [String: Any] ?? [:]) }
+        )
+    }
     var body: some View {
         Form {
             TextField(AppText.localized("フィールド名"), text: text("name", config: false))
             TextField(AppText.localized("編集画面のフォント"), text: text("fontName"))
-            Picker(AppText.localized("キーボードの言語"), selection: Binding(
-                get: { FieldLanguageHint.language(value["config"] as? [String: Any] ?? [:]) ?? "" },
-                set: { value["config"] = FieldLanguageHint.setting($0.isEmpty ? nil : $0, in: value["config"] as? [String: Any] ?? [:]) })) {
-                Text(AppText.localized("指定なし")).tag("")
-                ForEach(keyboardLanguages, id: \.self) { Text(AppText.locale.localizedString(forIdentifier: $0) ?? $0).tag($0) }
+            NavigationLink {
+                FieldKeyboardLanguageSearchView(selection: selectedLanguage, languages: keyboardLanguages)
+            } label: {
+                LabeledContent(AppText.localized("キーボードの言語")) {
+                    Text(selectedLanguage.wrappedValue.isEmpty
+                         ? AppText.localized("指定なし")
+                         : (AppText.locale.localizedString(forIdentifier: selectedLanguage.wrappedValue) ?? selectedLanguage.wrappedValue))
+                        .foregroundStyle(.secondary)
+                }
             }.accessibilityIdentifier("field-keyboard-language")
             Stepper(AppText.localized("編集画面の文字サイズ: \(size.wrappedValue)"), value: size, in: 8...100)
             Toggle(AppText.localized("右から左に入力"), isOn: boolean("rtl"))
@@ -338,11 +348,12 @@ struct NoteFieldEditor: View {
             TextField(AppText.localized("説明"), text: text("description"), axis: .vertical)
         }.studyThemeSurface().navigationTitle(AppText.localized("フィールド"))
     }
-    /// Keyboards enabled on this iPad, and a language chosen on another device.
+    /// Keyboards enabled on this iPad, a language chosen on another device, and common locales.
     private var keyboardLanguages: [String] {
         let installed = UITextInputMode.activeInputModes.compactMap(\.primaryLanguage).filter { $0 != "emoji" && $0 != "dictation" }
         let current = FieldLanguageHint.language(value["config"] as? [String: Any] ?? [:]).map { [$0] } ?? []
-        return Array(Set(installed + current)).sorted()
+        let common = ["ar", "bg", "ca", "cs", "da", "de", "el", "en", "en-GB", "en-US", "es", "et", "fa", "fi", "fr", "he", "hi", "hr", "hu", "id", "it", "ja", "ko", "lt", "lv", "ms", "nb", "nl", "pl", "pt-BR", "pt-PT", "ro", "ru", "sk", "sl", "sr", "sv", "th", "tr", "uk", "vi", "zh-Hans", "zh-Hant"]
+        return Array(Set(installed + current + common)).sorted()
     }
     private func text(_ key: String, config: Bool = true) -> Binding<String> {
         Binding(get: { (config ? value["config"] as? [String: Any] ?? [:] : value)[key] as? String ?? "" }, set: { updated in
@@ -355,5 +366,58 @@ struct NoteFieldEditor: View {
     }
     private var size: Binding<Int> {
         Binding(get: { (value["config"] as? [String: Any])?["fontSize"] as? Int ?? 20 }, set: { updated in var data = value["config"] as? [String: Any] ?? [:]; data["fontSize"] = updated; value["config"] = data })
+    }
+}
+
+private struct FieldKeyboardLanguageSearchView: View {
+    @Binding var selection: String
+    let languages: [String]
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    private var filtered: [String] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return languages }
+        return languages.filter { code in
+            let display = AppText.locale.localizedString(forIdentifier: code) ?? code
+            return display.localizedCaseInsensitiveContains(trimmed) || code.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+    var body: some View {
+        List {
+            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button {
+                    selection = ""
+                    dismiss()
+                } label: {
+                    HStack {
+                        Text(AppText.localized("指定なし")).foregroundStyle(.primary)
+                        Spacer()
+                        if selection.isEmpty { Image(systemName: "checkmark") }
+                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("field-keyboard-language-none")
+            }
+            ForEach(filtered, id: \.self) { code in
+                Button {
+                    selection = code
+                    dismiss()
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(AppText.locale.localizedString(forIdentifier: code) ?? code).foregroundStyle(.primary)
+                            Text(code).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if selection == code { Image(systemName: "checkmark") }
+                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("field-keyboard-language-" + code)
+            }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: AppText.localized("言語を検索"))
+        .studyThemeSurface()
+        .navigationTitle(AppText.localized("キーボードの言語"))
     }
 }

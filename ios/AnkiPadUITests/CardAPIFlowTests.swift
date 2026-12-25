@@ -163,18 +163,26 @@ final class CardAPIFlowTests: StudyFlowTestSupport {
         }) else { return }
         let tags = web.buttons["Preview native tags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 20)); tags.tap()
-        let field = app.textFields["card-action-tags"]
-        XCTAssertTrue(field.waitForExistence(timeout: 20), app.debugDescription)
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed)
-        field.tap(); field.typeText(" preview-native-tag")
-        app.buttons["card-action-apply"].tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 30))
+        let tagList = app.collectionViews.matching(identifier: "tag-picker-list")
+        _ = waitForTestControl(tagList, in: app, purpose: .observation)
+        guard tapTestControl(app.buttons.matching(identifier: "tag-picker-add"), in: app) != nil else { return }
+        let tagForm = app.collectionViews["tag-picker-create-form"]
+        typeInEmptyTestField(app.textFields.matching(identifier: "tag-picker-name"), text: "preview-native-tag", in: app, form: tagForm)
+        guard tapTestControl(app.buttons.matching(identifier: "tag-picker-create-confirm"), in: app) != nil else { return }
+        let addedChoice = app.buttons.matching(identifier: "tag-picker-choice-preview-native-tag")
+        guard requireTestCondition("Added tag is selected in tag picker", in: app, condition: {
+            addedChoice.count == 1 && addedChoice.element(boundBy: 0).value as? String == "選択中"
+        }) else { return }
+        guard tapTestControl(app.buttons.matching(identifier: "tag-picker-apply"), in: app) != nil else { return }
+        guard requireTestCondition("Tag picker closes after apply", in: app, condition: {
+            tagList.count == 0
+        }) else { return }
         XCTAssertTrue(tags.waitForExistence(timeout: 30)); tags.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 20))
-        let saved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "preview-native-tag"), object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 20), .completed, app.debugDescription)
-        app.navigationBars["タグを編集"].buttons["キャンセル"].tap()
+        guard requireTestCondition("Reopened tag picker retains preview-native-tag", in: app, condition: {
+            addedChoice.count == 1 && addedChoice.element(boundBy: 0).value as? String == "選択中"
+        }) else { return }
+        tapTestControl(app.buttons.matching(identifier: "tag-picker-cancel"), in: app)
+        requireTestCondition("Tag picker closes after cancel", in: app) { tagList.count == 0 }
         app.buttons["preview-close"].tap()
         app.terminate(); app.launchArguments = []; app.launch()
         assertBrowserContains(app, text: "tag:preview-native-tag", exists: true)
