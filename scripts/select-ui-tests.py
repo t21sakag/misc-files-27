@@ -279,6 +279,8 @@ suites = {
     'occlusion-copy': ['testImageOcclusionMaskCopyPersistsAndDiscardPreservesSavedMasks'],
     'automatic-core': ['testAutomaticSyncRunsAtStartupAndForeground', 'testAutomaticSyncPushesChangesInBackground', 'testAutomaticSyncCanBeDisabledPersistently'],
     'keyboard-shortcuts': ['testDeckListAndBrowserKeys', 'testLetterKeysStayTextWhileTyping', 'testNoteAndCardEditorKeys'],
+    'entry-points': ['testPastedPictureIsStoredAndTypingContinuesAfterIt', 'testPictureInTheVisualEditorIsStored', 'testPullingTheDeckListStartsASync', 'testHomeScreenMenuOpensTheBrowserAndTheEditor'],
+    'recovery-and-panes': ['testDamagedCollectionIsRestoredFromItsBackup', 'testDividerChangesTheWidthAndKeepsIt', 'testNoteCanBeCreatedAndFoundInBrowser'],
     'collection-recovery': ['testDamagedCollectionIsRestoredFromItsBackup'],
     'field-paste': ['testPastedPictureIsStoredAndTypingContinuesAfterIt', 'testPictureInTheVisualEditorIsStored'],
     'system-entry': ['testPullingTheDeckListStartsASync', 'testHomeScreenMenuOpensTheBrowserAndTheEditor'],
