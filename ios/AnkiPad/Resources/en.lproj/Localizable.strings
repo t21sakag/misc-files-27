@@ -473,7 +473,6 @@
 "手書きを隠す" = "Hide handwriting";
 "手書きキャンバス" = "Handwriting canvas";
 "手書きボード" = "Whiteboard";
-"手書き中はスワイプ操作を停止します。評価だけを割り当てた操作は、解答表示後に使えます。画面を3回タップすると全画面表示を解除できます。" = "Swipe actions are disabled while drawing. Rating-only actions are available after revealing the answer. Triple-tap the screen to leave full screen.";
 "折りたたみ" = "Collapse";
 "抽出順" = "Order";
 "指またはApple Pencilで画像に書き込めます。" = "Draw on the image with your finger or Apple Pencil.";
@@ -1146,3 +1145,7 @@
 "読み上げ音声は、学習画面の「読み上げ音声を選択」で選べます。" = "Choose voices while studying, with \"Choose speech voice\" in the menu.";
 "編集を押すと操作を並べ替え・削除できます。操作バーの位置は「操作バーの表示位置」の設定に従います。" = "Tap Edit to reorder or remove actions. The \"Toolbar position\" setting decides where the bar appears.";
 "サーバーと一致しています（5分以内の確認結果）" = "Up to date with the server (checked within the last 5 minutes)";
+"手書き中はスワイプ操作を停止します（Apple Pencilのみで描く設定の場合を除く）。解答表示前に評価の操作をすると、先に解答を表示します。画面を3回タップすると全画面表示を解除できます。" = "Swipe actions are disabled while drawing, unless only Apple Pencil draws. A rating action before the answer is shown reveals the answer first. Tap three times to leave full screen.";
+"このフィールドを削除しますか？" = "Delete this field?";
+"保存すると、このノートタイプのすべてのノートから、このフィールドの内容が消えます。" = "Saving removes the contents of this field from every note of this note type.";
+"範囲の選択を解除" = "Clear selection";

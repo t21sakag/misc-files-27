@@ -336,6 +336,11 @@ struct ReviewerWebView: UIViewRepresentable {
             defer { panStart = nil }
             guard gesture.state == .ended, let start = panStart else { return }
             let value = gesture.translation(in: gesture.view)
+            // System gestures start at the edge; upstream ignores the same border.
+            if let area = gesture.view?.bounds {
+                let end = gesture.location(in: gesture.view)
+                guard area.insetBy(dx: 24, dy: 24).contains(CGPoint(x: end.x - value.x, y: end.y - value.y)) else { return }
+            }
             let horizontal = abs(value.x) > abs(value.y)
             // As upstream: scrolling the card, a slow drag and text selection are
             // not answers. Rubber-banding a page that fits is not scrolling.

@@ -77,6 +77,13 @@ import Foundation
             let day = ReviewReminderPlan.monthlyDay(deck, now: current, calendar: utc)
             let next = utc.nextDate(after: current, matching: DateComponents(day: day, hour: 19, minute: 0), matchingPolicy: .nextTime)!
             precondition(next > last && day <= 28, "\(current)")
+            // When the four possible days include a chosen weekday, the notice starts on it.
+            var weekday = deck; weekday.weekdays = [2]
+            let start = utc.startOfDay(for: current)
+            let reachable = (ReviewReminderPlan.days..<(ReviewReminderPlan.days + 4)).map { utc.date(byAdding: .day, value: $0, to: start)! }
+                .first { utc.component(.weekday, from: $0) == 2 && utc.component(.day, from: $0) <= 28 }
+            let chosen = ReviewReminderPlan.monthlyDay(weekday, now: current, calendar: utc)
+            precondition(reachable.map { utc.component(.day, from: $0) == chosen } ?? (chosen <= 28), "\(current)")
         }
         // The nearest dates win when there is not enough room; nothing is silently dropped entirely.
         var second = deck; second.id = "second"; second.hour = 7

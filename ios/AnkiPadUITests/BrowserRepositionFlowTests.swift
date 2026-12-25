@@ -34,6 +34,7 @@ final class BrowserRepositionFlowTests: TypographyTestSupport {
         tapTestMenuAction(titles: ["新規カードの順番を変更"], in: app)
         let range = try XCTUnwrap(waitForTestControl(app.staticTexts.matching(identifier: "reposition-range"), in: app, purpose: .observation))
         XCTAssertEqual(range.label, "新規カードの先頭の位置: 1、末尾の位置: 2")
+        XCTAssertEqual(app.textFields["reposition-start"].value as? String, "0")
         // Random order would hide a wrong selection order.
         XCTAssertEqual(readTestSwitchValue(app.switches.matching(identifier: "reposition-random"), in: app), "0")
         capture("Reposition choices for two selected cards", in: app)
@@ -41,7 +42,7 @@ final class BrowserRepositionFlowTests: TypographyTestSupport {
         tapTestControl(apply, in: app)
         requireTestCondition("Repositioning closes its sheet", in: app) { apply.count == 0 }
         requireTestCondition("Cards are numbered in the order they were selected", in: app) {
-            self.position(second, in: app) == 1 && self.position(first, in: app) == 2
+            self.position(second, in: app) == 0 && self.position(first, in: app) == 1
         }
         XCTAssertEqual(app.alerts.count, 0)
     }

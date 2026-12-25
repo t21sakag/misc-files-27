@@ -1,6 +1,11 @@
 import Foundation
 
 extension Engine {
+    func occlusionFields(typeID: String) -> OcclusionFields? {
+        guard let schema = try? noteType(typeID) else { return nil }
+        let response = try? call("ImageOcclusionService.GetImageOcclusionFields", ["notetypeId": typeID])
+        return OcclusionFields(noteType: schema, engineFields: response?["fields"] as? [String: Any])
+    }
     /// Avoid special mask fields when a normal text/image note is requested.
     /// Only reads note types and new-note defaults; the editor performs saving.
     func incomingNoteDocument(_ request: EditorRequest) throws -> NoteDocument {
@@ -11,7 +16,7 @@ extension Engine {
         let minimumFields = request.initialDraft?.requiredFieldCount ?? 1
         func suitable(_ document: NoteDocument) -> Bool {
             guard document.fields.count >= minimumFields else { return false }
-            return (try? call("ImageOcclusionService.GetImageOcclusionFields", ["notetypeId": document.typeID]))?["fields"] == nil
+            return occlusionFields(typeID: document.typeID) == nil
         }
         if suitable(current) { return current }
         for type in try noteTypes() where type.id != current.typeID {

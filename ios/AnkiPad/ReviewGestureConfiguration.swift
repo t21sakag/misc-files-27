@@ -55,7 +55,7 @@ struct ReviewGestureSettingsView: View {
                 Slider(value: $configuration.distance, in: 20...180, step: 10)
             }
             Section {
-                Text(AppText.localized("手書き中はスワイプ操作を停止します。評価だけを割り当てた操作は、解答表示後に使えます。画面を3回タップすると全画面表示を解除できます。"))
+                Text(AppText.localized("手書き中はスワイプ操作を停止します（Apple Pencilのみで描く設定の場合を除く）。解答表示前に評価の操作をすると、先に解答を表示します。画面を3回タップすると全画面表示を解除できます。"))
                 Button(AppText.localized("初期設定に戻す")) { configuration = ReviewGestureConfiguration() }
             }
         }.studyThemeSurface().navigationTitle(AppText.localized("スワイプの割り当て"))

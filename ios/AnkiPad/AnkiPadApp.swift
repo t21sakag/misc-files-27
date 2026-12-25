@@ -625,8 +625,15 @@ struct StudyCongratsInfo: Equatable {
             await reviewVoice.start()
         }
     }
+    /// The assignable command starts, then saves, then plays: repeating it
+    /// never overwrites a recording. The bar has its own button for that.
+    func toggleReviewRecording() {
+        if reviewVoice.file != nil, !reviewVoice.recording { replayReviewVoice() } else { recordReviewVoice() }
+    }
     func saveReviewRecording() {
-        guard showingReviewVoice, card != nil, reviewVoice.recording else { return }
+        guard card != nil, !busy, reviewSceneActive else { return }
+        if !showingReviewVoice { openReviewVoice() }
+        guard reviewVoice.recording else { return }
         reviewVoice.stop()
     }
     func replayReviewVoice() {
@@ -899,6 +906,9 @@ struct StudyCongratsInfo: Equatable {
             self.cardScriptEvents.removeAll()
             self.autoTask?.cancel()
             self.pendingQuestionAudio = false
+            self.showingReviewVoice = false
+            self.reviewVoice.finish()
+            self.reviewVoice.discard()
             self.selected = nil
             self.card = nil
             switch url.pathExtension.lowercased() {

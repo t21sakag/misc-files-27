@@ -468,7 +468,15 @@ jobs:
         run: python3 tests/current_deck_smoke.py build/native/host/libankipad_bridge.dylib
       - name: Test offline collection change detection
         if: env.CI_MODE == 'full' || env.CI_MODE == 'ui'
-        run: python3 tests/local_sync_state_smoke.py build/native/host/libankipad_bridge.dylib
+        run: |
+          python3 tests/local_sync_state_smoke.py build/native/host/libankipad_bridge.dylib
+          python3 tests/adding_deck_engine_smoke.py build/native/host/libankipad_bridge.dylib
+      - name: Test which note types hide their mask fields
+        if: env.CI_MODE == 'full' || env.CI_MODE == 'ui'
+        run: |
+          python3 tests/occlusion_fields_engine_smoke.py build/native/host/libankipad_bridge.dylib build/occlusion-fields.json
+          swiftc -target arm64-apple-macosx15.0 -swift-version 5 -parse-as-library ios/AnkiPad/OcclusionFields.swift tests/occlusion_fields_smoke.swift -o build/occlusion-fields-smoke
+          build/occlusion-fields-smoke build/occlusion-fields.json
       - name: Test persisted deck disclosure and parent scheduling
         if: env.CI_MODE == 'full' || (env.CI_MODE == 'ui' && env.UI_SUITE == 'collapse')
         run: python3 tests/deck_collapse_smoke.py build/native/host/libankipad_bridge.dylib

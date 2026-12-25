@@ -103,7 +103,9 @@ extension Engine {
         }
     }
     /// The deck last used with a note type, unless notes are added to the current deck.
+    /// The engine answers with that deck either way, so the setting is checked here.
     func defaultDeck(forType id: String) throws -> String? {
+        if (try preferences()["editing"] as? [String: Any])?["addingDefaultsToCurrentDeck"] as? Bool == true { return nil }
         let deck = try call("NotesService.DefaultDeckForNotetype", ["ntid": id])["did"] as? String
         return deck == "0" ? nil : deck
     }

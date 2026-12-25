@@ -47,6 +47,12 @@ build/local-swift/whiteboard-preferences-smoke
 "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/FieldFormatting.swift tests/field_formatting_smoke.swift -o build/local-swift/field-formatting-smoke
 build/local-swift/field-formatting-smoke
 
+if [ -n "${ANKIPAD_ENGINE:-}" ]; then
+  python3 tests/occlusion_fields_engine_smoke.py "$ANKIPAD_ENGINE" build/occlusion-fields.json
+  "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/OcclusionFields.swift tests/occlusion_fields_smoke.swift -o build/local-swift/occlusion-fields-smoke
+  build/local-swift/occlusion-fields-smoke build/occlusion-fields.json
+fi
+
 "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/NoteTypeDraft.swift tests/note_type_draft_smoke.swift -o build/local-swift/note-type-draft-smoke
 build/local-swift/note-type-draft-smoke
 

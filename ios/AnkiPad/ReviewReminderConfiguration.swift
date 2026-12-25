@@ -105,8 +105,11 @@ enum ReviewReminderPlan {
     /// day of the month is after the last dated notification.
     static func monthlyDay(_ config: ReviewReminderConfiguration, now: Date, calendar: Calendar = .current) -> Int {
         let today = calendar.startOfDay(for: now)
-        return (days..<(days + 4)).lazy.compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
-            .map { calendar.component(.day, from: $0) }.first { $0 <= 28 } ?? 1
+        let candidates = (days..<(days + 4)).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+            .filter { calendar.component(.day, from: $0) <= 28 }
+        // Its first occurrence falls on a chosen weekday when one is in reach.
+        let chosen = candidates.first { config.weekdays.contains(calendar.component(.weekday, from: $0)) } ?? candidates.first
+        return chosen.map { calendar.component(.day, from: $0) } ?? 1
     }
 }
 

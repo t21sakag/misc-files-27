@@ -4,13 +4,12 @@ struct RepositionView: View {
     let request: RepositionRequest
     let apply: (_ start: Int, _ step: Int, _ random: Bool, _ shift: Bool) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var start: Int?
+    @State private var start: Int? = 0
     @State private var step: Int? = 1
     @State private var random: Bool
     @State private var shift: Bool
     init(request: RepositionRequest, apply: @escaping (_ start: Int, _ step: Int, _ random: Bool, _ shift: Bool) -> Void) {
         self.request = request; self.apply = apply
-        _start = State(initialValue: request.first ?? 0)
         _random = State(initialValue: request.random); _shift = State(initialValue: request.shift)
     }
     var body: some View {

@@ -84,7 +84,7 @@ extension StudyModel {
         case .home: break
         case .add: editorRequest = EditorRequest(deckID: deck?.id ?? "0")
         case .options:
-            if let deck { backendPage = BackendPageRequest(path: "deck-options/" + deck.id, title: AppText.localized("デッキオプション")) }
+            if let deck, !deck.filtered { backendPage = BackendPageRequest(path: "deck-options/" + deck.id, title: AppText.localized("デッキオプション")) }
         case .review:
             if let deck { try await startReview(deck) }
         }

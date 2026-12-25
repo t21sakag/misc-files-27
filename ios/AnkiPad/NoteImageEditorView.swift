@@ -25,6 +25,8 @@ struct NoteImageEditorView: View {
     @State private var drawing = PKDrawing()
     @State private var drawingMode = false
     @State private var eraser = false
+    @State private var penColor = UIColor.systemBlue
+    @State private var penWidth: CGFloat = 3
     @State private var canvasSize = CGSize.zero
     @State private var confirmingDiscard = false
     init(request: NoteImageEditRequest, insert: @escaping (UIImage, Bool) async throws -> Void) {
@@ -44,7 +46,9 @@ struct NoteImageEditorView: View {
                             .accessibilityLabel(AppText.localized("編集する画像")).accessibilityIdentifier("image-editor-image")
                             .accessibilityValue(AppText.localized("\(Int(image.size.width * image.scale)) × \(Int(image.size.height * image.scale)) ピクセル"))
                         if drawingMode {
-                            WhiteboardCanvas(drawing: $drawing, eraser: eraser)
+                            WhiteboardCanvas(drawing: $drawing, eraser: eraser, penColor: penColor, penWidth: penWidth,
+                                             penColorChanged: { penColor = $0 }, penWidthChanged: { penWidth = $0 },
+                                             eraserChanged: { eraser = $0 })
                                 .frame(width: size.width, height: size.height)
                         } else if !drawing.strokes.isEmpty, canvasSize.width > 0, canvasSize.height > 0 {
                             Image(uiImage: drawing.image(from: CGRect(origin: .zero, size: canvasSize), scale: 1))
@@ -84,6 +88,8 @@ struct NoteImageEditorView: View {
                     Button(AppText.localized("左右反転"), systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") { transform(rotate: false) }.accessibilityIdentifier("image-editor-mirror").disabled(drawingMode)
                     Button(AppText.localized("上下反転"), systemImage: "arrow.up.and.down.righttriangle.up.righttriangle.down") { flipVertically() }.accessibilityIdentifier("image-editor-flip-vertical").disabled(drawingMode)
                     Button(AppText.localized("切り抜く"), systemImage: "crop") { applyCrop() }.accessibilityIdentifier("image-editor-crop").disabled(crop == nil)
+                    // The chosen area is applied on insertion, so a stray drag needs a way out.
+                    if crop != nil { Button(AppText.localized("範囲の選択を解除")) { crop = nil }.accessibilityIdentifier("image-editor-crop-clear") }
                     Button(AppText.localized("元に戻す")) { image = request.image; crop = nil; changed = false; drawing = PKDrawing(); drawingMode = request.initialDrawingMode }
                 }.buttonStyle(.bordered)
             }

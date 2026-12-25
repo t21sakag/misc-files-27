@@ -68,6 +68,7 @@ struct BrowserView: View {
     @State private var removingSearch: BrowserSavedSearchName?
     /// Shown above the results while typing; an alert would interrupt an unfinished search.
     @State private var searchError: String?
+    @State private var failedQuery: String?
     @State private var submittedQuery: String?
     @State private var revision = 0
     init(model: StudyModel, initialSearch: String? = nil) {
@@ -148,7 +149,7 @@ struct BrowserView: View {
         .accessibilityIdentifier("browser-card-list")
         .environment(\.editMode, $editMode)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: AppText.localized("検索（deck:、tag:、is:due など）"))
-        .onSubmit(of: .search) { submittedQuery = query; if searchError != nil { error = searchError } else { rememberSearch() } }
+        .onSubmit(of: .search) { submittedQuery = query; if searchError != nil, failedQuery == query { error = searchError } else { rememberSearch() } }
         .studyThemeSurface()
         .navigationTitle(config.notesMode ? AppText.localized("ノートブラウザー") : AppText.localized("カードブラウザー"))
         .toolbar { toolbar }
@@ -253,8 +254,8 @@ struct BrowserView: View {
                 Button(AppText.localized("すべて")) { updateFilter(\.cardStates, values: []) }
                 Button(AppText.localized("新規")) { updateFilter(\.cardStates, values: [.new]) }; Button(AppText.localized("学習中")) { updateFilter(\.cardStates, values: [.learning]) }
                 Button(AppText.localized("復習")) { updateFilter(\.cardStates, values: [.review]) }; Button(AppText.localized("期日到来")) { submitSearch("is:due") }
-                Button(AppText.localized("保留")) { updateFilter(\.cardStates, values: [.suspended]) }; Button(AppText.localized("今日非表示")) { updateFilter(\.cardStates, values: [.buried]) }
-                Button(AppText.localized("マーク付き")) { updateFilter(\.tags, values: ["marked"]) }
+                Button(AppText.localized("保留")) { submitSearch("is:suspended") }; Button(AppText.localized("今日非表示")) { updateFilter(\.cardStates, values: [.buried]) }
+                Button(AppText.localized("マーク付き")) { submitSearch("tag:marked") }
             }
             Menu(AppText.localized("デッキ")) { ForEach(model.decks) { deck in Button(deck.fullName) { updateFilter(\.deckIDs, values: [deck.id]) } } }
             Menu(AppText.localized("タグ")) {
@@ -631,10 +632,10 @@ struct BrowserView: View {
             try Task.checkCancellation()
             guard model.currentProfile.id == profileID, searchTaskIdentity == identity else { return }
             ids = result; rows = cards; updateSelection(selected.intersection(Set(ids))); completedQuery = resolved
-            undoStatus = undo; searchError = nil
+            undoStatus = undo; searchError = nil; failedQuery = nil
         } catch is CancellationError {} catch {
             guard !Task.isCancelled, searchTaskIdentity == identity else { return }
-            searchError = error.localizedDescription
+            searchError = error.localizedDescription; failedQuery = request.query
             if submittedQuery == request.query { self.error = error.localizedDescription }
         }
     }

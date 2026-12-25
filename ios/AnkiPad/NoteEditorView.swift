@@ -435,10 +435,10 @@ struct NoteEditorView: View {
     }
     private func finish(saved: Bool = false) { if let pane { pane.dirty = false; pane.close(saved) } else { dismiss() } }
     private func inspectType(_ id: String) async {
-        let occlusion = (try? await engine.call("ImageOcclusionService.GetImageOcclusionFields", ["notetypeId": id]))?["fields"] as? [String: Any]
+        let occlusion = await engine.occlusionFields(typeID: id)
         isOcclusion = occlusion != nil
         // The masks and the picture have their own editor; their text is not meant to be typed.
-        hiddenFields = occlusion.map { [$0["occlusions"] as? Int ?? 0, $0["image"] as? Int ?? 0] }.map(Set.init) ?? []
+        hiddenFields = occlusion.map { Set([$0.occlusions, $0.image]) } ?? []
         clozeType = ((try? await engine.noteType(id))?["config"] as? [String: Any])?["kind"] as? String == "KIND_CLOZE"
     }
     /// Wraps the selection, or inserts at the cursor or end of a field which was not edited yet.
@@ -528,7 +528,9 @@ struct NoteEditorView: View {
         busy = true
         defer { busy = false }
         let preferences = try await engine.preferences()
-        let asPNG = (preferences["editing"] as? [String: Any])?["pasteImagesAsPng"] as? Bool ?? false
+        // JPEG has no transparency, so an edited PNG or WebP picture stays lossless.
+        let transparent = ["png", "webp"].contains(request?.originalExtension?.lowercased() ?? "")
+        let asPNG = transparent || (preferences["editing"] as? [String: Any])?["pasteImagesAsPng"] as? Bool ?? false
         guard let data = asPNG ? image.pngData() : image.jpegData(compressionQuality: 0.95) else { throw EngineError(message: AppText.localized("写真を変換できませんでした。")) }
         try await insertImageData(data, extension: asPNG ? "png" : "jpg", field: field, replacing: request)
     }

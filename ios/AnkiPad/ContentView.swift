@@ -126,6 +126,11 @@ struct ContentView: View {
                 whiteboardCardKey = key
                 if !keepWhiteboard { discardWhiteboard() }
             }
+            // The finished screen has no whiteboard, so its strokes must not catch "undo".
+            .onChange(of: model.finished) { _, finished in
+                if finished, !keepWhiteboard { discardWhiteboard() }
+            }
+            .onChange(of: drawing.strokes.isEmpty) { _, empty in if empty { eraser = false } }
             .task(id: BackgroundRequest(root: model.profilesReady ? model.engine.root : nil, settingsOpen: model.showingSettings)) {
                 guard model.profilesReady, !model.showingSettings else { return }
                 let root = model.engine.root
@@ -675,8 +680,11 @@ struct ContentView: View {
             defer { openingReminder = false; openPendingExternalRequest() }
             do {
                 try await model.switchProfile(target.profileID)
-                if model.selected != nil { model.leave() }
-                guard let deckID = target.deckID else { return }
+                guard let deckID = target.deckID else {
+                    if model.selected != nil { model.leave() }
+                    return
+                }
+                // The route leaves the current session itself; leaving here would keep it from opening.
                 guard try await model.engine.decks().contains(where: { $0.id == deckID }) else {
                     throw EngineError(message: AppText.localized("通知のデッキが見つかりません。削除済みの可能性があります。"))
                 }
@@ -903,7 +911,8 @@ struct ContentView: View {
                             if !deck.filtered {
                                 Button(AppText.localized("サブデッキを作成")) { subdeckParent = deck }.accessibilityIdentifier("deck-add-child-\(deck.id)")
                             }
-                            Button(AppText.localized("デッキオプション")) { model.backendPage = BackendPageRequest(path: "deck-options/" + deck.id, title: AppText.localized("デッキオプション")) }
+                            // A filtered deck has its own editor, listed above.
+                            if !deck.filtered { Button(AppText.localized("デッキオプション")) { model.backendPage = BackendPageRequest(path: "deck-options/" + deck.id, title: AppText.localized("デッキオプション")) } }
                             if !deck.filtered { Button(AppText.localized("カスタム学習")) { customStudy = CustomStudyRequest(deck: deck) } }
                             Button(AppText.localized("書き出す")) { exportRequest = ExportRequest(deckID: deck.id) }.accessibilityIdentifier("deck-export-\(deck.id)")
                             if buriedDecks.contains(deck.id) {
@@ -1080,10 +1089,10 @@ struct ContentView: View {
                     #if DEBUG
                     lastReviewSwipe = "\(Int(x)),\(Int(y)) action=\(action.rawValue) readyAtInput=\(model.schedulerReady) busyAtInput=\(model.busy) blockedAtInput=\(model.reviewingInteractionBlocked)"
                     #endif
-                    guard swipeReview, !whiteboard, !model.busy, !model.reviewingInteractionBlocked else { return }
+                    guard swipeReview, !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked else { return }
                     performGesture(action)
                 }, tapHandler: { x, y in
-                    guard !whiteboard, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
+                    guard !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
                           model.card?.mutationKey == card.mutationKey, Date() >= tapSuppressedUntil else { return }
                     performGesture(ReviewTouchConfiguration.load(touchConfigurationData).action(x: x, y: y, revealed: model.revealed))
                 }, openSpeechVoices: { model.openSpeechVoicePicker() })
@@ -1233,6 +1242,8 @@ private extension ContentView {
         whiteboardToolPicker.toggle()
         updateWhiteboard { $0.toolPickerVisible = whiteboardToolPicker }
     }
+    /// With "Apple Pencil only", fingers keep working on the card below.
+    private var whiteboardTakesTouches: Bool { whiteboard && !whiteboardPreferences.stylusOnly }
     /// A new card starts without strokes, history or the eraser.
     private func discardWhiteboard() {
         eraser = false
@@ -1282,10 +1293,10 @@ private extension ContentView {
     }
     /// Upstream undoes the last whiteboard stroke before undoing a review while the whiteboard is shown.
     private func undoStrokeOrReview() {
-        if whiteboard, whiteboardHistory.canUndo { undoWhiteboardStroke() } else { model.undo() }
+        if whiteboard, model.card != nil, whiteboardHistory.canUndo { undoWhiteboardStroke() } else { model.undo() }
     }
     private func redoStrokeOrReview() {
-        if whiteboard, whiteboardHistory.canRedo { redoWhiteboardStroke() } else { model.redo() }
+        if whiteboard, model.card != nil, whiteboardHistory.canRedo { redoWhiteboardStroke() } else { model.redo() }
     }
     func performGesture(_ action: ReviewGestureAction) {
         switch action {
@@ -1298,7 +1309,7 @@ private extension ContentView {
             guard model.revealed else { model.reveal(); break }
             model.answer(action == .again ? 0 : action == .hard ? 1 : action == .good ? 2 : 3)
         case .replay: model.replay()
-        case .recordVoice: model.recordReviewVoice()
+        case .recordVoice: model.toggleReviewRecording()
         case .replayVoice: model.replayReviewVoice()
         case .saveVoice: model.saveReviewRecording()
         case .selectTTS: model.openSpeechVoicePicker()

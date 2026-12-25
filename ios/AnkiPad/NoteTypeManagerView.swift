@@ -22,7 +22,11 @@ struct NoteTypeManagerView: View {
         NavigationStack {
             List(selection: $selection) {
                 ForEach(shownTypes) { type in
-                    Button(type.name) { selected = type }.foregroundStyle(.primary)
+                    Group {
+                        // While selecting, a tap on the name must select the row.
+                        if editMode == .active { Text(type.name) }
+                        else { Button(type.name) { selected = type }.foregroundStyle(.primary) }
+                    }
                         .contextMenu {
                             Button(AppText.localized("複製")) { copying = type; name = type.name + AppText.localized(" コピー"); naming = true }
                             Button(AppText.localized("削除"), role: .destructive) { confirmDeletion([type]) }
@@ -132,6 +136,7 @@ struct NoteTypeEditorView: View {
     @State private var original: [String: Any] = [:]
     @State private var otherNames: [String] = []
     @State private var removingTemplate: Int?
+    @State private var removingFields = IndexSet()
     @State private var removingCards = 0
     @State private var confirmingStructure = false
     @State private var loaded = false
@@ -158,7 +163,8 @@ struct NoteTypeEditorView: View {
                         .onMove { source, destination in var result = fields; result.move(fromOffsets: source, toOffset: destination); schema["fields"] = result; dirty = true }
                         .onDelete { offsets in
                             if offsets.contains(where: { ((fields[$0]["config"] as? [String: Any])?["preventDeletion"] as? Bool) == true }) { error = AppText.localized("削除から保護されたフィールドがあります。"); return }
-                            var result = fields; result.remove(atOffsets: offsets); schema["fields"] = result; dirty = true
+                            // A field which was only just added has no values to lose.
+                            if offsets.contains(where: { NoteTypeDraft.storedOrdinal(fields[$0]) != nil }) { removingFields = offsets } else { removeFields(offsets) }
                         }
                         Button(AppText.localized("フィールドを追加")) { fieldName = ""; addingField = true }
                     } header: { Text(AppText.localized("フィールド")) } footer: { Text(AppText.localized("削除して保存すると、すべての関連ノートからそのフィールドの値が削除されます。保存前にバックアップを作成します。")) }
@@ -210,6 +216,11 @@ struct NoteTypeEditorView: View {
                 }.accessibilityIdentifier("notetype-template-delete-confirm")
                 Button(AppText.localized("キャンセル"), role: .cancel) {}
             } message: { Text(AppText.localized("保存すると、\(removingCards)枚のカードと学習状況が削除されます。")) }
+            .confirmationDialog(AppText.localized("このフィールドを削除しますか？"), isPresented: Binding(get: { !removingFields.isEmpty }, set: { if !$0 { removingFields = IndexSet() } }), titleVisibility: .visible) {
+                let targets = removingFields
+                Button(AppText.localized("削除"), role: .destructive) { removeFields(targets) }.accessibilityIdentifier("notetype-field-delete-confirm")
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { Text(AppText.localized("保存すると、このノートタイプのすべてのノートから、このフィールドの内容が消えます。")) }
             .confirmationDialog(AppText.localized("フィールドまたはカードの構成を変更しますか？"), isPresented: $confirmingStructure, titleVisibility: .visible) {
                 Button(AppText.localized("保存")) { write() }.accessibilityIdentifier("notetype-structure-confirm")
                 Button(AppText.localized("キャンセル"), role: .cancel) {}
@@ -246,6 +257,10 @@ struct NoteTypeEditorView: View {
         }
     }
     /// Upstream refuses to leave a note without any card, and counts the affected cards first.
+    private func removeFields(_ offsets: IndexSet) {
+        guard offsets.allSatisfy(fields.indices.contains) else { return }
+        var result = fields; result.remove(atOffsets: offsets); schema["fields"] = result; dirty = true
+    }
     private func requestTemplateRemoval(_ index: Int) {
         guard templates.indices.contains(index) else { return }
         guard templates.count > 1 else { error = AppText.localized("ノートタイプには少なくとも1つのカードテンプレートが必要です。"); return }
