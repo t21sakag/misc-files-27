@@ -282,14 +282,40 @@ actor Engine {
         let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".colpkg")
         try FileManager.default.copyItem(at: url, to: local)
         defer { try? FileManager.default.removeItem(at: local) }
+        // A collection which does not open cannot be backed up either. It is kept as a file instead.
+        guard openProblem() == nil else {
+            try replaceBrokenCollection { try importCollection(local) }
+            return
+        }
         try backup()
         _ = try raw("CollectionService.CloseCollection")
         opened = false
         do {
-            _ = try raw("ImportExportService.ImportCollectionPackage", ["colPath": root.appendingPathComponent("collection.anki2").path,
-                "backupPath": local.path, "mediaFolder": media.path, "mediaDb": root.appendingPathComponent("collection.media.db2").path])
+            try importCollection(local)
             try start()
         } catch { try? start(); throw error }
+    }
+    private func importCollection(_ package: URL) throws {
+        _ = try raw("ImportExportService.ImportCollectionPackage", ["colPath": root.appendingPathComponent("collection.anki2").path,
+            "backupPath": package.path, "mediaFolder": media.path, "mediaDb": root.appendingPathComponent("collection.media.db2").path])
+    }
+    /// Why the collection cannot be opened. Nil when it is open or opens now.
+    func openProblem() -> String? {
+        do { try start(); return nil } catch { return error.localizedDescription }
+    }
+    /// Starts with an empty collection when the present one does not open.
+    func replaceBrokenWithNewCollection() throws {
+        guard openProblem() != nil else { return }
+        try replaceBrokenCollection {}
+    }
+    private func replaceBrokenCollection(_ create: () throws -> Void) throws {
+        let broken = try BrokenCollection.setAside(in: root)
+        do { try create(); try start() }
+        catch {
+            if opened { _ = try? raw("CollectionService.CloseCollection"); opened = false }
+            try broken.putBack()
+            throw error
+        }
     }
 
 }

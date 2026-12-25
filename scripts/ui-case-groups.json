@@ -284,5 +284,8 @@
     "testPictureInTheVisualEditorIsStored",
     "testPullingTheDeckListStartsASync",
     "testHomeScreenMenuOpensTheBrowserAndTheEditor"
+  ],
+  "CollectionRecoveryFlowTests": [
+    "testDamagedCollectionIsRestoredFromItsBackup"
   ]
 }

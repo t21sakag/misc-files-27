@@ -96,6 +96,8 @@ struct StudyCongratsInfo: Equatable {
         didSet { widgetRefreshNeeded = true; scheduleWidgetRefresh() }
     }
     @Published var profilesReady = false
+    /// Why the collection cannot be opened, while its recovery screen is shown.
+    @Published var openProblem: String?
     @Published var showingProfiles = false {
         didSet { tracePresentationMutation("showingProfiles", previous: String(oldValue), current: String(showingProfiles)) }
     }
@@ -287,7 +289,8 @@ struct StudyCongratsInfo: Equatable {
                     if !automatic { showingAccount = true }
                 }
                 if !syncCancelled {
-                    if automatic { syncStatus = AppText.localized("自動同期できませんでした: ") + error.localizedDescription }
+                    if let problem = await engine.openProblem() { openProblem = problem }
+                    else if automatic { syncStatus = AppText.localized("自動同期できませんでした: ") + error.localizedDescription }
                     else { self.error = error.localizedDescription }
                 }
             }

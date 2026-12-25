@@ -783,6 +783,9 @@ struct ContentView: View {
         .alert(AppText.localized("処理できませんでした"), isPresented: Binding(get: { model.error != nil && !model.showingAccount }, set: { if !$0 && model.error != nil { model.error = nil } })) {
             Button(AppText.localized("閉じる"), role: .cancel) { model.error = nil }
         } message: { Text(model.error ?? "") }
+        .sheet(isPresented: Binding(get: { model.openProblem != nil }, set: { if !$0, model.openProblem != nil { model.openProblem = nil } })) {
+            CollectionRecoveryView(model: model, problem: model.openProblem ?? "")
+        }
     }
     private func openDeckOptions(_ target: DeckOptionsTarget) {
         if target.filtered { filteredDeck = FilteredDeckRequest(deckID: target.id) }
@@ -1020,7 +1023,7 @@ struct ContentView: View {
         .alert(AppText.localized("自動進行"), isPresented: $model.timedReminder) { Button(AppText.localized("閉じる"), role: .cancel) {} } message: { Text(AppText.localized("カードの表示時間が終了しました。解答または評価を選んでください。")) }
     }
     private var localCollectionPresentationActive: Bool {
-        importing || addingOcclusion || addingTextNote || showingSharedInbox || customStudy != nil || filteredDeck != nil || deckDescription != nil
+        model.openProblem != nil || importing || addingOcclusion || addingTextNote || showingSharedInbox || customStudy != nil || filteredDeck != nil || deckDescription != nil
             || reminderDeck != nil || namingDeck || deletingDeck != nil || exportRequest != nil || subdeckParent != nil || !model.deckOptionsTargets.isEmpty || model.pendingCollectionImport != nil || incomingFileReview != nil
     }
     private var deckList: some View {

@@ -53,6 +53,14 @@ if [ -n "${ANKIPAD_ENGINE:-}" ]; then
   python3 tests/shortcut_note_engine_smoke.py "$ANKIPAD_ENGINE" build/local-swift/shortcut-note-driver
   "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/OcclusionFields.swift tests/occlusion_fields_smoke.swift -o build/local-swift/occlusion-fields-smoke
   build/local-swift/occlusion-fields-smoke build/occlusion-fields.json
+  if [[ $(uname) != Darwin ]]; then
+    # The app's own engine code, with stand-ins only for what needs an Apple system.
+    printf 'enum AppText { static func localized(_ value: String) -> String { value }; static var backendLanguages: [String] { ["en"] } }\n' > build/local-swift/EngineAppText.swift
+    "$ankipad_swiftc" -swift-version 5 -parse-as-library -import-objc-header ios/AnkiPad/Bridge.h build/local-swift/EngineAppText.swift tests/apple-stubs/Linux.swift \
+      ios/AnkiPad/{Engine,MaintenanceEngine,BackupExport,ExportConfiguration,BrokenCollection,AutomaticSyncPolicy,ReviewOptions,SyncDecision,TemplateMediaRendering,TemplateNodeText,TypedAnswer,FieldFormatting,DeckTree}.swift \
+      tests/collection_recovery_engine_smoke.swift "$ANKIPAD_ENGINE" -Xlinker -rpath -Xlinker "$(cd "$(dirname "$ANKIPAD_ENGINE")" && pwd)" -o build/local-swift/collection-recovery-smoke
+    build/local-swift/collection-recovery-smoke
+  fi
 fi
 
 "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/NoteTypeDraft.swift tests/note_type_draft_smoke.swift -o build/local-swift/note-type-draft-smoke
