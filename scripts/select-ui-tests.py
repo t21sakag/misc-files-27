@@ -271,6 +271,7 @@ suites = {
     'review-delete-note': ['testDeletingStudiedNoteAsksFirst'],
     'reviewer-repair': ['testAutoAdvancePausesWhileEditing', 'testCustomSchedulingChangesAnswerInterval', 'testImportedDeckCanBeReviewedAndUndone'],
     'parity-details': ['testDeckCardListUsesDeckFilterWithDueState', 'testAddingCardTemplateStatesCardCountAndPersists', 'testDiagonalTouchAreaRevealsAnswer', 'testStudyActionMovesFromMenuToTopBar'],
+    'side-preview': ['testTemplatePreviewBesideTheEditorFollowsChanges', 'testNotePreviewOpensBesideTheEditorAndFollowsTyping'],
     'all': [],
 }
 suite, mode = sys.argv[1:]

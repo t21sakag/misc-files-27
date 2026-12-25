@@ -265,5 +265,9 @@
     "testAddingCardTemplateStatesCardCountAndPersists",
     "testDiagonalTouchAreaRevealsAnswer",
     "testStudyActionMovesFromMenuToTopBar"
+  ],
+  "SidePreviewFlowTests": [
+    "testTemplatePreviewBesideTheEditorFollowsChanges",
+    "testNotePreviewOpensBesideTheEditorAndFollowsTyping"
   ]
 }
