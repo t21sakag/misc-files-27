@@ -210,15 +210,21 @@ class StudyFlowTestSupport: XCTestCase {
             controlFailure(hide, in: app, reason: "Cannot uniquely dismiss the keyboard before a control action")
             return false
         }
-        buttons[0].tap()
-        if !visible() { return true }
-        let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !visible() }, object: nil)
-        let closedResult = XCTWaiter.wait(for: [closed], timeout: 10)
-        guard closedResult == .completed || !visible() else {
-            controlFailure(hide, in: app, reason: "Keyboard did not close")
-            return false
+        // A stalled simulator can hold this key for over a second (51767151620);
+        // the system treats that as a long press and keeps the keyboard. Only
+        // that observed, unchanged state is pressed again, and only once.
+        for press in 0..<2 {
+            buttons[0].tap()
+            if !visible() { return true }
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !visible() }, object: nil)
+            let closedResult = XCTWaiter.wait(for: [closed], timeout: 10)
+            if closedResult == .completed || !visible() { return true }
+            buttons = hittableHideButtons()
+            guard press == 0, buttons.count == 1 else { break }
+            print("Hide keyboard: the first press left the keyboard open")
         }
-        return true
+        controlFailure(hide, in: app, reason: "Keyboard did not close")
+        return false
     }
 
     /// New control actions resolve a typed, unique query, handle the keyboard,

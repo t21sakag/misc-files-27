@@ -175,6 +175,17 @@ actor Engine {
         options["withDeckConfigs"] = true
         _ = try call("ImportExportService.ImportAnkiPackage", ["packagePath": local.path, "options": options])
     }
+    /// Importing never replaces the options of the default deck, so tests set its seconds here.
+    func setTestAutoAdvance(seconds: Int) throws {
+        var preset = try call("DeckConfigService.GetDeckConfig", ["dcid": "1"])
+        var config = preset["config"] as? [String: Any] ?? [:]
+        config["secondsToShowQuestion"] = seconds
+        config["secondsToShowAnswer"] = seconds
+        config["answerAction"] = "ANSWER_ACTION_ANSWER_GOOD"
+        config["waitForAudio"] = false
+        preset["config"] = config
+        _ = try call("DeckConfigService.UpdateDeckConfigs", ["targetDeckId": "1", "configs": [preset]])
+    }
     #endif
     func applyCustomSyncCertificate(_ pem: String?) throws {
         let result = try call("SyncService.SetCustomCertificate", ["val": pem ?? ""])

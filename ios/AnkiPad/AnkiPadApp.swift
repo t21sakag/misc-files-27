@@ -390,7 +390,11 @@ struct StudyCongratsInfo: Equatable {
         if ProcessInfo.processInfo.arguments.contains("--uitest-fixture"),
            let fixture = Bundle.main.url(forResource: "fixture", withExtension: "apkg") {
             // Tests start with a studied deck; importing by hand goes through the bundled page.
-            run { try await self.engine.importTestFixture(fixture); self.decks = try await self.engine.decks() }
+            run {
+                try await self.engine.importTestFixture(fixture)
+                if ProcessInfo.processInfo.arguments.contains("--uitest-auto-advance") { try await self.engine.setTestAutoAdvance(seconds: 20) }
+                self.decks = try await self.engine.decks()
+            }
             return
         }
         #endif

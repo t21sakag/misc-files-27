@@ -36,12 +36,14 @@ struct ReviewSpeechVoiceView: View {
     private func row(_ value: ReviewSpeechChoice, title: String, id: String, copyVoice: InstalledSpeechVoice? = nil) -> some View {
         HStack {
             Button { searchFocused = false; model.audio.stop(); choice = value } label: {
-                HStack { Text(title).foregroundStyle(.primary); Spacer(); if value == choice { Image(systemName: "checkmark") } }
-                    .frame(maxWidth: .infinity).contentShape(Rectangle())
+                // The value below already says that a row is chosen.
+                HStack { Text(title).foregroundStyle(.primary); Spacer(); if value == choice { Image(systemName: "checkmark").accessibilityHidden(true) } }
+                    .frame(maxWidth: .infinity, minHeight: copyVoice == nil ? nil : 44).contentShape(Rectangle())
             }.buttonStyle(.borderless).accessibilityIdentifier("speech-choice-" + id).accessibilityValue(choice == value ? AppText.localized("選択中") : "")
             if let copyVoice {
                 Button { copyTemplateVoiceName(copyVoice) } label: {
                     Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(AppText.localized("テンプレート用の名前をコピー"))
@@ -83,6 +85,7 @@ struct ReviewSpeechVoiceView: View {
                 Section(AppText.localized("利用できる音声")) {
                     ForEach(voices, id: \.id) { voice in
                         row(ReviewSpeechChoice(mode: .voice, voiceID: voice.id), title: voice.name + " · " + voice.language, id: voice.id, copyVoice: voice)
+                            .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 8))
                     }
                 }
             }

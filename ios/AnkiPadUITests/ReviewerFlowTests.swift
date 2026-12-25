@@ -40,27 +40,26 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
 
     func testAutoAdvancePausesWhileEditing() {
         let app = makeApplication()
-        app.launchArguments = ["--uitest-fixture"]
+        // The toggle is offered only when the deck has seconds to wait.
+        app.launchArguments = ["--uitest-fixture", "--uitest-auto-advance"]
         app.launch()
-        let deck = app.buttons["deck-1"]
-        XCTAssertTrue(deck.waitForExistence(timeout: 30))
         tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
-        let reveal = app.buttons["reveal"]
-        XCTAssertTrue(reveal.waitForExistence(timeout: 30))
-        reveal.tap()
-        XCTAssertTrue(app.buttons["answer-2"].waitForExistence(timeout: 20))
-        let menu = app.buttons["reviewer-menu"]
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        app.buttons["auto-advance-toggle"].tap()
-        if !app.buttons["review-edit-note"].exists { menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-        app.buttons["review-edit-note"].tap()
-        let close = app.buttons["note-close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 20), app.debugDescription)
-        Thread.sleep(forTimeInterval: 9)
-        close.tap()
-        XCTAssertTrue(app.buttons["answer-2"].waitForExistence(timeout: 20), "The answer changed while its note editor was open. " + app.debugDescription)
-        menu.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        app.buttons["auto-advance-toggle"].tap()
+        tapTestControl(app.buttons.matching(identifier: "reveal"), in: app)
+        let good = app.buttons.matching(identifier: "answer-2")
+        let menu = app.buttons.matching(identifier: "reviewer-menu")
+        let edit = app.buttons.matching(identifier: "review-edit-note")
+        waitForTestControl(good, in: app)
+        tapTestControl(menu, in: app)
+        tapTestMenuAction(titles: ["自動進行"], in: app)
+        if edit.count == 0 { tapTestControl(menu, in: app) }
+        tapTestControl(edit, in: app)
+        let close = app.buttons.matching(identifier: "note-close")
+        guard waitForTestControl(close, in: app) != nil else { return }
+        Thread.sleep(forTimeInterval: 21)
+        tapTestControl(close, in: app)
+        XCTAssertNotNil(waitForTestControl(good, in: app), "The answer changed while its note editor was open")
+        // Back on the card, the same seconds now answer it without a tap.
+        requireTestCondition("Auto advance answers after returning to the card", in: app, timeout: 60) { good.count == 0 }
     }
 
     func testCustomSchedulingChangesAnswerInterval() {
@@ -91,7 +90,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
         expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: reveal)
         waitForExpectations(timeout: 30)
-        reveal.tap()
+        tapTestControl(app.buttons.matching(identifier: "reveal"), in: app)
         let easy = app.buttons["answer-3"]
         XCTAssertTrue(easy.waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertTrue(easy.label.contains("7"), easy.label)
@@ -135,21 +134,19 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         app.buttons["whiteboard-toggle"].tap()
         let board = app.scrollViews["whiteboard"]
         XCTAssertTrue(board.waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["whiteboard-toggle"].tap()
-        reveal.tap()
-        let good = app.buttons["answer-2"]
-        XCTAssertTrue(good.waitForExistence(timeout: 20), app.debugDescription)
+        tapTestControl(app.buttons.matching(identifier: "whiteboard-toggle"), in: app)
+        requireTestCondition("Whiteboard closes", in: app) { !board.exists }
+        tapTestControl(app.buttons.matching(identifier: "reveal"), in: app)
+        let good = app.buttons.matching(identifier: "answer-2")
+        guard waitForTestControl(good, in: app) != nil else { return }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "iPad-answer-screen"
         screenshot.lifetime = .keepAlways
         add(screenshot)
-        good.tap()
-        let undo = app.buttons["review-undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 20))
-        let enabled = NSPredicate(format: "enabled == true")
-        expectation(for: enabled, evaluatedWith: undo)
-        waitForExpectations(timeout: 20)
-        undo.tap()
+        tapTestControl(good, in: app)
+        // Undoing before the answer is recorded would undo the import instead.
+        guard requireTestCondition("The answer is recorded", in: app, condition: { good.count == 0 }) else { return }
+        tapTestControl(app.buttons.matching(identifier: "review-undo"), in: app)
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.staticTexts["新規 1 · 学習 0 · 復習 0"].waitForExistence(timeout: 20), app.debugDescription)
         XCTAssertEqual(app.alerts.count, 0, app.debugDescription)

@@ -177,7 +177,7 @@ struct AccountView: View {
                 }
                 #endif
             }
-            .alert(AppText.localized("ログインできませんでした"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            .alert(AppText.localized("ログインできませんでした"), isPresented: Binding(get: { model.error != nil }, set: { if !$0, model.error != nil { model.error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) { model.error = nil }
             } message: { Text(model.error ?? "") }
             .fileImporter(isPresented: $importingCertificate, allowedContentTypes: [.x509Certificate, .data]) { result in

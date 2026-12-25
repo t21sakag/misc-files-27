@@ -269,6 +269,7 @@ suites = {
     'browser-reposition': ['testNewCardsAreRepositionedInSelectionOrder'],
     'note-format-bar': ['testBoldButtonPlacesTypedTextInsideItsTags'],
     'review-delete-note': ['testDeletingStudiedNoteAsksFirst'],
+    'reviewer-repair': ['testAutoAdvancePausesWhileEditing', 'testCustomSchedulingChangesAnswerInterval', 'testImportedDeckCanBeReviewedAndUndone'],
     'all': [],
 }
 suite, mode = sys.argv[1:]

@@ -169,12 +169,14 @@ struct ContentView: View {
                 }
                 #endif
             }
-            .overlay(alignment: .bottom) {
-                if let toast = model.cardToast {
-                    Text(toast).multilineTextAlignment(.center).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)).padding()
-                        .accessibilityIdentifier("card-script-toast").onTapGesture { model.cardToast = nil }
-                }
-            }
+            .overlay(alignment: .bottom) { if model.card == nil { cardToast } }
+    }
+    /// While studying, this belongs above the card and never over the answer buttons.
+    @ViewBuilder private var cardToast: some View {
+        if let toast = model.cardToast {
+            Text(toast).multilineTextAlignment(.center).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)).padding()
+                .accessibilityIdentifier("card-script-toast").onTapGesture { model.cardToast = nil }
+        }
     }
     private var toolbarConfiguration: ReviewToolbarConfiguration { ReviewToolbarConfiguration.load(toolbarConfigurationData) }
     private var activeNavigationTitle: String {
@@ -591,7 +593,7 @@ struct ContentView: View {
                 model.refresh()
             }
         }
-        .confirmationDialog(AppText.localized("デッキオプション"), isPresented: Binding(get: { model.deckOptionsTargets.count > 1 }, set: { if !$0 { model.deckOptionsTargets = [] } }), titleVisibility: .visible) {
+        .confirmationDialog(AppText.localized("デッキオプション"), isPresented: Binding(get: { model.deckOptionsTargets.count > 1 }, set: { if !$0, !model.deckOptionsTargets.isEmpty { model.deckOptionsTargets = [] } }), titleVisibility: .visible) {
             ForEach(model.deckOptionsTargets) { target in
                 Button(target.name) { model.deckOptionsTargets = []; openDeckOptions(target) }.accessibilityIdentifier("review-deck-options-" + target.id)
             }
@@ -647,10 +649,10 @@ struct ContentView: View {
             case .failure(let error): model.error = error.localizedDescription
             }
         }
-        .confirmationDialog(AppText.localized("コレクションを置き換えますか？"), isPresented: Binding(get: { model.pendingCollectionImport != nil }, set: { if !$0 { model.pendingCollectionImport = nil } })) {
+        .confirmationDialog(AppText.localized("コレクションを置き換えますか？"), isPresented: Binding(get: { model.pendingCollectionImport != nil }, set: { if !$0, model.pendingCollectionImport != nil { model.pendingCollectionImport = nil } })) {
             if let url = model.pendingCollectionImport { Button(AppText.localized("バックアップして置き換える"), role: .destructive) { model.importFile(url); model.pendingCollectionImport = nil } }
         } message: { Text(AppText.localized("現在のコレクションを読み込むファイルで置き換えます。現在のデータはバックアップに保存します。")) }
-        .sheet(isPresented: Binding(get: { model.exportURL != nil }, set: { if !$0 { model.exportURL = nil } }), onDismiss: openPendingExternalRequest) {
+        .sheet(isPresented: Binding(get: { model.exportURL != nil }, set: { if !$0, model.exportURL != nil { model.exportURL = nil } }), onDismiss: openPendingExternalRequest) {
             if let url = model.exportURL { ShareSheet(url: url) }
         }
     }
@@ -852,7 +854,7 @@ struct ContentView: View {
             Button(AppText.localized("続ける")) { model.timeboxReport = nil }.accessibilityIdentifier("timebox-continue")
             Button(AppText.localized("学習を終了")) { model.leave() }.accessibilityIdentifier("timebox-finish")
         } message: { Text(model.timeboxReport?.message ?? "") }
-        .alert(AppText.localized("ノートを削除しますか？"), isPresented: Binding(get: { model.noteDeletion != nil }, set: { if !$0 { model.noteDeletion = nil } }), presenting: model.noteDeletion) { request in
+        .alert(AppText.localized("ノートを削除しますか？"), isPresented: Binding(get: { model.noteDeletion != nil }, set: { if !$0, model.noteDeletion != nil { model.noteDeletion = nil } }), presenting: model.noteDeletion) { request in
             Button(AppText.localized("削除"), role: .destructive) { model.deleteNote(request) }.accessibilityIdentifier("review-delete-confirm")
             Button(AppText.localized("キャンセル"), role: .cancel) {}
         } message: { Text(AppText.localized("このノートとすべてのカードを削除します。") + ($0.question.isEmpty ? "" : "\n" + $0.question)) }
@@ -1145,10 +1147,13 @@ struct ContentView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if let feedback = model.answerFeedback {
-                    Text(feedback).padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(.regularMaterial, in: Capsule()).padding()
-                        .allowsHitTesting(false).accessibilityIdentifier("answer-feedback")
+                VStack(spacing: 0) {
+                    if let feedback = model.answerFeedback {
+                        Text(feedback).padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(.regularMaterial, in: Capsule()).padding()
+                            .allowsHitTesting(false).accessibilityIdentifier("answer-feedback")
+                    }
+                    cardToast
                 }
             }
             .padding(resolvedFrame == .card ? 8 : 0)

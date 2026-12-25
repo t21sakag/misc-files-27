@@ -346,7 +346,6 @@ struct BrowserView: View {
                 NoteEditorView(model: model, request: inlineEditor, pane: editorPane)
                     .id(inlineEditor.id)
                     .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("browser-split-editor")
             }
         }
             .sheet(item: $changingType, onDismiss: { revision += 1 }) { BackendPageView(model: model, request: $0) }

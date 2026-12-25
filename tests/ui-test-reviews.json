@@ -13340,6 +13340,300 @@
         }
       ],
       "checked_at": "2026-12-04T05:08:47.132964+00:00"
+    },
+    {
+      "id": "20261225-reviewer-messages-and-split-editor",
+      "covers": [
+        [
+          51767170272,
+          1
+        ],
+        [
+          51767161569,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            51767170272,
+            1
+          ],
+          "kind": "application",
+          "finding": "The side editor was open and complete in the terminal hierarchy, but its Form was exposed as 'browser-split-editor' instead of 'note-form' because the wrapping view set an identifier. The home screen at the end of the recording is the normal termination after the case, not a crash."
+        },
+        {
+          "attempt": [
+            51767161569,
+            1
+          ],
+          "kind": "application",
+          "finding": "5 cases passed and 3 failed. In two, the message about a card script covered the reveal and answer buttons; the log shows hit point {-1, -1} for the tap, and the following undo removed the fixture import. In the third, the auto advance toggle was correctly absent because importing the fixture does not replace the zero seconds of the default deck, so the earlier version of this case had never observed any advance."
+        }
+      ],
+      "root_cause": "An app message was placed over the study controls, and a wrapper identifier hid the editor form. The parallel failures of the same source had separate causes: a hide-keyboard press held for 1.1 s became a long press (51767151620), a chosen voice row was not hittable at its centre (51767151620), and an alert binding published an already cleared value after closing (51767180447).",
+      "common_resolution": "Messages appear above the card while studying. The wrapper identifier is gone. Voice rows are 44 points high and remain one control when chosen. Presentation setters are guarded and checked by tests/presentation_binding_smoke.py. dismissTestKeyboard presses once more only for the observed unchanged keyboard. The reviewer cases use the shared tap helpers, wait for the recorded answer before undo, set auto advance seconds through a launch argument and observe the advance.",
+      "next_scope": [
+        "ReviewerFlowTests/testAutoAdvancePausesWhileEditing",
+        "ReviewerFlowTests/testCustomSchedulingChangesAnswerInterval",
+        "ReviewerFlowTests/testImportedDeckCanBeReviewedAndUndone",
+        "SpeechFlowTests/testInstalledVoiceSelectionPersistsAndQuestionAnswerChoicesAreSeparate",
+        "SpeechFlowTests/testAutomaticSpeechChoiceAndNestedReferencePickerCanCancelAndResume",
+        "BrowserSplitEditorFlowTests/testUnsavedSplitEditorChangeAsksBeforeOpeningAnotherNote",
+        "ReviewDeleteNoteFlowTests/testDeletingStudiedNoteAsksFirst"
+      ],
+      "evidence": [
+        {
+          "reference": "run:51767170272/job.log",
+          "sha256": "1c85ede6b1cbe3a03c89db31457df2ba24f20f069f48a626bface30638519f4f"
+        },
+        {
+          "reference": "run:51767170272/diag/test-summary.json",
+          "sha256": "f7765d1c8338478e88dd093dbe39bb03159164b1abd4a3cb5d3d4db862c480f6"
+        },
+        {
+          "reference": "run:51767170272/diag/screenshots/406CA6BB-AA9E-4565-A10F-03BFD5F283CA.txt",
+          "sha256": "9ff4604fc368a8f457c497b5bc7272edc3c2990c0826df1abc97b2952d118bc3"
+        },
+        {
+          "reference": "run:51767170272/diag/widget-diagnostics/native-screen.mp4",
+          "sha256": "735d16bb7731ff2ae1fe5a940e1368c2104dfed0b886b41a60b99f08ffe21032"
+        },
+        {
+          "reference": "run:51767161569/job.log",
+          "sha256": "9ab79264ff33600cd2a1d62afc2330c664342c2d1e754d9d1244c6d20dd9a85d"
+        },
+        {
+          "reference": "run:51767161569/diag/test-summary.json",
+          "sha256": "f4c7c22bac3a43913ce0981c7d2f0002cee48c28195511383fbec2640da032a2"
+        },
+        {
+          "reference": "run:51767161569/diag/widget-diagnostics/native-screen.mp4",
+          "sha256": "a62b650781b557828872d05ee66765a44c3de44cbae9a80e374fb631eae4884e"
+        },
+        {
+          "reference": "run:51767151620/job.log",
+          "sha256": "779bc16699345fadf83049dc83fc629951fdbfec171f9438234e18e742549ab6"
+        },
+        {
+          "reference": "run:51767151620/diag/screenshots/09367135-D56A-4409-B118-452C3EED10F2.txt",
+          "sha256": "77f454e2174cda79fe9dacc3cdb143d87bcc84b42036250e88658d3d0172f531"
+        },
+        {
+          "reference": "run:51767151620/diag/screenshots/62E2AC35-3788-4556-AAAD-756AED7C9CFE.txt",
+          "sha256": "9c1867d14cf4758c2a9eddc2ab7d1ad3ac0be957abb5a523219f43b0643c055b"
+        },
+        {
+          "reference": "run:51767151620/diag/widget-diagnostics/native-screen.mp4",
+          "sha256": "90cba06b2f4b6d59755e51add26b675c29cbec68ce2973113395938df041f305"
+        },
+        {
+          "reference": "run:51767180447/job.log",
+          "sha256": "93293f56cb69b61462fd572b349cbe003b2e7f65e66b693f443783c3e70e3253"
+        },
+        {
+          "reference": "run:51767180447/diag/widget-diagnostics/live.log",
+          "sha256": "29d49ba3f77504c2fa26d1b24660a37dc641a1713fb088c28eda07a11ec1acad"
+        }
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: the auto advance item is now selected by its complete menu title through tapTestMenuAction; no label rule changed.",
+        "foreground_scope": "Strengthened: terminal hierarchy 406CA6BB shows the wrapper identifier on the inner CollectionView; wrappers of a Form or List are not named.",
+        "unique_reads_and_actions": "Strengthened: direct taps on reveal, answer and undo in the failed reviewer cases were replaced by tapTestControl, which refuses a covered control.",
+        "live_state": "Strengthened: undo waits until the answer buttons are gone, so it cannot act on the import.",
+        "keyboard_and_scroll": "Strengthened: frames at 102.9-104.0 s of 51767151620 show the hide key held for 1.1 s with the keyboard kept; two other presses of 0.1 s and 0.6 s closed it. The second press is bounded and needs the same observed state.",
+        "environment": "Strengthened: a local engine check confirmed that importing the fixture leaves the default deck at zero seconds; the case now sets 20 s through its own launch argument. All four runs settled below the load limit before testing on iPadOS 27.2.",
+        "first_failure_evidence": "Applied: recordings, terminal hierarchies, tap coordinates and system logs were compared before any edit. An initial reading of the split editor recording as a crash was corrected by the terminal hierarchy and process log.",
+        "failure_classification": "Applied: application defects (message position, wrapper identifier, voice row, binding), one harness prerequisite (deck seconds) and one simulator stall (held key) are kept separate.",
+        "runtime_warnings": "Strengthened: both warnings in 51767180447 follow the disappearance of the alert (10:28:44 cancel, 10:29:13 delete); five presentation setters were guarded and a static check was added.",
+        "device_evidence": "Checked: message position, voice rows and keyboard behaviour remain unverified on a real iPad."
+      },
+      "files": {
+        "tests/ui-test-rules.json": "30090178fb43a5098b102fb454edb7dba54ff3ed1a0bfad34c4acf682a6be10e",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "875bf17aeb260204313ff74aea5187c2e927113a7a85c6325eb60785f76a7c1d",
+        "ios/AnkiPadUITests/ReviewerFlowTests.swift": "6d50d01b0c63145197eb6d8cca67916928feffbceb511e2a897e882d84727315",
+        "ios/AnkiPadUITests/SpeechFlowTests.swift": "28834a27b2087ca1740c754b20de88c7b21713946023a42f73812931741b7498",
+        "ios/AnkiPadUITests/BrowserSplitEditorFlowTests.swift": "27ff16f329649239f8ea7924cb9c6871179caa30e450d5e5dfc8573575759a9e",
+        "ios/AnkiPad/ContentView.swift": "70a849fefff25c0429884b3f7262ab6f2fb9a426ccea98b9d36573b342bb185f",
+        "ios/AnkiPad/ReviewSpeechVoiceView.swift": "a6303b2b313c04ecdb1a30068c1f60902624eb0a08ec50f14b3e7747f9e1a900",
+        "ios/AnkiPad/BrowserView.swift": "94defbd238d5cd203b09058ed1765da602737a51d6592547ca896673336452ce"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "805b01e1aedd4f3adeaf7c2074f8204a774600b2a562f94537af2487ec9c6d7f"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "af4fd243bbcede7bafb93a169269ea29b750d6fe8646dc2d9b99cce78f511a11"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4c7d799a4d528ec731d765ad98ae5828956df0f476f3f805518a0f5e9bad30bf"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "5c12fe3866aa18ef2a6f72f722a2c2cf0a644da7475e8590a11008d2b1a43780"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2771a33012e6bfed296595647a4e246cd1b418ad3613a4be760bc4a0fa555334"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4259b906665c0fd1b4e8193b407cca99f74302c0200ba6d4a41bb226d8d71dbd"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        },
+        {
+          "name": "presentation_bindings",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9fdface511432e6d9aca93f58baa4bb186982f49d74a521e5c3ec284c66f7229"
+        },
+        {
+          "name": "runner_load",
+          "argv": [
+            "python3",
+            "tests/runner_load_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4705078416f8b780ca57a97150e5c07dbe3e6369c67fa46564f448821819bfe2"
+        }
+      ],
+      "checked_at": "2026-12-25T11:10:14.889123+00:00"
     }
   ]
 }
