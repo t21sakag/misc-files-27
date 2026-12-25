@@ -84,7 +84,7 @@ final class ParityDetailFlowTests: StudyFlowTestSupport {
         tapTestControl(app.buttons.matching(identifier: "reviewer-menu"), in: app)
         waitForTestControl(menuActions(titles: ["タグを編集"], in: app), in: app, purpose: .observation)
         requireTestCondition("The menu no longer lists the moved and hidden actions", in: app) {
-            menuActions(titles: ["ノートを編集"], in: app).count == 0 && menuActions(titles: ["カード情報"], in: app).count == 0
+            self.menuActions(titles: ["ノートを編集"], in: app).count == 0 && self.menuActions(titles: ["カード情報"], in: app).count == 0
         }
     }
     func testDiagonalTouchAreaRevealsAnswer() {
