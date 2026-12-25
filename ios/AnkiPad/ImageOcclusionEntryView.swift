@@ -16,6 +16,7 @@ struct ImageOcclusionEntryView: View {
     @State private var cameraResult: Result<Data, EngineError>?
     @State private var camera = false
     @State private var page: BackendPageRequest?
+    @State private var openedPage: BackendPageRequest?
     @State private var deckID = "1"
     @State private var error: String?
     @State private var busy = false
@@ -79,7 +80,7 @@ struct ImageOcclusionEntryView: View {
                     else { cameraResult = .failure(EngineError(message: AppText.localized("写真を変換できませんでした。"))) }
                 }
             }
-            .sheet(item: $page, onDismiss: { dismiss() }) { BackendPageView(model: model, request: $0, onClose: { page = nil }) }
+            .sheet(item: $page, onDismiss: { openedPage?.release(); openedPage = nil; dismiss() }) { BackendPageView(model: model, request: $0, onClose: { page = nil }) }
             .alert(AppText.localized("画像を開けませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
@@ -117,6 +118,7 @@ struct ImageOcclusionEntryView: View {
         try await engine.select(deckID)
         try Task.checkCancellation()
         guard let path = local.path.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { throw EngineError(message: AppText.localized("画像のパスを作成できませんでした。")) }
-        page = BackendPageRequest(path: "image-occlusion/" + path, title: AppText.localized("画像穴埋め"), sharedReceipt: sharedReceipt)
+        let request = BackendPageRequest(path: "image-occlusion/" + path, title: AppText.localized("画像穴埋め"), sharedReceipt: sharedReceipt, importedFile: local)
+        openedPage = request; page = request
     }
 }

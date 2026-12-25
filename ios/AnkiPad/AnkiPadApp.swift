@@ -222,6 +222,7 @@ struct StudyCongratsInfo: Equatable {
     @Published var editorRequest: EditorRequest?
     @Published var cardActionRequest: ReviewCardActionRequest?
     @Published var backendPage: BackendPageRequest?
+    private var openImport: BackendPageRequest?
     @Published var isSyncing = false
     @Published var syncStatus = ""
     @Published var chooseFullSync = false {
@@ -376,6 +377,7 @@ struct StudyCongratsInfo: Equatable {
         do {
             let registry = try profileStore.load()
             engine = Engine(root: try profileStore.root(for: registry.selectedID))
+            engine.discardStagedImports()
             profileRegistry = registry
             profilesReady = true
         } catch { self.error = error.localizedDescription; return }
@@ -902,6 +904,12 @@ struct StudyCongratsInfo: Equatable {
             self.decks = try await self.engine.decks()
         }
     }
+    /// Deletes the copy behind an import page, once that page is no longer shown.
+    func releaseClosedImport() {
+        guard let openImport, backendPage?.id != openImport.id else { return }
+        self.openImport = nil
+        openImport.release()
+    }
     func importDownloadedDeck() {
         guard let url = downloadedDeck else { return }
         downloadedDeck = nil
@@ -936,7 +944,10 @@ struct StudyCongratsInfo: Equatable {
             case "colpkg": try await self.engine.restoreCollection(url)
             default: // Text and deck packages choose their options on the bundled page.
                 let local = try await self.engine.prepareImport(url)
-                self.backendPage = .importing(local, sharedReceipt: sharedReceipt)
+                self.releaseClosedImport()
+                let page = BackendPageRequest.importing(local, sharedReceipt: sharedReceipt)
+                self.openImport = page
+                self.backendPage = page
                 handedToWebPage = true
             }
             if !handedToWebPage, let sharedReceipt, !(await sharedReceipt.accept()) {

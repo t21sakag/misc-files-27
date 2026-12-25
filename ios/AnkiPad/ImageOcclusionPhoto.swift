@@ -17,10 +17,12 @@ extension Engine {
             guard let encoded = image.jpegData(compressionQuality: 0.95) else { throw EngineError(message: AppText.localized("画像を変換できませんでした。")) }
             bytes = encoded; ext = "jpg"
         }
-        let folder = root.appendingPathComponent("imports", isDirectory: true)
+        // A folder of its own, like every other staged file, so that it can be removed as a whole.
+        let folder = stagedImports.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let local = folder.appendingPathComponent("occlusion-" + UUID().uuidString + "." + ext)
-        try bytes.write(to: local, options: .atomic)
+        do { try bytes.write(to: local, options: .atomic) }
+        catch { try? FileManager.default.removeItem(at: folder); throw error }
         return local
     }
 }

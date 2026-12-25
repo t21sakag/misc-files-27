@@ -29,13 +29,17 @@ extension Engine {
     func trashMedia(_ names: [String]) throws { _ = try call("MediaService.TrashMediaFiles", ["fnames": names]) }
     func restoreMediaTrash() throws { _ = try call("MediaService.RestoreTrash") }
     func emptyMediaTrash() throws { _ = try call("MediaService.EmptyTrash") }
+    /// Copies which an open page reads. Nothing here is needed after the page closed.
+    nonisolated var stagedImports: URL { root.appendingPathComponent("imports", isDirectory: true) }
+    /// At launch no page is open yet, so what is left belongs to an earlier run that was stopped.
+    nonisolated func discardStagedImports() { try? FileManager.default.removeItem(at: stagedImports) }
     /// Backs up, then copies the source so the import page owns it until it closes.
     /// The original file name stays visible in the page header.
     func prepareImport(_ url: URL) throws -> URL {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         try backup()
-        let folder = root.appendingPathComponent("imports", isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = stagedImports.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = ExportConfiguration.sanitized(url.deletingPathExtension().lastPathComponent, maximumBytes: 200)
         let local = folder.appendingPathComponent(name + "." + url.pathExtension)

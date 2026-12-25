@@ -16,6 +16,13 @@ struct BackendPageRequest: Identifiable {
         return BackendPageRequest(path: (isPackage ? "import-anki-package/" : "import-csv/") + (file.path.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""),
             title: isPackage ? AppText.localized("デッキを取り込む") : AppText.localized("テキストを取り込む"), sharedReceipt: sharedReceipt, importedFile: file)
     }
+    /// Called by the screen that opened the page, after its sheet has closed.
+    /// The page itself cannot tell: SwiftUI also reports it as disappeared when
+    /// it opens while the sheet before it is still closing.
+    @MainActor func release() {
+        sharedReceipt?.deferUntilRequested()
+        if let importedFile { try? FileManager.default.removeItem(at: importedFile.deletingLastPathComponent()) }
+    }
 }
 struct BackendPageView: View {
     @ObservedObject var model: StudyModel
@@ -91,9 +98,6 @@ struct BackendPageView: View {
                     url = URL(string: "/" + request.path, relativeTo: base)?.absoluteURL
                 } catch { self.error = error.localizedDescription }
             }
-        }.onDisappear {
-            request.sharedReceipt?.deferUntilRequested()
-            if let file = request.importedFile { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         }
     }
     private func finish() {

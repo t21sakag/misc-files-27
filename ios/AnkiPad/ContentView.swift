@@ -583,7 +583,7 @@ struct ContentView: View {
         .sheet(isPresented: $model.showingNoteTypes, onDismiss: openPendingExternalRequest) { NoteTypeManagerView(model: model).presentationSizing(.page) }
         .sheet(isPresented: $model.showingSettings, onDismiss: openPendingExternalRequest) { SettingsView(model: model) }
         .sheet(isPresented: $model.showingMaintenance, onDismiss: openPendingExternalRequest) { MaintenanceView(model: model) }
-        .sheet(item: $model.backendPage, onDismiss: openPendingExternalRequest) { BackendPageView(model: model, request: $0) }
+        .sheet(item: $model.backendPage, onDismiss: { model.releaseClosedImport(); openPendingExternalRequest() }) { BackendPageView(model: model, request: $0) }
         .sheet(item: $model.editorRequest, onDismiss: {
             activeSharedEditorReceipt?.deferUntilRequested(); activeSharedEditorReceipt = nil
             openPendingExternalRequest()
