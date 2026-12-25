@@ -19,12 +19,25 @@ struct NoteTemplateEditor: View {
     @State private var draftQFormatBrowser = ""
     @State private var draftAFormatBrowser = ""
     @State private var samples: [String: String] = [:]
+    @AppStorage("templateSidePreview") private var sidePreview = true
     private var template: [String: Any] { (schema["templates"] as? [[String: Any]] ?? [])[ordinal] }
     init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool) {
         self.model = model; _schema = schema; self.ordinal = ordinal; self.noteTypeKindIsCloze = noteTypeKindIsCloze
         engine = model.engine; profileID = model.currentProfileID
     }
     var body: some View {
+        SidePreviewLayout(shown: sidePreview) { form } preview: {
+            InlineTemplatePreview(model: model, schema: schema, ordinal: ordinal)
+        }
+        .studyThemeSurface().navigationTitle(AppText.localized("カードテンプレート"))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Toggle(isOn: $sidePreview) { Label(AppText.localized("編集欄の横にプレビューを表示"), systemImage: "rectangle.split.2x1") }
+                    .accessibilityIdentifier("template-side-preview-toggle")
+            }
+        }
+    }
+    private var form: some View {
         Form {
             // Cloze cards are named by their number.
             if !noteTypeKindIsCloze { Section(AppText.localized("名前")) { TextField(AppText.localized("カード名"), text: text("name", config: false)) } }
@@ -78,7 +91,6 @@ struct NoteTemplateEditor: View {
             }
         }
         .onChange(of: activeTemplate) { _, key in if let key { lastTemplate = key } }
-        .studyThemeSurface().navigationTitle(AppText.localized("カードテンプレート"))
         .task {
             guard let typeID = schema["id"] as? String, let stored = NoteTypeDraft.storedOrdinal(template) else { return }
             samples = (try? await engine.specialFieldSamples(typeID: typeID, ordinal: stored, typeName: schema["name"] as? String ?? "", templateName: template["name"] as? String ?? "")) ?? [:]
@@ -169,6 +181,8 @@ struct NoteTemplatePreviewView: View {
     let ordinal: Int
     var document: NoteDocument? = nil
     var draft: [String: Any]? = nil
+    /// Changes whenever `draft` should be drawn again.
+    var revision = ""
     var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var rendered: TemplatePreview?
@@ -179,7 +193,7 @@ struct NoteTemplatePreviewView: View {
     @State private var listingVoices = false
     /// Editing the note updates the shown side instead of returning to the question.
     private var renderKey: String {
-        guard let document else { return typeID + ":" + String(ordinal) }
+        guard let document else { return typeID + ":" + String(ordinal) + ":" + revision }
         return ([document.typeID, String(ordinal), document.tags] + document.fields).joined(separator: "\u{1F}")
     }
     private var previewContent: some View {
@@ -199,7 +213,17 @@ struct NoteTemplatePreviewView: View {
         }
         .onDisappear { audio.stop() }
         .sheet(isPresented: $listingVoices) { SpeechVoiceListView(model: model) }
-        .task(id: renderKey) { do { error = nil; rendered = try await model.engine.templatePreview(typeID: typeID, ordinal: ordinal, document: document, draft: draft) } catch { self.error = error.localizedDescription } }
+        .task(id: renderKey) {
+            do {
+                let result = try await model.engine.templatePreview(typeID: typeID, ordinal: ordinal, document: document, draft: draft)
+                guard !Task.isCancelled else { return }
+                error = nil; rendered = result
+            } catch {
+                // Say what is wrong instead of leaving the card of an earlier version.
+                guard !Task.isCancelled else { return }
+                rendered = nil; self.error = error.localizedDescription
+            }
+        }
     }
     var body: some View {
         if embedded {

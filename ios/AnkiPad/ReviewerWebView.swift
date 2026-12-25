@@ -156,7 +156,8 @@ struct ReviewerWebView: UIViewRepresentable {
         if !answer, let typing {
             let answerLabel = TypedAnswerMarkup.escape(AppText.localized("解答を入力"))
             let inputFontSize = Double(typing.size) * StudyTypography.cardTextScale(dynamicScale: Double(readingScale))
-            let field = "<input id=\"typeans\" type=\"text\" aria-label=\"\(answerLabel)\" autocomplete=\"off\" autocorrect=\"\(typing.noSuggest ? "off" : "on")\" spellcheck=\"false\" value=\"\(TypedAnswerMarkup.escape(typedAnswer))\" style=\"font-size:\(inputFontSize)px;-webkit-text-size-adjust:100%;text-size-adjust:100%;line-height:1.5;font-family:'\(TypedAnswerMarkup.escape(typing.font))';max-width:95%\" oninput=\"window.webkit.messageHandlers.typedAnswer.postMessage({cardID:'\(cardID)',value:this.value})\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();window.webkit.messageHandlers.reveal.postMessage('\(cardID)')}\">"
+            let language = typing.language.map { " lang=\"" + TypedAnswerMarkup.escape($0.replacingOccurrences(of: "_", with: "-")) + "\"" } ?? ""
+            let field = "<input id=\"typeans\" type=\"text\"\(language) aria-label=\"\(answerLabel)\" autocomplete=\"off\" autocorrect=\"\(typing.noSuggest ? "off" : "on")\" spellcheck=\"false\" value=\"\(TypedAnswerMarkup.escape(typedAnswer))\" style=\"font-size:\(inputFontSize)px;-webkit-text-size-adjust:100%;text-size-adjust:100%;line-height:1.5;font-family:'\(TypedAnswerMarkup.escape(typing.font))';max-width:95%\" oninput=\"window.webkit.messageHandlers.typedAnswer.postMessage({cardID:'\(cardID)',value:this.value})\" onkeydown=\"if(event.key==='Enter'){event.preventDefault();window.webkit.messageHandlers.reveal.postMessage('\(cardID)')}\">"
             content = TypedAnswerMarkup.replace(in: content, with: field)
         }
         let needsMath = html.contains("\\(") || html.contains("\\[") || html.contains("$$")

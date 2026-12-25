@@ -76,7 +76,15 @@ struct NoteEditorView: View {
     init(model: StudyModel, request: EditorRequest, pane: NoteEditorPane? = nil) {
         self.model = model; self.request = request; self.pane = pane; engine = model.engine; profileID = model.currentProfileID
     }
-    var body: some View { NavigationStack { loadedContent }.dynamicTypeSize(.xLarge...) }
+    /// Read once, because changing the size of an open sheet would load the note again.
+    @State private var opensWide = UserDefaults.standard.bool(forKey: "noteEditorInlinePreview")
+    @State private var editorWidth: CGFloat = 0
+    private var previewsBeside: Bool { inlinePreview && editorWidth >= SidePreview.minimumWidth }
+    var body: some View { sizedContent }
+    @ViewBuilder private var sizedContent: some View {
+        if opensWide { navigationStack.presentationSizing(.page) } else { navigationStack }
+    }
+    private var navigationStack: some View { NavigationStack { loadedContent }.dynamicTypeSize(.xLarge...) }
     private func fieldFontSize(_ current: NoteDocument, index: Int) -> CGFloat {
         let authored = current.fieldConfigs.indices.contains(index) ? current.fieldConfigs[index]["fontSize"] as? Int ?? 20 : 20
         return CGFloat(StudyTypography.editorFontSize(authored: authored, override: editorFontSize,
@@ -220,7 +228,7 @@ struct NoteEditorView: View {
                             Button(AppText.localized("別のノートを追加"), systemImage: "plus") { copied = EditorRequest(deckID: current.deckID) }.accessibilityIdentifier("note-add-another")
                         }
                     }
-                    if inlinePreview {
+                    if inlinePreview, !previewsBeside {
                         Section(AppText.localized("プレビュー")) {
                             InlineNotePreview(model: model, document: saveReadyDocument(current), editedOrdinal: editedOrdinal)
                                 .frame(minHeight: 280)
@@ -241,7 +249,12 @@ struct NoteEditorView: View {
             }.accessibilityIdentifier("note-form")
     }
     private var navigationContent: some View {
-        editorForm
+        SidePreviewLayout(shown: inlinePreview) { editorForm } preview: {
+            if let document {
+                InlineNotePreview(model: model, document: saveReadyDocument(document), editedOrdinal: editedOrdinal)
+            }
+        }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { editorWidth = $0 }
             .disabled(busy || model.busy)
             .safeAreaInset(edge: .top) {
                 VStack {

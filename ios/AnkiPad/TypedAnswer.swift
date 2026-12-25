@@ -6,6 +6,8 @@ struct TypedAnswerSpec {
     let noSuggest: Bool
     let font: String
     let size: Int
+    /// Language tag of the field, for the keyboard, spelling and VoiceOver.
+    var language: String? = nil
 }
 enum TypedAnswerMarkup {
     static let expression = try! NSRegularExpression(pattern: #"\[\[type:(.+?)\]\]"#)
@@ -52,7 +54,7 @@ extension Engine {
         expected = try call("CardRenderingService.StripHtml", ["text": expected])["val"] as? String ?? ""
         let config = definitions[index]["config"] as? [String: Any] ?? [:]
         return TypedAnswerSpec(expected: expected, combining: combining, noSuggest: noSuggest,
-            font: config["fontName"] as? String ?? "-apple-system", size: config["fontSize"] as? Int ?? 20)
+            font: config["fontName"] as? String ?? "-apple-system", size: config["fontSize"] as? Int ?? 20, language: FieldLanguageHint.language(config))
     }
     func compareTyped(_ card: StudyCard, provided: String) throws -> String {
         guard let spec = card.typing else { return card.answer }

@@ -22,6 +22,7 @@ enum DeleteFailure: Error { case unavailable }
     var chooseFullSync = true
     var confirmDirection: Bool? = true
     var meteredSyncPrompt = true
+    var serverSyncStatus: String? = "changes on the old server"
     var error: String?
     init(id: String, prefix: String) { currentProfileID = id; preferencePrefix = prefix }
     func profilePreferenceKey(_ key: String) -> String { preferencePrefix + key }
@@ -51,7 +52,7 @@ enum DeleteFailure: Error { case unavailable }
         model.logout()
         precondition(AccountStore.calls == ["selected-profile", "selected-profile"])
         precondition(model.account == nil && model.lastSync == nil && model.syncStatus.isEmpty)
-        precondition(model.syncDecision == nil && !model.chooseFullSync && model.confirmDirection == nil && !model.meteredSyncPrompt)
+        precondition(model.syncDecision == nil && !model.chooseFullSync && model.confirmDirection == nil && !model.meteredSyncPrompt && model.serverSyncStatus == nil)
         precondition(UserDefaults.standard.object(forKey: prefix + "lastSync") == nil)
         precondition(UserDefaults.standard.integer(forKey: otherKey) == 456)
         print("PASS: production logout clears account-owned sync directions only after successful Keychain deletion; busy/failure preserve state and other profile timestamp")

@@ -884,7 +884,6 @@
 "裏面のみを切り替え" = "Toggle back side only";
 "プレビューのキー割り当て" = "Preview key assignments";
 "読み上げ言語をリセット" = "Reset speech languages";
-"読み上げ言語をリセット（保存で適用）" = "Reset speech languages (applied on save)";
 "書式バーを表示" = "Show formatting toolbar";
 "書式バーを1行でスクロール" = "Scroll formatting toolbar in one row";
 "編集画面内にプレビューを表示" = "Show inline preview in editor";
@@ -1161,7 +1160,6 @@
 "タグで絞り込む" = "Filter by tag";
 "ボタンを編集" = "Edit button";
 "ブラシを現在の色と太さに変更" = "Change brush to the current color and width";
-"設定を保存すると、すべてのデッキの表面・裏面の音声設定を消去します。" = "Saving the settings clears the question and answer voice of every deck.";
 "診断の内容をコピー" = "Copy the results";
 "「%@」をもとに追加" = "Copy “%@”";
 "カードテンプレートを追加しますか？" = "Add a card type?";
@@ -1194,3 +1192,6 @@
 "ホーム画面用のリンクをコピー" = "Copy link for the Home Screen";
 "リンクをコピーしました" = "Link copied";
 "「ショートカット」アプリで「URLを開く」に貼り付け、ホーム画面に追加すると、このデッキの学習をすぐに開けます。" = "Paste it into “Open URLs” in the Shortcuts app and add the shortcut to the Home Screen to start studying this deck.";
+"編集欄の横にプレビューを表示" = "Show preview beside the editor";
+"読み上げ言語をリセットしました" = "Text-to-speech languages reset";
+"すべてのデッキの表面・裏面の音声設定を、すぐに消去します。" = "The voice choices for the front and back of every deck are cleared right away.";

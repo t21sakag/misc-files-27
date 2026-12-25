@@ -158,13 +158,17 @@ struct SettingsView: View {
                     Section(AppText.localized("音声")) {
                         Toggle(AppText.localized("音声がないカードを読み上げる"), isOn: $automaticTTS).accessibilityIdentifier("tts-enabled")
                         Text(AppText.localized("学習画面の「読み上げ音声を選択」から、デッキとカードの面に合わせて音声を選べます。"))
-                        Button(resetTTSChoices ? AppText.localized("読み上げ言語をリセット（保存で適用）") : AppText.localized("読み上げ言語をリセット"), role: .destructive) {
+                        Button(resetTTSChoices ? AppText.localized("読み上げ言語をリセットしました") : AppText.localized("読み上げ言語をリセット"), role: .destructive) {
                             confirmingTTSReset = true
                         }.disabled(resetTTSChoices).accessibilityIdentifier("tts-reset-languages")
                         .confirmationDialog(AppText.localized("すべてのデッキの読み上げ言語をリセットしますか？"), isPresented: $confirmingTTSReset, titleVisibility: .visible) {
-                            Button(AppText.localized("すべてリセット"), role: .destructive) { resetTTSChoices = true }.accessibilityIdentifier("tts-reset-languages-confirm")
+                            Button(AppText.localized("すべてリセット"), role: .destructive) {
+                                // Applied now, as upstream; the save button has nothing left to do.
+                                ReviewSpeechPreferences.resetChoices(profileID: model.currentProfileID)
+                                resetTTSChoices = true
+                            }.accessibilityIdentifier("tts-reset-languages-confirm")
                             Button(AppText.localized("キャンセル"), role: .cancel) {}
-                        } message: { Text(AppText.localized("設定を保存すると、すべてのデッキの表面・裏面の音声設定を消去します。")) }
+                        } message: { Text(AppText.localized("すべてのデッキの表面・裏面の音声設定を、すぐに消去します。")) }
                     }
                     Section(AppText.localized("学習操作")) {
                         LabeledContent(AppText.localized("解答表示の長押し（ミリ秒）")) {
@@ -344,7 +348,6 @@ struct SettingsView: View {
                             networkPreferences.save()
                             model.setAutomaticSyncEnabled(automaticSync)
                             ReviewSpeechPreferences.setEnabled(automaticTTS, profileID: model.currentProfileID)
-                            if resetTTSChoices { ReviewSpeechPreferences.resetChoices(profileID: model.currentProfileID) }
                             language.save()
                             model.refreshAfterEditing()
                             dismiss()

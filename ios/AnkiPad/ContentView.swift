@@ -549,7 +549,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.showingTemplateActions, onDismiss: { finishTemplateAction(); openPendingExternalRequest() }) { templateActionPicker }
         .sheet(isPresented: $model.showingReviewerOptions, onDismiss: { finishReviewerPanelAction(); openPendingExternalRequest() }) { reviewerOptionsPanel }
-        .sheet(isPresented: $model.showingNoteTypes, onDismiss: openPendingExternalRequest) { NoteTypeManagerView(model: model) }
+        .sheet(isPresented: $model.showingNoteTypes, onDismiss: openPendingExternalRequest) { NoteTypeManagerView(model: model).presentationSizing(.page) }
         .sheet(isPresented: $model.showingSettings, onDismiss: openPendingExternalRequest) { SettingsView(model: model) }
         .sheet(isPresented: $model.showingMaintenance, onDismiss: openPendingExternalRequest) { MaintenanceView(model: model) }
         .sheet(item: $model.backendPage, onDismiss: openPendingExternalRequest) { BackendPageView(model: model, request: $0) }
