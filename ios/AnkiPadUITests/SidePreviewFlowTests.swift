@@ -4,18 +4,37 @@ final class SidePreviewFlowTests: StudyFlowTestSupport {
     private func previewText(_ text: String, in app: XCUIApplication) -> XCUIElementQuery {
         app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text))
     }
-    /// The preview is next to the editor and follows unsaved changes.
-    func testTemplatePreviewBesideTheEditorFollowsChanges() {
-        let app = makeApplication()
-        app.launch()
+    private func openFirstTemplate(ofNewType name: String, in app: XCUIApplication) {
         tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
         tapTestMenuAction(titles: ["ノートタイプ"], in: app)
         tapTestControl(app.buttons.matching(identifier: "notetype-add"), in: app)
-        let name = "Side preview check"
         typeInEmptyTestField(app.textFields.matching(identifier: "notetype-name"), text: name, in: app)
         tapTestControl(app.buttons.matching(identifier: "notetype-create"), in: app)
         tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", name)), in: app)
         tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", "カード 1")), in: app, form: app.collectionViews["notetype-form"])
+    }
+    /// Choosing from the menu must not move the insertion point to the end of the template.
+    func testFieldIsInsertedAtTheCursorOfTheTemplate() {
+        let app = makeApplication()
+        app.launch()
+        openFirstTemplate(ofNewType: "Cursor check", in: app)
+        let front = app.textViews.matching(identifier: "template-front")
+        guard let editor = waitForTestControl(front, in: app) else { return }
+        XCTAssertEqual(editor.value as? String, "{{表面}}")
+        // The left edge of the first line puts the cursor before the only field.
+        editor.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 18)).tap()
+        tapTestControl(app.buttons.matching(identifier: "template-insert-field"), in: app, form: app.collectionViews["template-form"])
+        tapTestMenuAction(titles: ["裏面"], in: app)
+        tapTestMenuAction(titles: ["通常"], in: app)
+        requireTestCondition("The field is placed at the cursor, before the existing one", in: app) {
+            front.count == 1 && front.element.value as? String == "{{裏面}}{{表面}}"
+        }
+    }
+    /// The preview is next to the editor and follows unsaved changes.
+    func testTemplatePreviewBesideTheEditorFollowsChanges() {
+        let app = makeApplication()
+        app.launch()
+        openFirstTemplate(ofNewType: "Side preview check", in: app)
         // A type without notes shows its field names.
         requireTestCondition("The front appears beside the editor", in: app) {
             self.previewText("表面", in: app).count >= 1 && self.previewText("裏面", in: app).count == 0

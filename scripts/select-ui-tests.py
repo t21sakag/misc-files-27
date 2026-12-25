@@ -271,6 +271,8 @@ suites = {
     'review-delete-note': ['testDeletingStudiedNoteAsksFirst'],
     'reviewer-repair': ['testAutoAdvancePausesWhileEditing', 'testCustomSchedulingChangesAnswerInterval', 'testImportedDeckCanBeReviewedAndUndone'],
     'parity-details': ['testDeckCardListUsesDeckFilterWithDueState', 'testAddingCardTemplateStatesCardCountAndPersists', 'testDiagonalTouchAreaRevealsAnswer', 'testStudyActionMovesFromMenuToTopBar'],
+    'study-bar': ['testBottomPositionMovesTheWholeStudyBar', 'testReviewTitleAndEstimatePersistAndCanBeHidden', 'testAnswerLayoutPersistsWithTopLargeButtonsAndHiddenMode'],
+    'template-editor': ['testTemplatePreviewBesideTheEditorFollowsChanges', 'testFieldIsInsertedAtTheCursorOfTheTemplate'],
     'side-preview': ['testTemplatePreviewBesideTheEditorFollowsChanges', 'testNotePreviewOpensBesideTheEditorAndFollowsTyping'],
     'parity-details-repair': ['testDeckCardListUsesDeckFilterWithDueState', 'testAddingCardTemplateStatesCardCountAndPersists', 'testDiagonalTouchAreaRevealsAnswer'],
     'all': [],

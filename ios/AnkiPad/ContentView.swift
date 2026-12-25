@@ -259,7 +259,7 @@ struct ContentView: View {
         .navigationTitle(activeNavigationTitle)
         .navigationBarTitleDisplayMode(model.selected == nil ? .large : .inline)
         .toolbar { navigationToolbar }
-        .toolbar(model.selected != nil && model.effectiveReviewDisplayMode.isFullscreen ? .hidden : .visible, for: .navigationBar)
+        .toolbar(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || reviewBarAtBottom) ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || hideSystemBarsInReview))
         .persistentSystemOverlays(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || hideHomeIndicatorInReview) ? .hidden : .automatic)
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
@@ -424,21 +424,54 @@ struct ContentView: View {
                 .disabled(drawing.strokes.isEmpty)
         }
     }
+    @ViewBuilder private var reviewHeaderControls: some View {
+        reviewHeaderButtons
+        reviewHeaderMenu
+    }
+    @ViewBuilder private var reviewHeaderButtons: some View {
+        let shown = toolbarConfiguration.headerItems(roomy: horizontalSizeClass != .compact)
+        ForEach(shown) { item in reviewHeaderItem(item, inMenu: false) }
+        if whiteboard { Button { clearWhiteboard() } label: { Image(systemName: "trash") }.accessibilityLabel(AppText.localized("手書きを消す")) }
+    }
+    private var reviewHeaderMenu: some View {
+        Menu {
+            // After the last card, undo and the items about past cards still work.
+            ForEach(toolbarConfiguration.menuItems(roomy: horizontalSizeClass != .compact)) { item in reviewHeaderItem(item, inMenu: true) }
+        } label: { Image(systemName: "ellipsis.circle") }.disabled(model.busy).accessibilityIdentifier("reviewer-menu")
+    }
+    private var leaveReviewButton: some View {
+        Button(AppText.localized("デッキ"), action: model.leave).disabled(model.busy || !model.profilesReady)
+    }
+    /// As upstream, the whole bar moves down with its setting. Without a card it stays at the top.
+    private var reviewBarAtBottom: Bool {
+        model.selected != nil && model.card != nil && !model.effectiveReviewDisplayMode.isFullscreen
+            && reviewerToolbarPosition == ReviewerToolbarPosition.bottom.rawValue
+    }
+    @ViewBuilder private func bottomReviewBar(_ card: StudyCard) -> some View {
+        if reviewBarAtBottom {
+            HStack(spacing: 20) {
+                leaveReviewButton.fixedSize()
+                if !activeNavigationTitle.isEmpty { Text(activeNavigationTitle).font(.headline).lineLimit(1) }
+                Spacer(minLength: 0)
+                reviewStatusBar(card).fixedSize()
+                Spacer(minLength: 0)
+                // Unlike the navigation bar, a plain row has no overflow menu of its own.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) { reviewHeaderButtons }
+                    ScrollView(.horizontal) { HStack(spacing: 20) { reviewHeaderButtons } }.scrollIndicators(.hidden)
+                }.layoutPriority(1)
+                reviewHeaderMenu
+            }.imageScale(.large).padding(.horizontal).frame(minHeight: 48)
+        } else { reviewStatusBar(card) }
+    }
     @ToolbarContentBuilder private var navigationToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            if model.selected != nil { Button(AppText.localized("デッキ"), action: model.leave).disabled(model.busy || !model.profilesReady) }
+            if model.selected != nil { leaveReviewButton }
             else { Button { model.showingNavigationDrawer = true } label: { Image(systemName: "sidebar.left") }.accessibilityLabel(AppText.localized("ナビゲーション")).accessibilityIdentifier("navigation-menu") }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if model.selected != nil {
-                let configuration = toolbarConfiguration, roomy = horizontalSizeClass != .compact
-                let shown = configuration.headerItems(roomy: roomy)
-                ForEach(shown) { item in reviewHeaderItem(item, inMenu: false) }
-                if whiteboard { Button { clearWhiteboard() } label: { Image(systemName: "trash") }.accessibilityLabel(AppText.localized("手書きを消す")) }
-                Menu {
-                    // After the last card, undo and the items about past cards still work.
-                    ForEach(configuration.menuItems(roomy: roomy)) { item in reviewHeaderItem(item, inMenu: true) }
-                } label: { Image(systemName: "ellipsis.circle") }.disabled(model.busy).accessibilityIdentifier("reviewer-menu")
+                reviewHeaderControls
             } else {
                 Button(action: { model.synchronize() }) { Image(systemName: "arrow.triangle.2.circlepath") }
                     .accessibilityLabel(AppText.localized("AnkiWebと同期")).accessibilityIdentifier("sync")
@@ -1237,11 +1270,11 @@ struct ContentView: View {
                 }
             }
             if model.showingReviewVoice { ReviewVoiceBar(model: model, recorder: model.reviewVoice) }
-            if reviewerToolbarPosition == ReviewerToolbarPosition.bottom.rawValue {
-                reviewStatusBar(card)
-                customReviewToolbar
-            }
             if effectiveAnswerPosition == .bottom { answerControls(card) }
+            if reviewerToolbarPosition == ReviewerToolbarPosition.bottom.rawValue {
+                customReviewToolbar
+                bottomReviewBar(card)
+            }
         } else if model.finished {
             let info = model.congratsInfo
             let currentDeck = model.decks.first(where: { $0.id == model.selected?.id })

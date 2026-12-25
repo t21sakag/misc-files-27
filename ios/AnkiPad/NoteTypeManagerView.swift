@@ -50,7 +50,8 @@ struct NoteTypeManagerView: View {
                     Button { name = ""; adding = true } label: { Image(systemName: "plus") }.disabled(busy).accessibilityIdentifier("notetype-add")
                 }
             }
-            .sheet(item: $selected, onDismiss: reload) { type in NoteTypeEditorView(model: model, type: type) }
+            // Wide enough for a template and its preview next to each other.
+            .sheet(item: $selected, onDismiss: reload) { type in NoteTypeEditorView(model: model, type: type).presentationSizing(.page) }
             .sheet(isPresented: $adding) {
                 NavigationStack {
                     Form {

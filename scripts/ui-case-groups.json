@@ -264,9 +264,11 @@
     "testDeckCardListUsesDeckFilterWithDueState",
     "testAddingCardTemplateStatesCardCountAndPersists",
     "testDiagonalTouchAreaRevealsAnswer",
-    "testStudyActionMovesFromMenuToTopBar"
+    "testStudyActionMovesFromMenuToTopBar",
+    "testBottomPositionMovesTheWholeStudyBar"
   ],
   "SidePreviewFlowTests": [
+    "testFieldIsInsertedAtTheCursorOfTheTemplate",
     "testTemplatePreviewBesideTheEditorFollowsChanges",
     "testNotePreviewOpensBesideTheEditorAndFollowsTyping"
   ]

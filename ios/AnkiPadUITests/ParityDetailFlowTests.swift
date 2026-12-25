@@ -90,6 +90,33 @@ final class ParityDetailFlowTests: StudyFlowTestSupport {
             self.menuActions(titles: ["ノートを編集"], in: app).count == 0 && self.menuActions(titles: ["カード情報"], in: app).count == 0
         }
     }
+    /// The position setting moves the way back, the counts and the menu together, not only the counts.
+    func testBottomPositionMovesTheWholeStudyBar() {
+        let app = makeApplication()
+        app.launch()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
+        tapTestMenuAction(titles: ["設定"], in: app)
+        let position = app.buttons.matching(identifier: "reviewer-toolbar-position")
+        revealSettingsControl(position.element, in: app)
+        tapTestControl(position, in: app)
+        tapTestMenuAction(titles: ["下部"], in: app)
+        tapTestControl(app.buttons.matching(identifier: "settings-save"), in: app)
+        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
+        guard let reveal = waitForTestControl(app.buttons.matching(identifier: "reveal"), in: app) else { return }
+        let back = app.buttons.matching(NSPredicate(format: "label == %@", "デッキ"))
+        let menu = app.buttons.matching(identifier: "reviewer-menu")
+        guard let backButton = waitForTestControl(back, in: app), let menuButton = waitForTestControl(menu, in: app) else { return }
+        XCTAssertGreaterThan(backButton.frame.minY, reveal.frame.midY)
+        XCTAssertGreaterThan(menuButton.frame.minY, reveal.frame.midY)
+        XCTAssertEqual(app.navigationBars.buttons.matching(identifier: "reviewer-menu").count, 0)
+        tapTestControl(menu, in: app)
+        tapTestMenuAction(titles: ["ノートを編集"], in: app)
+        tapTestControl(app.buttons.matching(identifier: "note-close"), in: app)
+        tapTestControl(app.buttons.matching(identifier: "reveal"), in: app)
+        waitForTestControl(app.buttons.matching(identifier: "answer-2"), in: app)
+        tapTestControl(back, in: app)
+        waitForTestControl(app.navigationBars.buttons.matching(identifier: "collection-menu"), in: app)
+    }
     func testDiagonalTouchAreaRevealsAnswer() {
         let app = makeApplication()
         app.launch()

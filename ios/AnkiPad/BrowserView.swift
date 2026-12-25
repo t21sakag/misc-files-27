@@ -560,8 +560,9 @@ struct BrowserView: View {
                     throw EngineError(message: AppText.localized("プロファイルが変わりました。検索画面を開き直してください。"))
                 }
                 activeSearchRequest = request; query = request.query
+                // As upstream, the default search applies inside the last deck. A search handed in from elsewhere does not.
+                restoreLastDeck()
             }
-            restoreLastDeck()
             model.browserDeckID = nil
             guard model.currentProfile.id == openingProfileID else {
                 throw EngineError(message: AppText.localized("プロファイルが変わりました。検索画面を開き直してください。"))
@@ -727,7 +728,7 @@ struct BrowserView: View {
         else if !old.deckIDs.isEmpty { UserDefaults.standard.removeObject(forKey: lastDeckKey) }
     }
     private func restoreLastDeck() {
-        guard !hasExplicitInitialSearch, !effectiveSearchRequest.hasFilters, query.isEmpty,
+        guard !effectiveSearchRequest.hasFilters,
               let id = UserDefaults.standard.string(forKey: lastDeckKey), model.decks.contains(where: { $0.id == id }) else { return }
         activeSearchRequest = BrowserSearchRequest(query: query, deckIDs: [id])
     }
