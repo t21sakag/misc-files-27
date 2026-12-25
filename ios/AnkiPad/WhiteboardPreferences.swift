@@ -139,6 +139,15 @@ struct WhiteboardPreferences: Codable, Equatable {
         setPenColor(brush.colorRGBA, dark: dark)
         setStrokeWidth(brush.clampedWidth)
     }
+    /// Gives a saved brush the current pen colour and width, in the same place.
+    mutating func replaceBrush(at index: Int, colorRGBA: UInt32, dark: Bool) {
+        var list = brushes(dark: dark)
+        guard list.indices.contains(index) else { return }
+        let brush = WhiteboardBrush(colorRGBA: colorRGBA, width: clampedStrokeWidth)
+        guard !list.enumerated().contains(where: { $0.offset != index && $0.element.id == brush.id }) else { return }
+        list[index] = brush
+        if dark { darkBrushes = list } else { lightBrushes = list }
+    }
     mutating func removeBrush(at index: Int, dark: Bool) {
         if dark {
             guard darkBrushes.indices.contains(index) else { return }

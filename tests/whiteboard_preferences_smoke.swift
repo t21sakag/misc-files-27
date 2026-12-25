@@ -45,6 +45,19 @@ struct WhiteboardPreferencesSmoke {
         value.removeBrush(at: 0, dark: false)
         precondition(value.brushes(dark: false).count == 1)
 
+        // A saved brush takes the current pen in place, but never becomes a duplicate.
+        var pens = WhiteboardPreferences()
+        pens.addBrush(colorRGBA: 0xFF0000FF, width: 3, dark: false)
+        pens.addBrush(colorRGBA: 0x00FF00FF, width: 6, dark: false)
+        pens.setStrokeWidth(12)
+        pens.replaceBrush(at: 0, colorRGBA: 0x0000FFFF, dark: false)
+        precondition(pens.brushes(dark: false).map(\.colorRGBA) == [0x0000FFFF, 0x00FF00FF] && pens.brushes(dark: false)[0].width == 12)
+        pens.setStrokeWidth(6)
+        pens.replaceBrush(at: 0, colorRGBA: 0x00FF00FF, dark: false)
+        precondition(pens.brushes(dark: false).count == 2 && pens.brushes(dark: false)[0].width == 12)
+        pens.replaceBrush(at: 5, colorRGBA: 0, dark: true)
+        precondition(pens.brushes(dark: true).isEmpty)
+
         // Drawing, erasing and clearing share one undo/redo history.
         var strokes = ["one", "two", "three"]
         var history = WhiteboardStrokeHistory<String>()

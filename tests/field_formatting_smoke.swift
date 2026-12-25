@@ -19,6 +19,13 @@ import Foundation
         let buttons = [FieldWrapper(label: "1", prefix: "<kbd>", suffix: "</kbd>")]
         precondition(FieldFormatting.customButtons(FieldFormatting.encoded(buttons)) == buttons && FieldFormatting.customButtons(Data("x".utf8)).isEmpty)
 
+        // A changed button keeps its place; one which inserts nothing is refused.
+        let two = FieldFormatting.storing(label: "", prefix: "<s>", suffix: "</s>", replacing: nil, in: buttons)
+        precondition(two.count == 2 && two[1].label == "2")
+        let changed = FieldFormatting.storing(label: "key", prefix: "<b>", suffix: "</b>", replacing: two[0].id, in: two)
+        precondition(changed.count == 2 && changed[0].id == two[0].id && changed[0].label == "key" && changed[0].prefix == "<b>" && changed[1] == two[1])
+        precondition(FieldFormatting.storing(label: "x", prefix: "", suffix: "", replacing: two[0].id, in: two) == two)
+
         // The language hint keeps unknown data which other Anki versions stored in the field.
         let other = Data("{\"zeta\":1}".utf8).base64EncodedString()
         var config = FieldLanguageHint.setting("ja-JP", in: ["other": other, "fontName": "Arial"])

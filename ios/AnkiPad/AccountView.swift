@@ -29,6 +29,30 @@ extension StudyModel {
     }
 }
 
+extension StudyModel {
+    /// Asks the server only when nothing is waiting here; the engine keeps an
+    /// answer for five minutes. Without a connection nothing is shown.
+    func refreshServerSyncStatus() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["ANKIPAD_UI_TEST_DISABLE_AUTOSYNC"] == "1" { return }
+        #endif
+        guard let account, !isSyncing, !busy, let localSyncState, !localSyncState.hasChanges, !localSyncState.neverSynced else { return }
+        let status = try? await checkSyncServerStatus()
+        guard !Task.isCancelled, self.account?.hkey == account.hkey else { return }
+        serverSyncStatus = status
+    }
+    /// The same server at another address keeps its sign-in.
+    func changeSyncEndpoint(_ address: String) {
+        guard !busy, var updated = account, let custom = SyncServerAddress.custom(address), SyncServerAddress.valid(custom) else { return }
+        updated.endpoint = custom
+        do {
+            try AccountStore.save(updated, profileID: currentProfileID)
+            account = updated; serverSyncStatus = nil
+            rememberCustomSyncEndpoint(custom)
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
 struct AccountView: View {
     @ObservedObject var model: StudyModel
     @Environment(\.dismiss) private var dismiss
@@ -43,9 +67,11 @@ struct AccountView: View {
     @State private var serverStatusError: String?
     @State private var checkingServerStatus = false
     @State private var loadedEndpoint = false
+    @State private var changingEndpoint = false
+    @State private var changedEndpoint = ""
     private var valid: Bool {
         !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty &&
-        (!customServer || (["https", "http"].contains(URL(string: endpoint)?.scheme ?? "") && URL(string: endpoint)?.host != nil))
+        (!customServer || SyncServerAddress.valid(endpoint))
     }
     private func hasCustomEndpoint(_ account: SyncCredentials) -> Bool {
         SyncServerAddress.custom(account.endpoint) != nil
@@ -62,6 +88,12 @@ struct AccountView: View {
         Button(AppText.localized("自己署名・独自CA証明書を選択"), systemImage: "lock.doc") {
             importingCertificate = true
         }.accessibilityIdentifier("custom-server-certificate")
+        LabeledContent(AppText.localized("コピーした証明書（PEM）を使う")) {
+            PasteButton(payloadType: String.self) { texts in
+                let text = texts.joined(separator: "\n")
+                Task { @MainActor in storeCertificate { Data(text.utf8) } }
+            }.accessibilityIdentifier("custom-server-certificate-paste")
+        }
         if let certificateError {
             Text(certificateError).font(.caption).foregroundStyle(.red)
                 .accessibilityIdentifier("custom-server-certificate-error")
@@ -75,7 +107,13 @@ struct AccountView: View {
                         Text(account.username)
                         LabeledContent(AppText.localized("接続先サーバー"), value: SyncServerAddress.custom(account.endpoint) ?? "AnkiWeb")
                             .accessibilityIdentifier("account-sync-endpoint")
-                        Text(AppText.localized("接続先サーバーを変更する場合は、一度ログアウトして再度ログインしてください。"))
+                        if hasCustomEndpoint(account) {
+                            Button(AppText.localized("サーバーのアドレスを変更")) {
+                                changedEndpoint = SyncServerAddress.custom(account.endpoint) ?? ""
+                                changingEndpoint = true
+                            }.accessibilityIdentifier("account-change-endpoint")
+                        }
+                        Text(AppText.localized("別のサーバーやAnkiWebへ切り替える場合は、一度ログアウトして再度ログインしてください。"))
                             .font(.caption).foregroundStyle(.secondary)
                         if let date = model.lastSync { LabeledContent(AppText.localized("最終同期"), value: date.formatted()) }
                         if let serverStatus {
@@ -167,6 +205,13 @@ struct AccountView: View {
                     }
                 }
             }
+            .alert(AppText.localized("サーバーのアドレスを変更"), isPresented: $changingEndpoint) {
+                TextField("https://server.example/", text: $changedEndpoint)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("account-changed-endpoint")
+                Button(AppText.localized("変更")) { serverStatus = nil; serverStatusError = nil; model.changeSyncEndpoint(changedEndpoint) }
+                    .disabled(!SyncServerAddress.valid(changedEndpoint) || SyncServerAddress.custom(changedEndpoint) == nil)
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { Text(AppText.localized("ログイン情報を新しいアドレスへ送ります。同じサーバーの別のアドレスだけを入力してください。")) }
             .onChange(of: customServer) { _, _ in traceAccountInput("server.changed") }
             .onChange(of: model.busy) { _, _ in traceAccountInput("busy.changed") }
             .overlay(alignment: .bottom) {
@@ -187,17 +232,17 @@ struct AccountView: View {
                 case .success(let url):
                     let accessed = url.startAccessingSecurityScopedResource()
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    do {
-                        let data = try Data(contentsOf: url)
-                        _ = try CustomSyncCertificateStore.save(data)
-                        certificateSummary = CustomSyncCertificateStore.summary()
-                        certificateError = nil
-                    } catch {
-                        certificateError = error.localizedDescription
-                    }
+                    storeCertificate { try Data(contentsOf: url) }
                 }
             }
         }
+    }
+    private func storeCertificate(_ read: () throws -> Data) {
+        do {
+            _ = try CustomSyncCertificateStore.save(read())
+            certificateSummary = CustomSyncCertificateStore.summary()
+            certificateError = nil
+        } catch { certificateError = error.localizedDescription }
     }
     private var accountNativeInputState: String {
         #if DEBUG

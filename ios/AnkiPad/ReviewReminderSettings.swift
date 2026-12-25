@@ -235,6 +235,9 @@ struct ReviewReminderSettingsView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var diagnostics: [ReminderDiagnostic] = []
+    /// Until the check is asked for, only problems of enabled reminders are listed.
+    @State private var showsAllDiagnostics = false
+    @Environment(\.scenePhase) private var phase
     private var profile: StudyProfile { model.currentProfile }
     private var shown: [ReviewReminderConfiguration] {
         configs.filter { initialDeckID == nil || $0.deckID == initialDeckID }.sorted { ($0.hour, $0.minute, $0.id) < ($1.hour, $1.minute, $1.id) }
@@ -266,13 +269,19 @@ struct ReviewReminderSettingsView: View {
             }
             Section(AppText.localized("通知の診断と設定")) {
                 Button(AppText.localized("通知の診断"), systemImage: "stethoscope") {
-                    Task { diagnostics = await ReminderDiagnostic.inspect(reserved: configs.flatMap(\.requestIDs)) }
+                    showsAllDiagnostics = true
+                    Task { await inspect() }
                 }.accessibilityIdentifier("reminder-troubleshoot")
                 ForEach(diagnostics) { item in
                     LabeledContent {
                         Text(item.value).foregroundStyle(item.warning ? .orange : .secondary)
                     } label: { Label(item.title, systemImage: item.warning ? "exclamationmark.triangle" : "checkmark.circle") }
                         .accessibilityIdentifier("reminder-diagnostic-" + item.id)
+                }
+                if showsAllDiagnostics, !diagnostics.isEmpty {
+                    Button(AppText.localized("診断の内容をコピー"), systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = diagnostics.map { $0.title + ": " + $0.value }.joined(separator: "\n")
+                    }.accessibilityIdentifier("reminder-diagnostic-copy")
                 }
                 Button(AppText.localized("iPadの通知設定を開く"), systemImage: "gear") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
@@ -290,6 +299,8 @@ struct ReviewReminderSettingsView: View {
             }
         }
         .onAppear { reload() }
+        // Returning from the Settings app shows the new permission at once.
+        .task(id: String(describing: phase) + String(configs.filter(\.enabled).count)) { if phase == .active { await inspect() } }
         .alert(AppText.localized("保存できませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
         } message: { Text(error ?? "") }
@@ -297,6 +308,11 @@ struct ReviewReminderSettingsView: View {
     private func reload() {
         do { configs = try ReviewReminderStore.load(profileID: profile.id); loaded = true }
         catch { self.error = error.localizedDescription }
+    }
+    private func inspect() async {
+        let found = await ReminderDiagnostic.inspect(reserved: configs.flatMap(\.requestIDs))
+        guard !Task.isCancelled else { return }
+        diagnostics = showsAllDiagnostics ? found : configs.contains(where: \.enabled) ? found.filter(\.warning) : []
     }
     private func replacing(_ config: ReviewReminderConfiguration) -> [ReviewReminderConfiguration] {
         configs.contains { $0.id == config.id } ? configs.map { $0.id == config.id ? config : $0 } : configs + [config]

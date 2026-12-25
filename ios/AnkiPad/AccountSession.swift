@@ -15,6 +15,7 @@ extension StudyModel {
             confirmDirection = nil
             meteredSyncPrompt = false
             UserDefaults.standard.removeObject(forKey: profilePreferenceKey("lastSync"))
+            serverSyncStatus = nil
         } catch { self.error = error.localizedDescription }
     }
 }

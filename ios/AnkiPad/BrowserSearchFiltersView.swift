@@ -47,6 +47,7 @@ import SwiftUI
         case .review: return AppText.localized("復習")
         case .buried: return AppText.localized("今日非表示")
         case .suspended: return AppText.localized("保留")
+        case .due: return AppText.localized("期日到来")
         }
     }
     var body: some View {

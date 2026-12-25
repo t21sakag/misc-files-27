@@ -12,6 +12,7 @@ struct ReviewCardActionsView: View {
     let request: ReviewCardActionRequest
     @Environment(\.dismiss) private var dismiss
     @State private var days = ""
+    @State private var interval: Int?
     @State private var log = true
     @State private var resetCounts = false
     @State private var restorePosition = true
@@ -30,6 +31,7 @@ struct ReviewCardActionsView: View {
                 switch request.action {
                 case .tags: EmptyView()
                 case .due:
+                    if let interval { LabeledContent(AppText.localized("現在の間隔"), value: AppText.localized("\(interval)日")).accessibilityIdentifier("card-action-interval") }
                     TextField(AppText.localized("今日からの日数（例: 3、3-7）"), text: $days).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("card-action-days")
                     Text(AppText.localized("範囲を指定すると、その範囲にカードを割り振ります。末尾に ! を付けると間隔も日数に合わせて変更します。"))
                 case .reset:
@@ -47,6 +49,11 @@ struct ReviewCardActionsView: View {
             }
             .task {
                 do {
+                    if request.action == .due {
+                        // Shown for guidance only; the change works without it.
+                        let card = try? await model.engine.call("CardsService.GetCard", ["cid": request.cardID])
+                        if let days = card?["interval"] as? Int, days > 0 { interval = days }
+                    }
                     if request.action == .reset {
                         let defaults = try await model.engine.call("SchedulerService.ScheduleCardsAsNewDefaults", ["context": "REVIEWER"])
                         restorePosition = defaults["restorePosition"] as? Bool ?? false

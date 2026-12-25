@@ -87,7 +87,7 @@ struct AppHelpView: View {
                 Text(AppText.localized("AnkiWebアカウントまたは独自の同期サーバーでコレクションとメディアを同期できます。変更前にはローカルバックアップが自動作成されます。"))
             }
             Section(AppText.localized("オンラインマニュアルとFAQ")) {
-                Link(AppText.localized("AnkiDroid マニュアル"), destination: URL(string: "https://docs.ankidroid.org/")!)
+                Link(AppText.localized("AnkiDroid マニュアル"), destination: URL(string: AppText.language == "ja" ? "https://docs.ankidroid.org/manual-ja.html" : "https://docs.ankidroid.org/manual.html")!)
                     .accessibilityIdentifier("help-ankidroid-manual")
                 Link(AppText.localized("Anki マニュアル"), destination: URL(string: "https://docs.ankiweb.net/")!)
                     .accessibilityIdentifier("help-anki-manual")
@@ -97,6 +97,11 @@ struct AppHelpView: View {
             Section(AppText.localized("コミュニティと報告")) {
                 Link(AppText.localized("フォーラム"), destination: URL(string: "https://forums.ankiweb.net/")!)
                     .accessibilityIdentifier("help-forum")
+                Link("Reddit", destination: URL(string: "https://www.reddit.com/r/Anki/")!).accessibilityIdentifier("help-reddit")
+                Link(AppText.localized("メーリングリスト"), destination: URL(string: "https://groups.google.com/group/anki-android")!).accessibilityIdentifier("help-mailing-list")
+                Link("Discord", destination: URL(string: "https://discord.gg/qjzcRTx")!).accessibilityIdentifier("help-discord")
+                Link("Facebook", destination: URL(string: "https://www.facebook.com/AnkiDroid/")!).accessibilityIdentifier("help-facebook")
+                Link("X", destination: URL(string: "https://twitter.com/ankidroid")!).accessibilityIdentifier("help-x")
                 // AnkiPad problems must not be sent to AnkiDroid's tracker.
                 NavigationLink(AppText.localized("このアプリの不具合を報告（ソースの公開先）")) { OpenSourceLicensesView() }
                     .accessibilityIdentifier("help-issue-report")
@@ -104,6 +109,8 @@ struct AppHelpView: View {
             Section(AppText.localized("プライバシーと規約")) {
                 Link(AppText.localized("プライバシーポリシー"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/wiki/Privacy-Policy")!)
                     .accessibilityIdentifier("help-privacy-policy")
+                Link(AppText.localized("AnkiWeb プライバシーポリシー"), destination: URL(string: "https://ankiweb.net/account/privacy")!)
+                    .accessibilityIdentifier("help-ankiweb-privacy")
                 Link(AppText.localized("AnkiWeb 利用規約"), destination: URL(string: "https://ankiweb.net/account/terms")!)
                     .accessibilityIdentifier("help-ankiweb-terms")
             }
@@ -130,6 +137,12 @@ struct AppSupportView: View {
                     .accessibilityIdentifier("support-ankidroid-development")
                 Link(AppText.localized("その他の貢献方法"), destination: URL(string: "https://github.com/ankidroid/Anki-Android/wiki/Contributing")!)
                     .accessibilityIdentifier("support-ankidroid-contributing")
+                Link(AppText.localized("AnkiDroidの貢献者"), destination: URL(string: "https://github.com/ankidroid/Anki-Android#credits")!)
+                    .accessibilityIdentifier("support-ankidroid-contributors")
+            }
+            Section(AppText.localized("ご意見・ご要望")) {
+                NavigationLink(AppText.localized("このアプリの不具合を報告（ソースの公開先）")) { OpenSourceLicensesView() }
+                    .accessibilityIdentifier("support-feedback")
             }
         }
         .studyThemeSurface()

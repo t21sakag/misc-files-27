@@ -12,6 +12,8 @@ struct TagSelectionRequest: Identifiable {
     let dialogType: TagSelectionDialogType
     let noteIDs: [String]
     let extraCheckedTags: [String]
+    /// The tags to choose from, or every tag in the collection.
+    let candidates: [String]?
     let onConfirm: ([String], [String]) -> Void
     private let engine: Engine
     private let profileID: String
@@ -29,6 +31,7 @@ struct TagSelectionRequest: Identifiable {
          dialogType: TagSelectionDialogType = .editTags,
          noteIDs: [String] = [],
          extraCheckedTags: [String] = [],
+         candidates: [String]? = nil,
          engine expectedEngine: Engine? = nil,
          profileID expectedProfileID: String? = nil,
          onConfirm: @escaping ([String], [String]) -> Void) {
@@ -36,6 +39,7 @@ struct TagSelectionRequest: Identifiable {
         self.dialogType = dialogType
         self.noteIDs = noteIDs
         self.extraCheckedTags = extraCheckedTags
+        self.candidates = candidates
         self.onConfirm = onConfirm
         self.engine = expectedEngine ?? model.engine
         self.profileID = expectedProfileID ?? model.currentProfileID
@@ -189,10 +193,12 @@ struct TagSelectionRequest: Identifiable {
             let ids = self.noteIDs
             let extras = self.extraCheckedTags
             let type = self.dialogType
+            let choices = self.candidates
             let loadedState = try await engine.loadTagSelectionState(
                 noteIDs: ids,
                 extraCheckedTags: extras,
-                dialogType: type
+                dialogType: type,
+                candidates: choices
             )
             try ensureProfile()
             state = loadedState

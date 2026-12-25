@@ -26,6 +26,8 @@ import Foundation
         for custom in ["https://sync.example.test/", "http://192.168.1.10:8080/", "https://ankiweb.net.example.test/", "https://myankiweb.net/"] {
             precondition(SyncServerAddress.custom(" " + custom + "\n") == custom, custom)
         }
+        for address in ["https://sync.example.test/", " http://192.168.1.10:8080/\n", "HTTPS://server.test"] { precondition(SyncServerAddress.valid(address), address) }
+        for address in ["", "server.test", "ftp://server.test/", "https://", "http:///path"] { precondition(!SyncServerAddress.valid(address), address) }
         print("PASS: full sync directions, empty upload denial, local summary, server status and custom server addresses")
     }
 }

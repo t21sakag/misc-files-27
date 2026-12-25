@@ -80,6 +80,38 @@ extension Engine {
         let orphaned = try ids("SearchNotes", removed).subtracting(ids("SearchNotes", "-" + removed))
         return CardTemplateUse(cards: cards.count, orphanedNotes: orphaned.count)
     }
+    /// What each special field would show for the first existing card of this type.
+    func specialFieldSamples(typeID: String, ordinal: Int, typeName: String, templateName: String) throws -> [String: String] {
+        var samples = ["Type": typeName, "Card": templateName]
+        let found = try call("SearchService.SearchCards", ["search": "mid:" + typeID + " card:" + String(ordinal + 1)])["ids"] as? [String] ?? []
+        guard let cardID = found.first else { return samples }
+        let card = try call("CardsService.GetCard", ["cid": cardID])
+        samples["CardID"] = cardID
+        samples["CardFlag"] = "flag" + String((card["flags"] as? Int ?? 0) & 7)
+        let home = card["originalDeckId"] as? String ?? "0"
+        let deck = try call("DecksService.GetDeck", ["did": home == "0" ? card["deckId"] as? String ?? "1" : home])["name"] as? String ?? ""
+        samples["Deck"] = deck
+        samples["Subdeck"] = deck.components(separatedBy: "::").last ?? deck
+        let tags = try call("NotesService.GetNote", ["nid": card["noteId"] as? String ?? "0"])["tags"] as? [String] ?? []
+        samples["Tags"] = String(tags.joined(separator: " ").prefix(75))
+        return samples
+    }
+    /// Cards which existing notes would gain from a new card type. As upstream, a
+    /// template error counts as none, and a long count falls back to every note.
+    func cardsCreated(typeID: String, template: [String: Any]) throws -> Int {
+        let ids = try call("SearchService.SearchNotes", ["search": "mid:" + typeID])["ids"] as? [String] ?? []
+        let front = (template["config"] as? [String: Any])?["qFormat"] as? String ?? ""
+        let ordinal = (0...).first { !front.contains("c" + String($0 + 1)) } ?? 0
+        let started = Date()
+        var count = 0
+        for id in ids {
+            if Date().timeIntervalSince(started) > 1 { return ids.count }
+            let note = try call("NotesService.GetNote", ["nid": id])
+            guard let rendered = try? call("CardRenderingService.RenderUncommittedCard", ["note": note, "cardOrd": ordinal, "template": template, "fillEmpty": false]) else { return 0 }
+            if rendered["isEmpty"] as? Bool != true { count += 1 }
+        }
+        return count
+    }
     func noteCount(typeID: String) throws -> Int { (try call("SearchService.SearchNotes", ["search": "mid:" + typeID])["ids"] as? [String] ?? []).count }
     /// False when the collection was never synced or already needs a one-way sync.
     func schemaChangeForcesOneWaySync() throws -> Bool {

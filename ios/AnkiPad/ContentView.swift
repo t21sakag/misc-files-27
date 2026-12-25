@@ -103,8 +103,10 @@ struct ContentView: View {
     @ScaledMetric(relativeTo: .body) private var answerFontSize: CGFloat = 17
     @AppStorage("swipeReview") private var swipeReview = true
     @AppStorage("syncShowStatusBadge") private var showSyncStatusBadge = true
+    @State private var copiedDeckLink = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private let ratings: [(String, Color)] = [(AppText.localized("もう一度"), .red), (AppText.localized("難しい"), .orange), (AppText.localized("普通"), .green), (AppText.localized("簡単"), .blue)]
     var body: some View {
         NavigationStack { observedContent }
@@ -271,6 +273,159 @@ struct ContentView: View {
             model.revealFullscreenControlsTemporarily()
         }, including: model.selected != nil && model.effectiveReviewDisplayMode.isFullscreen ? .all : .subviews)
     }
+    /// One action of the study screen, as an icon at the top or as a line in its menu.
+    @ViewBuilder private func reviewHeaderItem(_ item: ReviewHeaderItem, inMenu: Bool) -> some View {
+        switch item {
+        case .whiteboardTools: Group { whiteboardToolItems }.disabled(model.card == nil)
+        case .autoAdvance:
+            if model.autoAdvance || model.card.map({ $0.options.questionSeconds > 0 || $0.options.answerSeconds > 0 }) == true {
+                Toggle(AppText.localized("自動進行"), isOn: Binding(get: { model.autoAdvance }, set: { if $0 != model.autoAdvance { model.toggleAutoAdvance() } }))
+                    .disabled(model.card == nil).accessibilityIdentifier("auto-advance-toggle")
+            }
+        case .flag:
+            Menu {
+                ForEach(0..<8, id: \.self) { flag in Button(model.flagLabels.name(flag)) { model.setCurrentFlag(flag) } }
+            } label: { reviewHeaderLabel(item, inMenu: inMenu) }
+                .disabled(model.card == nil).accessibilityIdentifier("review-flag")
+        case .undo where !inMenu:
+            Button(AppText.localized("取り消す"), action: undoStrokeOrReview).disabled(reviewHeaderDisabled(item))
+                .accessibilityLabel(reviewUndoTitle).accessibilityIdentifier("review-undo")
+        default:
+            Button(role: item == .delete ? .destructive : nil) { performReviewHeaderItem(item) } label: { reviewHeaderLabel(item, inMenu: inMenu) }
+                .disabled(reviewHeaderDisabled(item)).accessibilityIdentifier(reviewHeaderIdentifier(item))
+        }
+    }
+    @ViewBuilder private func reviewHeaderLabel(_ item: ReviewHeaderItem, inMenu: Bool) -> some View {
+        let title = reviewHeaderTitle(item, inMenu: inMenu)
+        if inMenu { Label(title, systemImage: reviewHeaderIcon(item)) }
+        else { Image(systemName: reviewHeaderIcon(item)).accessibilityLabel(title) }
+    }
+    private func reviewHeaderTitle(_ item: ReviewHeaderItem, inMenu: Bool) -> String {
+        switch item {
+        case .undo: reviewUndoTitle
+        case .redo: reviewRedoTitle
+        case .whiteboard where inMenu && whiteboardPreferences.enabled: AppText.localized("手書きボードを無効にする")
+        case .mark where model.card?.marked == true: AppText.localized("マークを外す")
+        default: item.title
+        }
+    }
+    private func reviewHeaderIcon(_ item: ReviewHeaderItem) -> String {
+        switch item {
+        case .whiteboard where whiteboardPreferences.enabled: "pencil.tip.crop.circle.fill"
+        case .mark where model.card?.marked == true: "star.fill"
+        default: item.icon
+        }
+    }
+    private func reviewHeaderIdentifier(_ item: ReviewHeaderItem) -> String {
+        switch item {
+        case .replay: "review-replay-audio"
+        case .whiteboard: "whiteboard-toggle"
+        case .speech: "review-speech-choice"
+        case .edit: "review-edit-note"
+        case .userAction: "template-actions-menu"
+        case .hint: "template-hint-next"
+        case .previousCardInfo: "review-previous-card-info"
+        case .deckOptions: "review-deck-options"
+        case .suspendNote: "review-suspend-note"
+        case .delete: "review-delete-note"
+        default: "review-" + item.rawValue
+        }
+    }
+    private func reviewHeaderDisabled(_ item: ReviewHeaderItem) -> Bool {
+        switch item {
+        case .undo: model.busy || !model.profilesReady
+        case .redo, .addNote, .previousCardInfo: model.busy
+        case .replay, .whiteboard: model.card == nil
+        default: model.busy || model.card == nil
+        }
+    }
+    private func performReviewHeaderItem(_ item: ReviewHeaderItem) {
+        switch item {
+        case .replay: model.replay()
+        case .whiteboard: updateWhiteboard { $0.toggleEnabled() }
+        case .undo: undoStrokeOrReview()
+        case .redo: redoStrokeOrReview()
+        case .record: model.openReviewVoice()
+        case .speech: model.openSpeechVoicePicker()
+        case .addNote: model.editorRequest = EditorRequest(deckID: model.selected?.id ?? "0", reviewCardID: model.card?.id)
+        case .mark: model.toggleCurrentMark()
+        case .edit: if let card = model.card { model.editorRequest = EditorRequest(cardID: card.id, deckID: card.deckID) }
+        case .userAction:
+            templateActionKey = model.card?.mutationKey
+            model.showingTemplateActions = true
+        case .hint: model.showTemplateHint(all: false)
+        case .allHints: model.showTemplateHint(all: true)
+        case .tags: openCardAction(.tags)
+        case .due: openCardAction(.due)
+        case .reset: openCardAction(.reset)
+        case .cardInfo: if let card = model.card { model.backendPage = BackendPageRequest(path: "card-info/" + card.id, title: AppText.localized("カード情報")) }
+        case .previousCardInfo: model.showPreviousCardInfo()
+        case .deckOptions: model.openDeckOptionsForReview()
+        case .suspend: model.modifyCurrent { try await model.engine.suspend([$0.id]) }
+        case .suspendNote: model.suspendCurrentNote()
+        case .bury: model.modifyCurrent { try await model.engine.bury([$0.id]) }
+        case .buryNote: model.modifyCurrent { try await model.engine.bury([$0.noteID], note: true) }
+        case .delete: model.askToDeleteCurrentNote()
+        case .whiteboardTools, .autoAdvance, .flag: break
+        }
+    }
+    @ViewBuilder private var whiteboardToolItems: some View {
+        if whiteboardPreferences.enabled {
+            Button(whiteboardPreferences.visible ? AppText.localized("手書きを隠す") : AppText.localized("手書きを表示")) { updateWhiteboard { $0.toggleVisible() } }
+                .accessibilityIdentifier("whiteboard-visibility")
+        }
+        if whiteboard {
+            Button(whiteboardToolPicker ? AppText.localized("ペンの色・道具を隠す") : AppText.localized("ペンの色・道具を表示")) { toggleWhiteboardToolPicker() }
+                .accessibilityIdentifier("whiteboard-pen-palette")
+            Button(AppText.localized("手書きを取り消す")) { undoWhiteboardStroke() }
+                .disabled(!whiteboardHistory.canUndo)
+                .accessibilityIdentifier("whiteboard-undo")
+            Button(AppText.localized("手書きをやり直す")) { redoWhiteboardStroke() }
+                .disabled(!whiteboardHistory.canRedo)
+                .accessibilityIdentifier("whiteboard-redo")
+            Menu(AppText.localized("ブラシと太さ")) {
+                Button(AppText.localized("現在のペンをブラシに追加")) { addCurrentWhiteboardBrush() }
+                    .accessibilityIdentifier("whiteboard-add-brush")
+                ForEach([1.0, 3.0, 6.0, 12.0, 24.0], id: \.self) { width in
+                    Button(AppText.localized("太さ \(Int(width))pt"), systemImage: whiteboardPreferences.clampedStrokeWidth == width ? "checkmark" : "lineweight") {
+                        eraser = false
+                        updateWhiteboard { $0.setStrokeWidth(width) }
+                    }
+                }
+                let brushes = whiteboardPreferences.brushes(dark: colorScheme == .dark)
+                if !brushes.isEmpty {
+                    ForEach(Array(brushes.enumerated()), id: \.offset) { offset, brush in
+                        Button {
+                            eraser = false
+                            updateWhiteboard { $0.selectBrush(offset, dark: colorScheme == .dark) }
+                        } label: {
+                            brushLabel(offset, brush)
+                        }.accessibilityIdentifier("whiteboard-brush-\(offset)")
+                    }
+                }
+            }.accessibilityIdentifier("whiteboard-brushes-menu")
+            let savedBrushes = whiteboardPreferences.brushes(dark: colorScheme == .dark)
+            if !savedBrushes.isEmpty {
+                Menu(AppText.localized("ブラシを現在の色と太さに変更")) {
+                    ForEach(Array(savedBrushes.enumerated()), id: \.offset) { offset, brush in
+                        Button { replaceWhiteboardBrush(offset) } label: { brushLabel(offset, brush) }
+                            .accessibilityIdentifier("whiteboard-brush-replace-\(offset)")
+                    }
+                }.accessibilityIdentifier("whiteboard-brushes-replace-menu")
+                Menu(AppText.localized("ブラシを削除")) {
+                    ForEach(Array(savedBrushes.enumerated()), id: \.offset) { offset, brush in
+                        Button(role: .destructive) { brushToDelete = offset } label: { brushLabel(offset, brush) }
+                            .accessibilityIdentifier("whiteboard-brush-delete-\(offset)")
+                    }
+                }.accessibilityIdentifier("whiteboard-brushes-delete-menu")
+            }
+            Toggle(AppText.localized("消しゴム"), isOn: $eraser)
+            Toggle(AppText.localized("Apple Pencilのみで描く"), isOn: Binding(get: { whiteboardPreferences.stylusOnly }, set: { value in updateWhiteboard { $0.stylusOnly = value } }))
+                .accessibilityIdentifier("whiteboard-stylus-only")
+            Button(AppText.localized("手書きを画像で保存")) { saveWhiteboardImage() }
+                .disabled(drawing.strokes.isEmpty)
+        }
+    }
     @ToolbarContentBuilder private var navigationToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             if model.selected != nil { Button(AppText.localized("デッキ"), action: model.leave).disabled(model.busy || !model.profilesReady) }
@@ -278,122 +433,13 @@ struct ContentView: View {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             if model.selected != nil {
-                let placement = toolbarConfiguration
-                if placement.replayPlacement == .always {
-                    Button(action: model.replay) { Image(systemName: "speaker.wave.2") }.accessibilityLabel(AppText.localized("音声を再生")).accessibilityIdentifier("review-replay-audio")
-                }
-                if placement.whiteboardPlacement == .always {
-                    Button { updateWhiteboard { $0.toggleEnabled() } } label: { Image(systemName: whiteboardPreferences.enabled ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle") }.accessibilityLabel(AppText.localized("手書きボード")).accessibilityIdentifier("whiteboard-toggle")
-                }
+                let configuration = toolbarConfiguration, roomy = horizontalSizeClass != .compact
+                let shown = configuration.headerItems(roomy: roomy)
+                ForEach(shown) { item in reviewHeaderItem(item, inMenu: false) }
                 if whiteboard { Button { clearWhiteboard() } label: { Image(systemName: "trash") }.accessibilityLabel(AppText.localized("手書きを消す")) }
-                if placement.undoPlacement == .always {
-                    Button(AppText.localized("取り消す"), action: undoStrokeOrReview).disabled(model.busy || !model.profilesReady).accessibilityIdentifier("review-undo")
-                }
                 Menu {
                     // After the last card, undo and the items about past cards still work.
-                    Group {
-                        if placement.replayPlacement == .menu {
-                            Button(AppText.localized("音声を再生"), systemImage: "speaker.wave.2", action: model.replay).accessibilityIdentifier("review-replay-audio")
-                        }
-                        if placement.whiteboardPlacement == .menu {
-                            Button(whiteboardPreferences.enabled ? AppText.localized("手書きボードを無効にする") : AppText.localized("手書きボード"), systemImage: whiteboardPreferences.enabled ? "pencil.tip.crop.circle.fill" : "pencil.tip.crop.circle") { updateWhiteboard { $0.toggleEnabled() } }.accessibilityIdentifier("whiteboard-toggle")
-                        }
-                    }.disabled(model.card == nil)
-                    if placement.undoPlacement == .menu {
-                        Button(AppText.localized("取り消す"), systemImage: "arrow.uturn.backward", action: undoStrokeOrReview).disabled(model.busy || !model.profilesReady).accessibilityIdentifier("review-undo")
-                    }
-                    Button(AppText.localized("やり直す")) { redoStrokeOrReview() }
-                    Group {
-                        Button(AppText.localized("自分の声を録音・再生"), systemImage: "mic") {
-                            model.openReviewVoice()
-                        }.disabled(model.card == nil || model.busy)
-                        Button(AppText.localized("読み上げ音声を選択")) { model.openSpeechVoicePicker() }.accessibilityIdentifier("review-speech-choice")
-                    }.disabled(model.card == nil)
-                    Button(AppText.localized("ノートを追加")) { model.editorRequest = EditorRequest(deckID: model.selected?.id ?? "0", reviewCardID: model.card?.id) }
-                    Group {
-                        if whiteboardPreferences.enabled {
-                            Button(whiteboardPreferences.visible ? AppText.localized("手書きを隠す") : AppText.localized("手書きを表示")) { updateWhiteboard { $0.toggleVisible() } }
-                                .accessibilityIdentifier("whiteboard-visibility")
-                        }
-                        if whiteboard {
-                            Button(whiteboardToolPicker ? AppText.localized("ペンの色・道具を隠す") : AppText.localized("ペンの色・道具を表示")) { toggleWhiteboardToolPicker() }
-                                .accessibilityIdentifier("whiteboard-pen-palette")
-                            Button(AppText.localized("手書きを取り消す")) { undoWhiteboardStroke() }
-                                .disabled(!whiteboardHistory.canUndo)
-                                .accessibilityIdentifier("whiteboard-undo")
-                            Button(AppText.localized("手書きをやり直す")) { redoWhiteboardStroke() }
-                                .disabled(!whiteboardHistory.canRedo)
-                                .accessibilityIdentifier("whiteboard-redo")
-                            Menu(AppText.localized("ブラシと太さ")) {
-                                Button(AppText.localized("現在のペンをブラシに追加")) { addCurrentWhiteboardBrush() }
-                                    .accessibilityIdentifier("whiteboard-add-brush")
-                                ForEach([1.0, 3.0, 6.0, 12.0, 24.0], id: \.self) { width in
-                                    Button(AppText.localized("太さ \(Int(width))pt"), systemImage: whiteboardPreferences.clampedStrokeWidth == width ? "checkmark" : "lineweight") {
-                                        eraser = false
-                                        updateWhiteboard { $0.setStrokeWidth(width) }
-                                    }
-                                }
-                                let brushes = whiteboardPreferences.brushes(dark: colorScheme == .dark)
-                                if !brushes.isEmpty {
-                                    ForEach(Array(brushes.enumerated()), id: \.offset) { offset, brush in
-                                        Button {
-                                            eraser = false
-                                            updateWhiteboard { $0.selectBrush(offset, dark: colorScheme == .dark) }
-                                        } label: {
-                                            Label {
-                                                Text(AppText.localized("ブラシ \(offset + 1)") + " (\(Int(brush.clampedWidth))pt)")
-                                            } icon: {
-                                                // Menus draw template icons, so the colour must be part of the image.
-                                                Image(uiImage: (UIImage(systemName: isCurrentBrush(brush) ? "checkmark.circle.fill" : "circle.fill") ?? UIImage())
-                                                    .withTintColor(UIColor(whiteboardRGBA: brush.colorRGBA), renderingMode: .alwaysOriginal))
-                                            }
-                                        }.accessibilityIdentifier("whiteboard-brush-\(offset)")
-                                    }
-                                }
-                            }.accessibilityIdentifier("whiteboard-brushes-menu")
-                            let savedBrushes = whiteboardPreferences.brushes(dark: colorScheme == .dark)
-                            if !savedBrushes.isEmpty {
-                                Menu(AppText.localized("ブラシを削除")) {
-                                    ForEach(Array(savedBrushes.enumerated()), id: \.offset) { offset, brush in
-                                        Button(AppText.localized("ブラシ \(offset + 1)") + " (\(Int(brush.clampedWidth))pt)", role: .destructive) { brushToDelete = offset }
-                                            .accessibilityIdentifier("whiteboard-brush-delete-\(offset)")
-                                    }
-                                }.accessibilityIdentifier("whiteboard-brushes-delete-menu")
-                            }
-                            Toggle(AppText.localized("消しゴム"), isOn: $eraser)
-                            Toggle(AppText.localized("Apple Pencilのみで描く"), isOn: Binding(get: { whiteboardPreferences.stylusOnly }, set: { value in updateWhiteboard { $0.stylusOnly = value } }))
-                                .accessibilityIdentifier("whiteboard-stylus-only")
-                            Button(AppText.localized("手書きを画像で保存")) { saveWhiteboardImage() }
-                                .disabled(drawing.strokes.isEmpty)
-                        }
-                        Button(model.card?.marked == true ? AppText.localized("マークを外す") : AppText.localized("マークを付ける"), systemImage: model.card?.marked == true ? "star.fill" : "star") { model.toggleCurrentMark() }
-                        Button(AppText.localized("ノートを編集")) { if let card = model.card { model.editorRequest = EditorRequest(cardID: card.id, deckID: card.deckID) } }.accessibilityIdentifier("review-edit-note")
-                        if model.autoAdvance || model.card.map({ $0.options.questionSeconds > 0 || $0.options.answerSeconds > 0 }) == true {
-                            Toggle(AppText.localized("自動進行"), isOn: Binding(get: { model.autoAdvance }, set: { if $0 != model.autoAdvance { model.toggleAutoAdvance() } })).accessibilityIdentifier("auto-advance-toggle")
-                        }
-                        Button(AppText.localized("ユーザー操作")) {
-                            templateActionKey = model.card?.mutationKey
-                            model.showingTemplateActions = true
-                        }.accessibilityIdentifier("template-actions-menu")
-                        Button(AppText.localized("次のヒントを表示")) { model.showTemplateHint(all: false) }.accessibilityIdentifier("template-hint-next")
-                        Button(AppText.localized("すべてのヒントを表示")) { model.showTemplateHint(all: true) }
-                        Button(AppText.localized("タグを編集")) { openCardAction(.tags) }
-                        Button(AppText.localized("期日を変更")) { openCardAction(.due) }
-                        Button(AppText.localized("新規カードに戻す")) { openCardAction(.reset) }
-                        Button(AppText.localized("カード情報")) { if let card = model.card { model.backendPage = BackendPageRequest(path: "card-info/" + card.id, title: AppText.localized("カード情報")) } }
-                    }.disabled(model.card == nil)
-                    Button(AppText.localized("前のカードの情報")) { model.showPreviousCardInfo() }.accessibilityIdentifier("review-previous-card-info")
-                    Group {
-                        Button(AppText.localized("デッキオプション")) { model.openDeckOptionsForReview() }.accessibilityIdentifier("review-deck-options")
-                        Button(AppText.localized("保留")) { model.modifyCurrent { try await model.engine.suspend([$0.id]) } }
-                        Button(AppText.localized("関連カードを保留")) { model.suspendCurrentNote() }.accessibilityIdentifier("review-suspend-note")
-                        Button(AppText.localized("今日は表示しない")) { model.modifyCurrent { try await model.engine.bury([$0.id]) } }
-                        Button(AppText.localized("関連カードを今日は表示しない")) { model.modifyCurrent { try await model.engine.bury([$0.noteID], note: true) } }
-                        Menu(AppText.localized("フラグ")) {
-                            ForEach(0..<8, id: \.self) { flag in Button(model.flagLabels.name(flag)) { model.setCurrentFlag(flag) } }
-                        }
-                        Button(AppText.localized("ノートを削除"), systemImage: "trash", role: .destructive) { model.askToDeleteCurrentNote() }.accessibilityIdentifier("review-delete-note")
-                    }.disabled(model.card == nil)
+                    ForEach(configuration.menuItems(roomy: roomy)) { item in reviewHeaderItem(item, inMenu: true) }
                 } label: { Image(systemName: "ellipsis.circle") }.disabled(model.busy).accessibilityIdentifier("reviewer-menu")
             } else {
                 Button(action: { model.synchronize() }) { Image(systemName: "arrow.triangle.2.circlepath") }
@@ -669,7 +715,7 @@ struct ContentView: View {
     private func browseCards(_ deck: Deck) {
         model.run {
             try await model.engine.select(deck.id)
-            model.browserSearch = try await model.engine.call("SearchService.BuildSearchString", ["deck": deck.fullName])["val"] as? String ?? ""
+            model.browserSearch = ""; model.browserDeckID = deck.id
             model.showingBrowser = true
         }
     }
@@ -830,6 +876,12 @@ struct ContentView: View {
                 if model.engine === engine { buriedDecks = ids; undoStatus = status }
             }
         }
+        // Flags and marks change the last operation without reloading the deck list.
+        .onChange(of: model.busy) { _, busy in
+            guard !busy, model.selected != nil else { return }
+            let engine = model.engine
+            Task { if let status = try? await engine.browserUndoStatus(), model.engine === engine { undoStatus = status } }
+        }
         .task { traceIncoming("root.task"); model.bootstrap(); sharedInbox.refresh(); openPendingReminder(); openPendingExternalRequest(); model.requestAutomaticSync(.foreground) }
         .onChange(of: sharedInbox.entries.map(\.id)) { _, _ in openPendingExternalRequest() }
         .onOpenURL(perform: receiveExternalURL)
@@ -928,6 +980,11 @@ struct ContentView: View {
                                 Button(AppText.localized("今日非表示にしたカードを戻す")) { model.run { try await model.engine.unburyDeck(deck.id); try await model.reloadAfterEditing() } }
                                     .accessibilityIdentifier("deck-unbury-\(deck.id)")
                             }
+                            // iPadOS lets only the Shortcuts app put a link on the Home Screen.
+                            Button(AppText.localized("ホーム画面用のリンクをコピー")) {
+                                UIPasteboard.general.url = WidgetRoute(profileID: model.currentProfileID, deckID: deck.id, destination: .review).url
+                                copiedDeckLink = true
+                            }.accessibilityIdentifier("deck-link-\(deck.id)")
                             if !deck.filtered { Button(AppText.localized("デッキの説明")) { deckDescription = DeckDescriptionRequest(deck: deck) } }
                             Button(AppText.localized("学習リマインダー")) { reminderDeck = CustomStudyRequest(deck: deck) }.accessibilityIdentifier("deck-reminder-\(deck.id)")
                             Button(AppText.localized("統計")) { model.run { try await model.engine.select(deck.id); model.backendPage = BackendPageRequest(path: "graphs", title: AppText.localized("統計")) } }
@@ -966,6 +1023,9 @@ struct ContentView: View {
                     Text(AppText.localized("同期が完了していません")).font(.caption).accessibilityIdentifier("sync-media-pending")
                 } else if model.localSyncState?.neverSynced == true {
                     Text(AppText.localized("まだ同期していません")).font(.caption)
+                } else if showSyncStatusBadge, let status = model.serverSyncStatus, status == .normalSync || status == .fullSync {
+                    Label(status == .normalSync ? AppText.localized("サーバーに新しい変更があります") : status.title, systemImage: "arrow.triangle.2.circlepath")
+                        .accessibilityIdentifier("sync-server-changes")
                 } else if model.localSyncState == nil && !model.busy {
                     Text(AppText.localized("ローカルの同期状態を確認できませんでした")).font(.caption)
                 }
@@ -975,6 +1035,14 @@ struct ContentView: View {
             }.listRowBackground(deckRowBackground)
         }
         .searchable(text: $deckSearch, prompt: AppText.localized("デッキを検索"))
+        .alert(AppText.localized("リンクをコピーしました"), isPresented: $copiedDeckLink) {
+            Button(AppText.localized("閉じる"), role: .cancel) {}
+        } message: { Text(AppText.localized("「ショートカット」アプリで「URLを開く」に貼り付け、ホーム画面に追加すると、このデッキの学習をすぐに開けます。")) }
+        .task(id: serverStatusKey) { if showSyncStatusBadge, phase == .active { await model.refreshServerSyncStatus() } }
+    }
+    /// The server is asked again after a sync, a local change, or a return to the app.
+    private var serverStatusKey: [String] {
+        [String(showSyncStatusBadge), String(phase == .active), model.account?.hkey ?? "", String(model.busy || model.isSyncing), String(model.localSyncState?.hasChanges ?? true), model.currentProfileID]
     }
     private var effectiveAnswerPosition: AnswerButtonPosition {
         model.effectiveReviewDisplayMode == .allGone ? .none : (AnswerButtonPosition(rawValue: answerButtonPosition) ?? .bottom)
@@ -1293,6 +1361,20 @@ private extension ContentView {
     private func isCurrentBrush(_ brush: WhiteboardBrush) -> Bool {
         whiteboardPreferences.penColor(dark: colorScheme == .dark) == brush.colorRGBA && abs(whiteboardPreferences.clampedStrokeWidth - brush.clampedWidth) < 0.05
     }
+    private func brushLabel(_ offset: Int, _ brush: WhiteboardBrush) -> some View {
+        Label {
+            Text(AppText.localized("ブラシ \(offset + 1)") + " (\(Int(brush.clampedWidth))pt)")
+        } icon: {
+            // Menus draw template icons, so the colour must be part of the image.
+            Image(uiImage: (UIImage(systemName: isCurrentBrush(brush) ? "checkmark.circle.fill" : "circle.fill") ?? UIImage())
+                .withTintColor(UIColor(whiteboardRGBA: brush.colorRGBA), renderingMode: .alwaysOriginal))
+        }
+    }
+    private func replaceWhiteboardBrush(_ index: Int) {
+        let dark = colorScheme == .dark
+        let color = whiteboardPreferences.penColor(dark: dark) ?? UIColor.systemBlue.whiteboardRGBA
+        updateWhiteboard { $0.replaceBrush(at: index, colorRGBA: color, dark: dark) }
+    }
     private func addCurrentWhiteboardBrush() {
         let dark = colorScheme == .dark
         let currentColor = whiteboardPreferences.penColor(dark: dark) ?? UIColor.systemBlue.whiteboardRGBA
@@ -1313,11 +1395,22 @@ private extension ContentView {
     private func unbury(_ deckID: String, mode: String) {
         model.run { try await model.engine.unburyDeck(deckID, mode: mode); try await model.reloadAfterEditing() }
     }
+    /// Names what would be undone, as upstream's menu does.
+    private var reviewUndoTitle: String {
+        if undoesStroke { return AppText.localized("手書きを取り消す") }
+        return undoStatus.undo.isEmpty ? AppText.localized("取り消す") : AppText.localized("「\(String(undoStatus.undo))」を元に戻す")
+    }
+    private var reviewRedoTitle: String {
+        if redoesStroke { return AppText.localized("手書きをやり直す") }
+        return undoStatus.redo.isEmpty ? AppText.localized("やり直す") : AppText.localized("「\(String(undoStatus.redo))」をやり直す")
+    }
+    private var undoesStroke: Bool { whiteboard && model.card != nil && whiteboardHistory.canUndo }
+    private var redoesStroke: Bool { whiteboard && model.card != nil && whiteboardHistory.canRedo }
     private func undoStrokeOrReview() {
-        if whiteboard, model.card != nil, whiteboardHistory.canUndo { undoWhiteboardStroke() } else { model.undo() }
+        if undoesStroke { undoWhiteboardStroke() } else { model.undo() }
     }
     private func redoStrokeOrReview() {
-        if whiteboard, model.card != nil, whiteboardHistory.canRedo { redoWhiteboardStroke() } else { model.redo() }
+        if redoesStroke { redoWhiteboardStroke() } else { model.redo() }
     }
     func performGesture(_ action: ReviewGestureAction) {
         switch action {

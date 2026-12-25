@@ -217,6 +217,8 @@ struct StudyCongratsInfo: Equatable {
     /// A finished shared deck download, in a folder of its own.
     var downloadedDeck: URL?
     @Published var browserSearch = ""
+    /// Set when the browser is opened for one deck; it becomes the deck filter.
+    var browserDeckID: String?
     @Published var editorRequest: EditorRequest?
     @Published var cardActionRequest: ReviewCardActionRequest?
     @Published var backendPage: BackendPageRequest?
@@ -234,6 +236,8 @@ struct StudyCongratsInfo: Equatable {
     }
     @Published var lastSync: Date?
     @Published var localSyncState: LocalSyncState?
+    /// The last answer about changes waiting on the server, or nil when unknown.
+    @Published var serverSyncStatus: SyncServerStatus?
     @Published var automaticSyncEnabled = true
     @Published var mediaSyncPending = false
     #if DEBUG

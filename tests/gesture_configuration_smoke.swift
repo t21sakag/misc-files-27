@@ -89,6 +89,16 @@ import Foundation
         precondition(restoredTouch.action(x: .nan, y: 0, revealed: false) == .none)
         precondition(restoredTouch.action(x: -0.1, y: 0, revealed: false) == .none)
         touch.question["4"] = .replay
+        // Four areas divided by the diagonals, as in upstream's simple mode.
+        var diagonal = ReviewTouchConfiguration()
+        diagonal.enabled = true; diagonal.diagonal = true
+        diagonal.question = ["1": .hint, "3": .undo, "5": .mark, "7": .showAnswer]
+        assert([(0.5, 0.1), (0.1, 0.5), (0.9, 0.5), (0.5, 0.9), (0.45, 0.4), (0.3, 0.05)].map { diagonal.action(x: $0.0, y: $0.1, revealed: false) } == [.hint, .undo, .mark, .showAnswer, .hint, .hint])
+        assert(diagonal.action(x: 0.5, y: 0.1, revealed: true) == .none)
+        let kept = try! JSONDecoder().decode(ReviewTouchConfiguration.self, from: JSONEncoder().encode(diagonal))
+        assert(kept.diagonal && kept.enabled && kept.question["7"] == .showAnswer)
+        let older = ReviewTouchConfiguration.load(Data(#"{"enabled":true,"question":{},"answer":{}}"#.utf8))
+        assert(older.enabled && !older.diagonal)
         touch.applyFourZones(top: .hint, bottom: .showAnswer, left: .undo, right: .mark, revealed: false)
         precondition(touch.question["0"] == .hint && touch.question["1"] == .hint && touch.question["2"] == .hint)
         precondition(touch.question["6"] == .showAnswer && touch.question["7"] == .showAnswer && touch.question["8"] == .showAnswer)
@@ -117,6 +127,21 @@ import Foundation
         let legacyToolbar = ReviewToolbarConfiguration.load(Data(#"{"enabled":true,"items":[]}"#.utf8))
         precondition(legacyToolbar.enabled && legacyToolbar.replayPlacement == .always && legacyToolbar.whiteboardPlacement == .always && legacyToolbar.undoPlacement == .always,
                      "Legacy toolbar JSON without placement fields must default to .always")
+        // Every study action can move between the top bar and the menu, and keeps its order.
+        precondition(legacyToolbar.headerItems(roomy: true) == [.replay, .whiteboard, .undo])
+        precondition(legacyToolbar.menuItems(roomy: true) == ReviewHeaderItem.allCases.filter { ![.replay, .whiteboard, .undo].contains($0) })
+        var header = ReviewToolbarConfiguration()
+        header.setPlacement(.ifRoom, for: .edit); header.setPlacement(.disabled, for: .delete); header.setPlacement(.always, for: .whiteboardTools)
+        var moved = header.orderedItems
+        moved.removeAll { $0 == .edit }; moved.insert(.edit, at: 0); header.setOrder(moved)
+        let restoredHeader = ReviewToolbarConfiguration.load(try JSONEncoder().encode(header))
+        precondition(restoredHeader.headerItems(roomy: true) == [.edit, .replay, .whiteboard, .undo])
+        precondition(restoredHeader.headerItems(roomy: false) == [.replay, .whiteboard, .undo] && restoredHeader.menuItems(roomy: false).first == .edit)
+        precondition(!restoredHeader.menuItems(roomy: false).contains(.delete) && !restoredHeader.headerItems(roomy: true).contains(.delete))
+        precondition(restoredHeader.menuItems(roomy: true).contains(.whiteboardTools), "The drawing tools only fit in the menu")
+        precondition(restoredHeader.orderedItems.count == ReviewHeaderItem.allCases.count)
+        let partial = ReviewToolbarConfiguration.load(Data(#"{"order":["flag","unknown","undo","flag"],"placements":{"mark":"elsewhere","edit":"always"}}"#.utf8))
+        precondition(Set(partial.orderedItems).count == ReviewHeaderItem.allCases.count && partial.placement(.mark) == .menu && partial.placement(.edit) == .always)
         toolbar.items.append(toolbar.items[0])
         let invalidToolbarData = try JSONEncoder().encode(toolbar)
         precondition(!ReviewToolbarConfiguration.load(invalidToolbarData).enabled)

@@ -835,7 +835,10 @@ class StudyFlowTestSupport: XCTestCase {
             form.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: start))
                 .press(forDuration: 0.1, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: start + (upward ? -distance : distance))), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        let evidence = "Form control did not become fully visible; searchUpward=\(searchUpward)\n"
+        // A visible control that never becomes hittable has another cause than scrolling.
+        let last = query.count == 1 ? query.element(boundBy: 0) : nil
+        let evidence = "Form control did not become fully visible; searchUpward=\(searchUpward); viewport=\(form.frame)"
+            + "; frame=\(last?.frame ?? .zero); hittable=\(last?.isHittable == true)\n"
             + query.debugDescription + "\n" + form.debugDescription
         XCTContext.runActivity(named: "Form reveal terminal state") { activity in
             let hierarchy = XCTAttachment(string: evidence)

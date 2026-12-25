@@ -69,7 +69,10 @@ extension StudyModel {
         guard let current = card, current.id == cardID, current.mutationKey == mutationKey else { return try result("Card is no longer active", success: false) }
         let version = request["version"] as? String ?? ""
         guard !(request["developer"] as? String ?? "").isEmpty, version.range(of: #"^0\.0\.3(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z"#, options: .regularExpression) != nil else {
-            showCardToast(AppText.localized("このカードのスクリプトは無効なAnkiDroid APIバージョンまたは開発者名を指定しています。"), short: false)
+            // Upstream names the developer the card gives as its contact.
+            let developer = String((request["developer"] as? String ?? "").prefix(100))
+            let message = AppText.localized("このカードのスクリプトは無効なAnkiDroid APIバージョンまたは開発者名を指定しています。")
+            showCardToast(developer.isEmpty ? message : message + "\n" + AppText.localized("開発者の連絡先: \(String(developer))"), short: false)
             return try result(-1, success: false)
         }
         let parameter = request["data"] as? String ?? (request["data"].map { String(describing: $0) } ?? "")
@@ -206,6 +209,10 @@ extension StudyModel {
             return try result(true)
         default:
             let metadata = try await engine.ankiDroidCardMetadata(current.id)
+            if metadata[endpoint] == nil {
+                let developer = String((request["developer"] as? String ?? "").prefix(100))
+                showCardToast(AppText.localized("このカードはAnkiPadにない機能を使っています。") + "\n" + AppText.localized("開発者の連絡先: \(String(developer))"), short: false)
+            }
             guard let value = metadata[endpoint] else { return try result("AnkiPad has not implemented this AnkiDroid API endpoint: " + endpoint, success: false) }
             return try result(value)
         }

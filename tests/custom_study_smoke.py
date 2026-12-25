@@ -29,5 +29,15 @@ with tempfile.TemporaryDirectory() as directory:
     all_cards = engine.call('SearchService.SearchCards', {'search': ''})['ids']
     in_filtered = [cid for cid in all_cards if engine.call('CardsService.GetCard', {'cid': cid}).get('originalDeckId', '0') != '0']
     assert len(in_filtered) == 2
+    # The tag choices of a deck are its own tags, not every tag in the collection.
+    other = engine.call('DecksService.NewDeck')
+    other['name'] = 'Other'
+    other_id = engine.call('DecksService.AddDeck', other)['id']
+    for deck, tag in (('1', 'here'), (other_id, 'elsewhere')):
+        note = engine.call('NotesService.NewNote', {'ntid': tid})
+        note['fields'], note['tags'] = [f'Tagged {tag}', 'Answer'], [tag]
+        engine.call('NotesService.AddNote', {'note': note, 'deckId': deck})
+    tags = [row['name'] for row in engine.call('SchedulerService.CustomStudyDefaults', {'deckId': '1'}).get('tags', [])]
+    assert tags == ['here'], tags
     engine.close()
 print('PASS: filtered deck build + original deck restoration + custom study limit increase + cram preview')

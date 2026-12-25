@@ -43,6 +43,10 @@ enum SyncServerStatus: String {
 }
 
 enum SyncServerAddress {
+    static func valid(_ address: String) -> Bool {
+        let url = URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines))
+        return ["https", "http"].contains(url?.scheme?.lowercased() ?? "") && url?.host?.isEmpty == false
+    }
     /// The self-hosted server an account uses, or nil for AnkiWeb. AnkiWeb also
     /// returns an address after login, because it redirects to its own hosts.
     static func custom(_ endpoint: String?) -> String? {

@@ -4,6 +4,8 @@ import Foundation
 /// Card-state storage codes match AnkiDroid, not protobuf (buried is 3 vs 5).
 enum BrowserSearchCardState: Int, Codable, CaseIterable, Hashable {
     case new = 0, learning = 1, review = 2, buried = 3, suspended = 4
+    /// Only offered here, so its code stays clear of AnkiDroid's.
+    case due = 100
     var searchValue: String {
         switch self {
         case .new: return "CARD_STATE_NEW"
@@ -11,6 +13,7 @@ enum BrowserSearchCardState: Int, Codable, CaseIterable, Hashable {
         case .review: return "CARD_STATE_REVIEW"
         case .buried: return "CARD_STATE_BURIED"
         case .suspended: return "CARD_STATE_SUSPENDED"
+        case .due: return "CARD_STATE_DUE"
         }
     }
 }
@@ -55,6 +58,11 @@ struct BrowserSearchRequest: Codable, Equatable, Hashable {
         tags = try values.decodeIfPresent([String].self, forKey: .tags) ?? []
         noteTypeIDs = try values.decodeIfPresent([String].self, forKey: .noteTypeIDs) ?? []
         cardStates = try values.decodeIfPresent([BrowserSearchCardState].self, forKey: .cardStates) ?? []
+    }
+    /// "12:30" or an address is text; "deck:x" and "-is:due" are search terms.
+    static func usesOperators(_ text: String) -> Bool {
+        text.range(of: #"(^|[\s("-])(deck|preset|tag|note|card|flag|is|prop|added|edited|rated|introduced|resched|dupe|did|mid|nid|cid|has-cd|re|nc|sc|w):"#,
+                   options: [.regularExpression, .caseInsensitive]) != nil
     }
     var hasFilters: Bool { !deckIDs.isEmpty || !flags.isEmpty || !tags.isEmpty || !noteTypeIDs.isEmpty || !cardStates.isEmpty }
     var isEmpty: Bool { query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !hasFilters }

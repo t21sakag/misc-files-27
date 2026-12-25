@@ -56,6 +56,7 @@ struct CardPreviewView: View {
     @State private var typed = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var listingVoices = false
     @State private var editor: EditorRequest?
     @State private var tagRequest: ReviewCardActionRequest?
     @State private var toast: String?
@@ -94,7 +95,7 @@ struct CardPreviewView: View {
                         scriptEventScope: card.mutationKey.uuidString, cardScriptEvents: scriptEvents,
                         scriptEventDelivered: { id in scriptEvents.removeAll { $0.id == id } },
                         scriptEventError: { error = $0 },
-                        openSpeechVoices: { error = AppText.localized("読み上げ音声は、学習画面の「読み上げ音声を選択」で選べます。") })
+                        openSpeechVoices: { listingVoices = true })
                     HStack {
                         Button { move(-1) } label: { Image(systemName: "chevron.left") }.disabled(busy || (index == 0 && (!answer || answerOnly)))
                             .accessibilityLabel(AppText.localized("前のカード")).accessibilityIdentifier("preview-previous")
@@ -152,6 +153,7 @@ struct CardPreviewView: View {
                     }
                 }
             }
+            .sheet(isPresented: $listingVoices) { SpeechVoiceListView(model: model) }
             .sheet(item: $tagRequest, onDismiss: { keepAnswer = answer; keepQuiet = true; revision += 1 }) { ReviewCardActionsView(model: model, request: $0) }
             .sheet(item: $editor, onDismiss: { keepAnswer = answer; keepQuiet = true; revision += 1 }) { NoteEditorView(model: model, request: $0) }
             .task(id: "\(index)-\(revision)") { await load() }

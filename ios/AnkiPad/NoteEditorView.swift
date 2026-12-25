@@ -65,6 +65,9 @@ struct NoteEditorView: View {
     @ScaledMetric(relativeTo: .body) private var editorReferenceSize: CGFloat = 17
     @AppStorage("closeAfterAdd") private var closeAfterAdd = false
     @AppStorage("noteEditorInlinePreview") private var inlinePreview = false
+    @State private var editedOrdinal = -1
+    @State private var pendingMedia: MediaInsertRequest?
+    @State private var confirmingMedia: MediaInsertRequest?
     @StateObject private var editing = FieldEditingContext()
     @State private var fieldState = ""
     @State private var blockedReason: String?
@@ -219,7 +222,7 @@ struct NoteEditorView: View {
                     }
                     if inlinePreview {
                         Section(AppText.localized("プレビュー")) {
-                            InlineNotePreview(model: model, document: saveReadyDocument(current))
+                            InlineNotePreview(model: model, document: saveReadyDocument(current), editedOrdinal: editedOrdinal)
                                 .frame(minHeight: 280)
                                 .accessibilityIdentifier("note-inline-preview")
                         }
@@ -355,7 +358,7 @@ struct NoteEditorView: View {
                 }
             }
             .sheet(isPresented: $draftPreview) {
-                if let document { DraftNotePreviewView(model: model, document: saveReadyDocument(document)) }
+                if let document { DraftNotePreviewView(model: model, document: saveReadyDocument(document), editedOrdinal: editedOrdinal) }
             }
             .sheet(item: $copied) { NoteEditorView(model: model, request: $0) }
             .sheet(isPresented: $recordingAudio) {
@@ -364,13 +367,14 @@ struct NoteEditorView: View {
                     insertContent("[sound:\(name)]", field: mediaField)
                 }
             }
-            .onChange(of: importingMedia) { _, presented in if !presented { presentPendingImage() } }
+            .onChange(of: importingMedia) { _, presented in if !presented { presentPendingImage(); presentPendingMedia() } }
             .fileImporter(isPresented: $importingMedia, allowedContentTypes: [.image, .audio, .movie, .data]) { result in
                 switch result {
                 case .failure(let failure): error = failure.localizedDescription
-                case .success(let url): insertMedia(url)
+                case .success(let url): chooseMedia(url)
                 }
             }
+            .sheet(item: $confirmingMedia) { request in MediaInsertConfirmationView(request: request) { insertMedia(request.url, field: request.field) } }
     }
     private var loadedContent: some View {
         mediaContent
@@ -406,6 +410,7 @@ struct NoteEditorView: View {
                     document = loaded
                     preservedNewFields = loaded.fields
                     await inspectType(loaded.typeID)
+                    editedOrdinal = (try? await engine.previewOrdinal(cardID: request.cardID, typeID: loaded.typeID)) ?? -1
                     expandFields(loaded)
                     if let file = request.incomingMedia, request.isNew {
                         try await prepareMedia(file.url, field: 0)
@@ -579,8 +584,19 @@ struct NoteEditorView: View {
             dirty = true
         } else { insertContent("<img src=\"\(escaped)\">", field: field) }
     }
-    private func insertMedia(_ url: URL) {
-        let field = mediaField
+    /// Recordings and films can be played before they are inserted. Pictures open the image editor.
+    private func chooseMedia(_ url: URL) {
+        let type = UTType(filenameExtension: url.pathExtension.lowercased())
+        guard type?.conforms(to: .audiovisualContent) == true else { insertMedia(url); return }
+        pendingMedia = MediaInsertRequest(url: url, field: mediaField)
+        presentPendingMedia()
+    }
+    private func presentPendingMedia() {
+        guard !importingMedia, let request = pendingMedia else { return }
+        pendingMedia = nil; confirmingMedia = request
+    }
+    private func insertMedia(_ url: URL, field target: Int? = nil) {
+        let field = target ?? mediaField
         busy = true
         Task {
             defer { busy = false }

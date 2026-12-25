@@ -7,9 +7,20 @@ struct ReviewTouchConfiguration: Codable {
     var enabled = false
     var question: [String: ReviewGestureAction] = [:]
     var answer: [String: ReviewGestureAction] = [:]
+    /// Upstream's four areas: the diagonals of the card separate them. The
+    /// actions are those of the middle zones 1, 3, 5 and 7.
+    var diagonal = false
+    init() {}
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        question = try values.decodeIfPresent([String: ReviewGestureAction].self, forKey: .question) ?? [:]
+        answer = try values.decodeIfPresent([String: ReviewGestureAction].self, forKey: .answer) ?? [:]
+        diagonal = try values.decodeIfPresent(Bool.self, forKey: .diagonal) ?? false
+    }
     func action(x: Double, y: Double, revealed: Bool) -> ReviewGestureAction {
         guard enabled, x.isFinite, y.isFinite, (0...1).contains(x), (0...1).contains(y) else { return .none }
-        let zone = min(2, Int(y * 3)) * 3 + min(2, Int(x * 3))
+        let zone = diagonal ? (x > y ? (y > 1 - x ? 5 : 1) : (y > 1 - x ? 7 : 3)) : min(2, Int(y * 3)) * 3 + min(2, Int(x * 3))
         return (revealed ? answer : question)[String(zone)] ?? .none
     }
     /// Apply a 4-zone layout (top/bottom/left/right) onto the 3×3 touch grid,
@@ -41,6 +52,15 @@ struct ReviewTouchSettingsView: View {
         Form {
             Toggle(AppText.localized("タッチ領域を使う"), isOn: $configuration.enabled).accessibilityIdentifier("touch-enabled")
             Picker(AppText.localized("カードの面"), selection: $answer) { Text(AppText.localized("表面")).tag(false); Text(AppText.localized("裏面")).tag(true) }.pickerStyle(.segmented)
+            Picker(AppText.localized("領域の分け方"), selection: $configuration.diagonal) {
+                Text(AppText.localized("3×3")).tag(false); Text(AppText.localized("対角線で4つ")).tag(true)
+            }.accessibilityIdentifier("touch-layout")
+            if configuration.diagonal {
+                Section(AppText.localized("カードを対角線で4つに分けた領域")) {
+                    zonePicker(AppText.localized("上"), zone: 1); zonePicker(AppText.localized("左"), zone: 3)
+                    zonePicker(AppText.localized("右"), zone: 5); zonePicker(AppText.localized("下"), zone: 7)
+                }
+            } else {
             // Start from the zones in use, so changing one side keeps the others.
             Section {
                 actionPicker(AppText.localized("上"), selection: $fourTop, id: "touch-4zone-top")
@@ -57,13 +77,9 @@ struct ReviewTouchSettingsView: View {
             }
             Section(AppText.localized("カードを3×3に分けた領域")) {
                 ForEach(0..<9, id: \.self) { zone in
-                    actionPicker([AppText.localized("上・左"), AppText.localized("上・中央"), AppText.localized("上・右"), AppText.localized("中央・左"), AppText.localized("中央"), AppText.localized("中央・右"), AppText.localized("下・左"), AppText.localized("下・中央"), AppText.localized("下・右")][zone], selection: Binding(get: {
-                        (answer ? configuration.answer : configuration.question)[String(zone)] ?? .none
-                    }, set: { value in
-                        if answer { configuration.answer[String(zone)] = value }
-                        else { configuration.question[String(zone)] = value }
-                    }), id: "touch-zone-\(zone)")
+                    actionPicker([AppText.localized("上・左"), AppText.localized("上・中央"), AppText.localized("上・右"), AppText.localized("中央・左"), AppText.localized("中央"), AppText.localized("中央・右"), AppText.localized("下・左"), AppText.localized("下・中央"), AppText.localized("下・右")][zone], selection: zoneAction(zone), id: "touch-zone-\(zone)")
                 }
+            }
             }
             Section {
                 Text(AppText.localized("リンクや入力欄、ボタンのタップ、文字選択、手書き中は領域操作を行いません。3回タップと区別するため少し待ってから実行します。"))
@@ -79,6 +95,11 @@ struct ReviewTouchSettingsView: View {
         fourTop = zones["1"] ?? .none; fourBottom = zones["7"] ?? .none
         fourLeft = zones["3"] ?? .none; fourRight = zones["5"] ?? .none
     }
+    private func zoneAction(_ zone: Int) -> Binding<ReviewGestureAction> {
+        Binding(get: { (answer ? configuration.answer : configuration.question)[String(zone)] ?? .none },
+                set: { if answer { configuration.answer[String(zone)] = $0 } else { configuration.question[String(zone)] = $0 } })
+    }
+    private func zonePicker(_ title: String, zone: Int) -> some View { actionPicker(title, selection: zoneAction(zone), id: "touch-diagonal-\(zone)") }
     private func actionPicker(_ title: String, selection: Binding<ReviewGestureAction>, id: String) -> some View {
         Picker(title, selection: selection) {
             ForEach(ReviewGestureAction.allCases) { action in Text(action.title).tag(action) }

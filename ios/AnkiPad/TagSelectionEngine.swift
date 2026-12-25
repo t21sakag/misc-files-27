@@ -17,8 +17,9 @@ extension Engine {
     /// Loads the complete collection tag vocabulary and optional per-note tag state in one actor turn.
     func loadTagSelectionState(noteIDs: [String] = [],
                                extraCheckedTags: [String] = [],
-                               dialogType: TagSelectionDialogType = .editTags) throws -> TagSelectionState {
-        let allTags = (try call("TagsService.AllTags")["vals"] as? [String] ?? [])
+                               dialogType: TagSelectionDialogType = .editTags,
+                               candidates: [String]? = nil) throws -> TagSelectionState {
+        let allTags = (try candidates ?? (call("TagsService.AllTags")["vals"] as? [String] ?? []))
             .map(TagSelectionHierarchy.uniformedTag)
         guard !noteIDs.isEmpty else {
             return TagSelectionState(

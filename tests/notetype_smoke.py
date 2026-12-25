@@ -39,6 +39,17 @@ with tempfile.TemporaryDirectory() as directory:
     note = engine.call('NotesService.GetNote', {'nid': nid})
     preview = engine.call('CardRenderingService.RenderUncommittedCard', {'note': note, 'cardOrd': 0, 'template': schema['templates'][0], 'fillEmpty': True})
     assert 'original front' in ''.join(n.get('text', '') for n in preview['questionNodes'])
+    # Counting the cards of a new card type before it is saved.
+    for front, empty in (('{{' + schema['fields'][0]['name'] + '}}', False), ('{{#' + schema['fields'][0]['name'] + '}}{{/' + schema['fields'][0]['name'] + '}}', True)):
+        added = json.loads(json.dumps(schema['templates'][0])); added.pop('ord', None); added['name'] = 'Counted'; added['config']['qFormat'] = front
+        counted = engine.call('CardRenderingService.RenderUncommittedCard', {'note': note, 'cardOrd': 0, 'template': added, 'fillEmpty': False})
+        assert bool(counted.get('isEmpty')) is empty, (front, counted)
+    # The editor preview starts at the card type of the edited card.
+    assert sorted(engine.call('CardsService.GetCard', {'cid': card}).get('templateIdx', 0) for card in cards) == [0, 1]
+    found = engine.call('SearchService.SearchCards', {'search': 'mid:' + tid + ' card:2'})['ids']
+    assert len(found) == 1 and set(found) <= set(cards)
+    details = engine.call('CardsService.GetCard', {'cid': found[0]})
+    assert details['deckId'] == '1' and details['noteId'] == nid, details
     schema['templates'].pop(0)
     engine.call('NotetypesService.UpdateNotetype', schema)
     assert len(engine.call('NotesService.CardsOfNote', {'nid': nid})['cids']) == 1

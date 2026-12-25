@@ -18,6 +18,7 @@ struct NoteTemplateEditor: View {
     @State private var editingBrowserAppearance = false
     @State private var draftQFormatBrowser = ""
     @State private var draftAFormatBrowser = ""
+    @State private var samples: [String: String] = [:]
     private var template: [String: Any] { (schema["templates"] as? [[String: Any]] ?? [])[ordinal] }
     init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool) {
         self.model = model; _schema = schema; self.ordinal = ordinal; self.noteTypeKindIsCloze = noteTypeKindIsCloze
@@ -59,7 +60,10 @@ struct NoteTemplateEditor: View {
                     }
                     Menu(AppText.localized("特殊フィールド")) {
                         if lastTemplate.hasPrefix("a") { Button(AppText.localized("表面の内容（FrontSide）")) { insert("{{FrontSide}}") } }
-                        ForEach(NoteTypeDraft.specialFields, id: \.self) { name in Button(name) { insert("{{" + name + "}}") } }
+                        ForEach(NoteTypeDraft.specialFields, id: \.self) { name in
+                            // Menus show the second text below the name.
+                            Button { insert("{{" + name + "}}") } label: { Text(name); if let sample = samples[name], !sample.isEmpty { Text(sample) } }
+                        }
                     }
                 }
                 Button(AppText.localized("Markdownとしてコピー"), systemImage: "doc.on.doc") {
@@ -75,6 +79,10 @@ struct NoteTemplateEditor: View {
         }
         .onChange(of: activeTemplate) { _, key in if let key { lastTemplate = key } }
         .studyThemeSurface().navigationTitle(AppText.localized("カードテンプレート"))
+        .task {
+            guard let typeID = schema["id"] as? String, let stored = NoteTypeDraft.storedOrdinal(template) else { return }
+            samples = (try? await engine.specialFieldSamples(typeID: typeID, ordinal: stored, typeName: schema["name"] as? String ?? "", templateName: template["name"] as? String ?? "")) ?? [:]
+        }
         .sheet(isPresented: $choosingDeck) {
             let id = text("targetDeckId", fallback: "0").wrappedValue
             DeckSelectionView(model: model, currentID: id == "0" ? nil : id, noneLabel: AppText.localized("指定なし"), engine: engine, profileID: profileID) { selected in
@@ -168,6 +176,7 @@ struct NoteTemplatePreviewView: View {
     @State private var error: String?
     @State private var typed = ""
     @State private var audio = CardAudio()
+    @State private var listingVoices = false
     /// Editing the note updates the shown side instead of returning to the question.
     private var renderKey: String {
         guard let document else { return typeID + ":" + String(ordinal) }
@@ -183,11 +192,13 @@ struct NoteTemplatePreviewView: View {
                         let tags = isAnswer ? rendered.answerAV : rendered.questionAV
                         if tags.indices.contains(index) { audio.play([tags[index]], media: model.engine.media) }
                     }, reveal: { answer = true }, scheduling: nil,
-                    schedulingRequest: { _, _ in throw EngineError(message: AppText.localized("プレビューではスケジュールを変更できません。")) }, schedulingError: { _ in })
+                    schedulingRequest: { _, _ in throw EngineError(message: AppText.localized("プレビューではスケジュールを変更できません。")) }, schedulingError: { _ in },
+                    openSpeechVoices: { listingVoices = true })
             } else if let error { Text(error).padding() }
             else { ProgressView() }
         }
         .onDisappear { audio.stop() }
+        .sheet(isPresented: $listingVoices) { SpeechVoiceListView(model: model) }
         .task(id: renderKey) { do { error = nil; rendered = try await model.engine.templatePreview(typeID: typeID, ordinal: ordinal, document: document, draft: draft) } catch { self.error = error.localizedDescription } }
     }
     var body: some View {

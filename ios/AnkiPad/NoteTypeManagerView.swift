@@ -138,6 +138,8 @@ struct NoteTypeEditorView: View {
     @State private var removingTemplate: Int?
     @State private var removingFields = IndexSet()
     @State private var removingCards = 0
+    @State private var addingTemplate: [String: Any]?
+    @State private var addingCards = 0
     @State private var confirmingStructure = false
     @State private var loaded = false
     @State private var busy = false
@@ -177,10 +179,7 @@ struct NoteTypeEditorView: View {
                         .onMove { source, destination in var result = templates; result.move(fromOffsets: source, toOffset: destination); schema["templates"] = result; dirty = true }
                         .onDelete { offsets in if let index = offsets.first { requestTemplateRemoval(index) } }
                         if !cloze {
-                            Button(AppText.localized("テンプレートを追加")) {
-                                schema["templates"] = templates + [NoteTypeDraft.newTemplate(copying: templates.count - 1, of: templates) { AppText.localized("カード \($0)") }]
-                                dirty = true
-                            }
+                            addTemplateControl
                         }
                     }
                     Section(AppText.localized("スタイル（CSS）")) {
@@ -254,6 +253,35 @@ struct NoteTypeEditorView: View {
                     otherNames = try await model.engine.noteTypes().filter { $0.id != type.id }.map(\.name)
                     loaded = true
                 } catch { self.error = error.localizedDescription } }
+        }
+    }
+    /// A new card type copies an existing one, and says how many cards it makes first.
+    private var addTemplateControl: some View {
+        Group {
+            if templates.count > 1 {
+                Menu(AppText.localized("テンプレートを追加")) {
+                    ForEach(templates.indices, id: \.self) { index in
+                        Button(AppText.localized("「\(String(templates[index]["name"] as? String ?? ""))」をもとに追加")) { prepareTemplate(copying: index) }
+                    }
+                }
+            } else { Button(AppText.localized("テンプレートを追加")) { prepareTemplate(copying: 0) } }
+        }
+        .accessibilityIdentifier("notetype-template-add")
+        .alert(AppText.localized("カードテンプレートを追加しますか？"), isPresented: Binding(get: { addingTemplate != nil }, set: { if !$0 { addingTemplate = nil } })) {
+            Button(AppText.localized("追加")) {
+                if let addingTemplate { schema["templates"] = templates + [addingTemplate]; dirty = true }
+                addingTemplate = nil
+            }.accessibilityIdentifier("notetype-template-add-confirm")
+            Button(AppText.localized("キャンセル"), role: .cancel) { addingTemplate = nil }
+        } message: { Text(AppText.localized("保存すると、\(addingCards)枚のカードが作られます。")) }
+    }
+    private func prepareTemplate(copying index: Int) {
+        let template = NoteTypeDraft.newTemplate(copying: index, of: templates) { AppText.localized("カード \($0)") }
+        busy = true
+        Task {
+            defer { busy = false }
+            do { addingCards = try await model.engine.cardsCreated(typeID: type.id, template: template); addingTemplate = template }
+            catch { self.error = error.localizedDescription }
         }
     }
     /// Upstream refuses to leave a note without any card, and counts the affected cards first.

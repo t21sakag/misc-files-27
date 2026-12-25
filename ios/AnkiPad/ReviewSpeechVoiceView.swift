@@ -36,10 +36,12 @@ struct ReviewSpeechVoiceView: View {
     private func row(_ value: ReviewSpeechChoice, title: String, id: String, copyVoice: InstalledSpeechVoice? = nil) -> some View {
         HStack {
             Button { searchFocused = false; model.audio.stop(); choice = value } label: {
-                // The value below already says that a row is chosen.
-                HStack { Text(title).foregroundStyle(.primary); Spacer(); if value == choice { Image(systemName: "checkmark").accessibilityHidden(true) } }
-                    .frame(maxWidth: .infinity, minHeight: copyVoice == nil ? nil : 44).contentShape(Rectangle())
+                Text(title).foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, minHeight: copyVoice == nil ? nil : 44, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.borderless).accessibilityIdentifier("speech-choice-" + id).accessibilityValue(choice == value ? AppText.localized("選択中") : "")
+            // Outside the button, so choosing a row does not change what the button contains.
+            // The button's value already says that the row is chosen.
+            Image(systemName: "checkmark").foregroundStyle(.tint).opacity(value == choice ? 1 : 0).accessibilityHidden(true)
             if let copyVoice {
                 Button { copyTemplateVoiceName(copyVoice) } label: {
                     Image(systemName: "doc.on.doc").foregroundStyle(.secondary)

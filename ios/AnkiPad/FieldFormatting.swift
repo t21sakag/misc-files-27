@@ -42,6 +42,16 @@ enum FieldFormatting {
     }
     static let customKey = "noteEditorCustomButtons"
     static func customButtons(_ data: Data) -> [FieldWrapper] { (try? JSONDecoder().decode([FieldWrapper].self, from: data)) ?? [] }
+    /// Adds a button, or changes one in place. A button which inserts nothing is not kept.
+    static func storing(label: String, prefix: String, suffix: String, replacing id: UUID?, in items: [FieldWrapper]) -> [FieldWrapper] {
+        guard !prefix.isEmpty || !suffix.isEmpty else { return items }
+        var result = items
+        if let index = items.firstIndex(where: { $0.id == id }) {
+            result[index].label = label.isEmpty ? String(index + 1) : label
+            result[index].prefix = prefix; result[index].suffix = suffix
+        } else { result.append(FieldWrapper(label: label.isEmpty ? String(items.count + 1) : label, prefix: prefix, suffix: suffix)) }
+        return result
+    }
     static func encoded(_ buttons: [FieldWrapper]) -> Data { (try? JSONEncoder().encode(buttons)) ?? Data() }
 }
 

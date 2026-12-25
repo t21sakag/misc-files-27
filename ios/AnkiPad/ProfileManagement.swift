@@ -42,6 +42,7 @@ extension StudyModel {
             engine = replacement
             profileRegistry = nextRegistry
             decks = nextDecks
+            serverSyncStatus = nil
             localSyncState = nextSyncState.applyingCleanStamp(UserDefaults.standard.string(forKey: profilePreferenceKey("syncCleanStamp")))
             #if DEBUG
             debugBackgroundSyncCompletedAt = nil
@@ -84,6 +85,11 @@ extension StudyModel {
         try? await WKWebsiteDataStore.remove(forIdentifier: SharedDeckPolicy.websiteDataID(profileID: profile.id))
         for key in ["lastSync", "lastBrowserSearch", "browserLastDeck", "allowCollectionCardAPI", "automaticSync", "syncMediaPending", "syncCleanStamp", "lastCustomSyncEndpoint"] {
             UserDefaults.standard.removeObject(forKey: profilePreferenceKey(key, profileID: profile.id))
+        }
+        // Search history, custom study choices and whiteboards use one key per item.
+        if profile.id != "default" {
+            let prefix = profilePreferenceKey("", profileID: profile.id)
+            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(prefix) { UserDefaults.standard.removeObject(forKey: key) }
         }
     }
 }

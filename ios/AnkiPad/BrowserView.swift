@@ -65,6 +65,8 @@ struct BrowserView: View {
     @State private var manageSearches = false
     @State private var removedSearchNames: Set<BrowserSavedSearchName> = []
     @State private var managingTags = false
+    @State private var choosingDeckFilter = false
+    @State private var choosingTagFilter = false
     @State private var repositioning: RepositionRequest?
     @State private var removingSearch: BrowserSavedSearchName?
     /// Shown above the results while typing; an alert would interrupt an unfinished search.
@@ -74,7 +76,9 @@ struct BrowserView: View {
     @State private var revision = 0
     init(model: StudyModel, initialSearch: String? = nil) {
         self.model = model
-        hasExplicitInitialSearch = initialSearch != nil
+        let deckID = initialSearch == nil ? model.browserDeckID : nil
+        hasExplicitInitialSearch = initialSearch != nil || deckID != nil
+        _activeSearchRequest = State(initialValue: deckID.map { BrowserSearchRequest(deckIDs: [$0]) })
         _openingProfileID = State(initialValue: model.currentProfile.id)
         _positionPreferenceKey = State(initialValue: model.profilePreferenceKey("lastBrowserSearch"))
         _query = State(initialValue: initialSearch ?? model.browserSearch)
@@ -191,6 +195,7 @@ struct BrowserView: View {
                         case .review: return AppText.localized("復習")
                         case .buried: return AppText.localized("今日非表示")
                         case .suspended: return AppText.localized("保留")
+                        case .due: return AppText.localized("期日到来")
                         }
                     }, key: \.cardStates, id: "states")
                 }
@@ -245,7 +250,14 @@ struct BrowserView: View {
                 Button { noSorting = true; revision += 1 } label: {
                     if noSorting { Label(AppText.localized("並べ替えなし"), systemImage: "checkmark") } else { Text(AppText.localized("並べ替えなし")) }
                 }
-                Toggle(AppText.localized("逆順"), isOn: $config.backwards).onChange(of: config.backwards) { _, _ in saveConfig() }
+                // Choosing a direction sorts again, as upstream does.
+                Toggle(AppText.localized("逆順"), isOn: Binding(get: { config.backwards }, set: { config.backwards = $0; noSorting = false; saveConfig() }))
+                let fixed = columns.filter { !(config.notesMode ? $0.sortsNotes : $0.sortsCards) }
+                if !fixed.isEmpty {
+                    Section(config.notesMode ? AppText.localized("ノート表示では並べ替えできない列") : AppText.localized("カード表示では並べ替えできない列")) {
+                        ForEach(fixed) { column in Button(columnLabel(column.id)) {}.disabled(true) }
+                    }
+                }
             }
             Button(AppText.localized("最近の検索")) {
                 let key = model.profilePreferenceKey("browserSearchHistory")
@@ -259,14 +271,14 @@ struct BrowserView: View {
             Menu(AppText.localized("状態")) {
                 Button(AppText.localized("すべて")) { updateFilter(\.cardStates, values: []) }
                 Button(AppText.localized("新規")) { updateFilter(\.cardStates, values: [.new]) }; Button(AppText.localized("学習中")) { updateFilter(\.cardStates, values: [.learning]) }
-                Button(AppText.localized("復習")) { updateFilter(\.cardStates, values: [.review]) }; Button(AppText.localized("期日到来")) { submitSearch("is:due") }
-                Button(AppText.localized("保留")) { submitSearch("is:suspended") }; Button(AppText.localized("今日非表示")) { updateFilter(\.cardStates, values: [.buried]) }
+                Button(AppText.localized("復習")) { updateFilter(\.cardStates, values: [.review]) }; Button(AppText.localized("期日到来")) { updateFilter(\.cardStates, values: [.due]) }
+                Button(AppText.localized("保留")) { updateFilter(\.cardStates, values: [.suspended]) }; Button(AppText.localized("今日非表示")) { updateFilter(\.cardStates, values: [.buried]) }
                 Button(AppText.localized("マーク付き")) { submitSearch("tag:marked") }
             }
-            Menu(AppText.localized("デッキ")) { ForEach(model.decks) { deck in Button(deck.fullName) { updateFilter(\.deckIDs, values: [deck.id]) } } }
+            Button(AppText.localized("デッキで絞り込む")) { choosingDeckFilter = true }.accessibilityIdentifier("browser-filter-deck")
             Menu(AppText.localized("タグ")) {
+                Button(AppText.localized("タグで絞り込む")) { choosingTagFilter = true }.accessibilityIdentifier("browser-filter-tags")
                 Button(AppText.localized("タグ管理")) { managingTags = true }
-                ForEach(tags, id: \.self) { tag in Button(tag) { updateFilter(\.tags, values: [tag]) } }
             }
             Menu(AppText.localized("ノートタイプ")) { ForEach(types) { type in Button(type.name) { updateFilter(\.noteTypeIDs, values: [type.id]) } } }
             Menu(AppText.localized("フラグ")) { ForEach(0..<8, id: \.self) { value in Button(model.flagLabels.name(value)) { updateFilter(\.flags, values: [BrowserSearchFlag(rawValue: value)!]) }.accessibilityIdentifier("browser-filter-flag-\(value)") } }.accessibilityIdentifier("browser-filter-flags")
@@ -462,8 +474,22 @@ struct BrowserView: View {
                 }
             }
     }
-    private var dialogs: some View {
+    private var filterSheets: some View {
         sheets
+            .sheet(isPresented: $choosingDeckFilter) {
+                DeckSelectionView(model: model, currentID: effectiveSearchRequest.deckIDs.count == 1 ? effectiveSearchRequest.deckIDs.first : nil,
+                                  noneLabel: AppText.localized("すべてのデッキ"), allowsFiltered: true, engine: model.engine, profileID: openingProfileID) { id in
+                    updateFilter(\.deckIDs, values: id.map { [$0] } ?? [])
+                }
+            }
+            .sheet(isPresented: $choosingTagFilter) {
+                TagSelectionView(model: model, dialogType: .filterByTag, extraCheckedTags: effectiveSearchRequest.tags, engine: model.engine, profileID: openingProfileID) { checked, _ in
+                    updateFilter(\.tags, values: checked)
+                }
+            }
+    }
+    private var dialogs: some View {
+        filterSheets
             .overlay(alignment: .bottom) {
                 if !notice.isEmpty {
                     Text(notice).padding().background(.regularMaterial, in: Capsule()).padding().accessibilityIdentifier("browser-notice")
@@ -536,6 +562,7 @@ struct BrowserView: View {
                 activeSearchRequest = request; query = request.query
             }
             restoreLastDeck()
+            model.browserDeckID = nil
             guard model.currentProfile.id == openingProfileID else {
                 throw EngineError(message: AppText.localized("プロファイルが変わりました。検索画面を開き直してください。"))
             }
@@ -691,7 +718,7 @@ struct BrowserView: View {
     private var newNoteRequest: EditorRequest {
         let request = effectiveSearchRequest, text = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
         var value = EditorRequest(deckID: request.deckIDs.count == 1 ? request.deckIDs[0] : "0")
-        if !text.isEmpty, !text.contains(":") { value.initialDraft = IncomingNoteDraft(front: text) }
+        if !text.isEmpty, !BrowserSearchRequest.usesOperators(text) { value.initialDraft = IncomingNoteDraft(front: text) }
         return value
     }
     private var lastDeckKey: String { model.profilePreferenceKey("browserLastDeck") }

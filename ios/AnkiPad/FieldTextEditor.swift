@@ -102,6 +102,7 @@ struct FieldFormatBar: View {
     var leading: AnyView? = nil
     @AppStorage(FieldFormatting.customKey) private var customData = Data()
     @State private var addingButton = false
+    @State private var changing: FieldWrapper?
     @State private var removing: FieldWrapper?
     @State private var label = ""
     @State private var prefix = ""
@@ -125,9 +126,12 @@ struct FieldFormatBar: View {
             .accessibilityLabel(AppText.localized("文字サイズを変更"))
         ForEach(FieldFormatting.customButtons(customData)) { item in
             Button { apply(item) } label: { Text(item.label).lineLimit(1).frame(minWidth: 32, minHeight: 36) }
-                .contextMenu { Button(AppText.localized("ボタンを削除"), role: .destructive) { removing = item } }
+                .contextMenu {
+                    Button(AppText.localized("ボタンを編集")) { changing = item; label = item.label; prefix = item.prefix; suffix = item.suffix; addingButton = true }
+                    Button(AppText.localized("ボタンを削除"), role: .destructive) { removing = item }
+                }
         }
-        Button { label = ""; prefix = ""; suffix = ""; addingButton = true } label: { icon("plus.square.dashed") }
+        Button { changing = nil; label = ""; prefix = ""; suffix = ""; addingButton = true } label: { icon("plus.square.dashed") }
             .accessibilityLabel(AppText.localized("ボタンを追加")).accessibilityIdentifier(identifier + "-add-button")
     }
     var body: some View {
@@ -136,15 +140,12 @@ struct FieldFormatBar: View {
             else { LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 4)], spacing: 4) { buttons } }
         }
         .buttonStyle(.borderless).accessibilityIdentifier(identifier)
-        .alert(AppText.localized("ボタンを追加"), isPresented: $addingButton) {
+        .alert(changing == nil ? AppText.localized("ボタンを追加") : AppText.localized("ボタンを編集"), isPresented: $addingButton) {
             TextField(AppText.localized("ボタンの文字"), text: $label)
             TextField(AppText.localized("選択範囲の前に入れる文字"), text: $prefix).textInputAutocapitalization(.never).autocorrectionDisabled()
             TextField(AppText.localized("選択範囲の後に入れる文字"), text: $suffix).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button(AppText.localized("追加")) {
-                guard !prefix.isEmpty || !suffix.isEmpty else { return }
-                var items = FieldFormatting.customButtons(customData)
-                items.append(FieldWrapper(label: label.isEmpty ? String(items.count + 1) : label, prefix: prefix, suffix: suffix))
-                customData = FieldFormatting.encoded(items)
+            Button(changing == nil ? AppText.localized("追加") : AppText.localized("保存")) {
+                customData = FieldFormatting.encoded(FieldFormatting.storing(label: label, prefix: prefix, suffix: suffix, replacing: changing?.id, in: FieldFormatting.customButtons(customData)))
             }
             Button(AppText.localized("キャンセル"), role: .cancel) {}
         }

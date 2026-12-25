@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var confirmingOneWaySync = false
     @State private var automaticTTS = false
     @State private var resetTTSChoices = false
+    @State private var confirmingTTSReset = false
     @State private var allowCollectionAPI = UserDefaults.standard.bool(forKey: "allowCollectionCardAPI")
     @State private var allowCardExternalLaunch = UserDefaults.standard.bool(forKey: "allowCardExternalLaunch")
     @State private var allowTemplateAudioRecording = UserDefaults.standard.bool(forKey: CardTemplateAudioCapture.preferenceKey)
@@ -158,8 +159,12 @@ struct SettingsView: View {
                         Toggle(AppText.localized("音声がないカードを読み上げる"), isOn: $automaticTTS).accessibilityIdentifier("tts-enabled")
                         Text(AppText.localized("学習画面の「読み上げ音声を選択」から、デッキとカードの面に合わせて音声を選べます。"))
                         Button(resetTTSChoices ? AppText.localized("読み上げ言語をリセット（保存で適用）") : AppText.localized("読み上げ言語をリセット"), role: .destructive) {
-                            resetTTSChoices = true
-                        }.accessibilityIdentifier("tts-reset-languages")
+                            confirmingTTSReset = true
+                        }.disabled(resetTTSChoices).accessibilityIdentifier("tts-reset-languages")
+                        .confirmationDialog(AppText.localized("すべてのデッキの読み上げ言語をリセットしますか？"), isPresented: $confirmingTTSReset, titleVisibility: .visible) {
+                            Button(AppText.localized("すべてリセット"), role: .destructive) { resetTTSChoices = true }.accessibilityIdentifier("tts-reset-languages-confirm")
+                            Button(AppText.localized("キャンセル"), role: .cancel) {}
+                        } message: { Text(AppText.localized("設定を保存すると、すべてのデッキの表面・裏面の音声設定を消去します。")) }
                     }
                     Section(AppText.localized("学習操作")) {
                         LabeledContent(AppText.localized("解答表示の長押し（ミリ秒）")) {
@@ -216,7 +221,10 @@ struct SettingsView: View {
                         Stepper(AppText.localized("日次: \(integer("backups", "daily").wrappedValue)"), value: integer("backups", "daily"), in: 0...99_999)
                         Stepper(AppText.localized("週次: \(integer("backups", "weekly").wrappedValue)"), value: integer("backups", "weekly"), in: 0...99_999)
                         Stepper(AppText.localized("月次: \(integer("backups", "monthly").wrappedValue)"), value: integer("backups", "monthly"), in: 0...99_999)
-                        Stepper(AppText.localized("作成間隔: \(integer("backups", "minimumIntervalMins").wrappedValue)分"), value: integer("backups", "minimumIntervalMins"), in: 5...99_999)
+                        LabeledContent(AppText.localized("作成間隔（5〜99999分）")) {
+                            TextField("30", text: digits("backups", "minimumIntervalMins")).keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing).frame(width: 100).accessibilityIdentifier("backup-interval")
+                        }
                     }
                     Section(AppText.localized("学習画面と操作の詳細設定")) {
                         NavigationLink(AppText.localized("言語を検索して選択")) {
@@ -291,6 +299,7 @@ struct SettingsView: View {
                                     throw EngineError(message: AppText.localized("マイクの使用が許可されていません。iPadの設定でマイクの許可を確認してください。"))
                                 }
                             }
+                            integer("backups", "minimumIntervalMins").wrappedValue = min(99_999, max(5, integer("backups", "minimumIntervalMins").wrappedValue))
                             try await model.engine.savePreferences(values)
                             try await DeckBackgroundStore.shared.save(deckBackgroundChange, root: model.engine.root)
                             for (key, value) in ["appearance": appearance, "reviewZoom": reviewZoom, "keepScreenOn": keepScreenOn, "swipeReview": swipeReview, "keepWhiteboard": keepWhiteboard, "closeAfterAdd": closeAfterAdd] as [String: Any] { UserDefaults.standard.set(value, forKey: key) }
@@ -369,6 +378,11 @@ struct SettingsView: View {
     }
     private func boolean(_ group: String, _ key: String) -> Binding<Bool> {
         Binding(get: { (values[group] as? [String: Any])?[key] as? Bool ?? false }, set: { value in var section = values[group] as? [String: Any] ?? [:]; section[key] = value; values[group] = section })
+    }
+    /// Typed numbers are limited when the settings are saved, not while typing.
+    private func digits(_ group: String, _ key: String) -> Binding<String> {
+        let number = integer(group, key)
+        return Binding(get: { number.wrappedValue == 0 ? "" : String(number.wrappedValue) }, set: { number.wrappedValue = Int($0.filter(\.isNumber).prefix(6)) ?? 0 })
     }
     private func integer(_ group: String, _ key: String) -> Binding<Int> {
         Binding(get: { (values[group] as? [String: Any])?[key] as? Int ?? 0 }, set: { value in var section = values[group] as? [String: Any] ?? [:]; section[key] = value; values[group] = section })
