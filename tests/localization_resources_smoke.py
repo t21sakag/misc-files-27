@@ -60,4 +60,8 @@ assert widget_tables[0].keys() == widget_tables[1].keys()
 for key, value in widget_tables[1].items():
     assert value == key and not sources.is_japanese(value), ('Widget configuration base key', key)
     assert widget_tables[0][key].strip(), ('Missing Japanese widget configuration', key)
+shortcut_tables = [table(resources/(language+'.lproj')/'ShortcutActions.strings') for language in ['ja','en']]
+shortcut_keys = set(re.findall(r'LocalizedStringResource\("([^"]+)", table: "ShortcutActions"\)', (root/'ios/AnkiPad/ShortcutActions.swift').read_text()))
+assert shortcut_keys == shortcut_tables[0].keys() == shortcut_tables[1].keys(), 'Shortcut labels and their tables differ'
+assert all(value == key for key, value in shortcut_tables[1].items()) and all(map(sources.is_japanese, shortcut_tables[0].values()))
 print(f'PASS: {occurrences} native text sites, {len(used)} used keys, {len(ja)} ja/en translations, matching format arguments and permission reasons')

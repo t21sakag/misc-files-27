@@ -19,7 +19,7 @@ private enum ReviewerPanelAction: String, CaseIterable, Identifiable {
 }
 struct ContentView: View {
     private struct BackgroundRequest: Hashable { let root: URL?; let settingsOpen: Bool }
-    @StateObject private var model = StudyModel()
+    @StateObject private var model = StudyModel.shared
     @StateObject private var sharedInbox = SharedInboxController()
     @State private var showingSharedInbox = false
     @State private var activeSharedEditorReceipt: SharedInboxReceipt?

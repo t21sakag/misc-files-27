@@ -409,11 +409,13 @@ jobs:
           swiftc -target arm64-apple-macosx15.0 -swift-version 5 -parse-as-library ios/AnkiPad/TagSelectionState.swift tests/tag_selection_smoke.swift -o build/tag-selection-smoke
           build/tag-selection-smoke
           swiftc -target arm64-apple-macosx15.0 -swift-version 5 -parse-as-library ios/AnkiPad/TagSelectionState.swift ios/AnkiPad/TagSelectionEngine.swift tests/tag_selection_driver.swift -o build/tag-selection-driver
+          swiftc -target arm64-apple-macosx15.0 -swift-version 5 -parse-as-library ios/AnkiPad/ShortcutNoteEngine.swift tests/shortcut_note_driver.swift -o build/shortcut-note-driver
       - name: Verify untagged note selection and custom TLS trust with host engine
         if: env.CI_MODE == 'full' || (env.CI_MODE == 'ui' && env.UI_SUITE == 'native-search-completion-m4-repair')
         run: |
           python3 tests/tag_selection_engine_smoke.py build/native/host/libankipad_bridge.dylib build/tag-selection-driver
           python3 tests/custom_sync_certificate_smoke.py build/native/host/libankipad_bridge.dylib
+          python3 tests/shortcut_note_engine_smoke.py build/native/host/libankipad_bridge.dylib build/shortcut-note-driver
       - name: Compile structured query driver
         if: env.CI_MODE == 'compile' || env.CI_MODE == 'full' || (env.CI_MODE == 'ui' && (env.UI_SUITE == 'native-search-repair' || env.UI_SUITE == 'native-browser-opening' || env.UI_SUITE == 'browser-fresh-open' || env.UI_SUITE == 'native-search-state' || startsWith(env.UI_SUITE, 'search-state-') || env.UI_SUITE == 'structured-filters' || env.UI_SUITE == 'native-searches' || startsWith(env.UI_SUITE, 'native-search-completion') || startsWith(env.UI_SUITE, 'search-bookmark-') || env.UI_SUITE == 'native-search-identities' || startsWith(env.UI_SUITE, 'search-identity-') || env.UI_SUITE == 'browser-tools' || env.UI_SUITE == 'native-history'))
         run: swiftc -swift-version 5 -parse-as-library ios/AnkiPad/BrowserSearchRequest.swift ios/AnkiPad/BrowserFieldSearchRequest.swift tests/browser_search_request_driver.swift -o build/browser-search-request-driver

@@ -1132,7 +1132,6 @@
 "ホームインジケーターを隠す" = "Hide home indicator";
 "画面のどこからでもナビゲーションを開く" = "Open navigation from anywhere on screen";
 "オフでも画面の左端から右へスワイプするとナビゲーションを開けます。" = "Even when off, swiping right from the left edge opens navigation.";
-"外部連携URLを有効にする" = "Enable external URL integration";
 "HTML/JavaScriptのデバッグ" = "HTML/JavaScript debugging";
 "有効にすると、SafariのWebインスペクタで学習カードのHTML/JavaScriptを調べられます。" = "When enabled, you can inspect study card HTML/JavaScript with Safari Web Inspector.";
 "自動バックアップを作成できませんでした。" = "Could not create the automatic backup. ";
@@ -1195,3 +1194,11 @@
 "編集欄の横にプレビューを表示" = "Show preview beside the editor";
 "読み上げ言語をリセットしました" = "Text-to-speech languages reset";
 "すべてのデッキの表面・裏面の音声設定を、すぐに消去します。" = "The voice choices for the front and back of every deck are cleared right away.";
+"外部連携（URL・ショートカット）を有効にする" = "Allow other apps (links and Shortcuts)";
+"外部連携は設定で無効になっています。" = "Access from other apps is turned off in the settings.";
+"コレクションを開けませんでした。" = "The collection could not be opened.";
+"ほかの処理が終わってから、もう一度実行してください。" = "Try again after the current operation has finished.";
+"別のプロファイルの項目です。アプリでプロファイルを切り替えるか、選び直してください。" = "This item belongs to another profile. Switch profiles in the app or choose it again.";
+"フィールドの数が多すぎます。このノートタイプのフィールドは%@個です。" = "Too many fields. This note type has %@ fields.";
+"フィルターデッキにはノートを追加できません。" = "Notes cannot be added to a filtered deck.";
+"ノートを追加できませんでした。" = "The note could not be added.";

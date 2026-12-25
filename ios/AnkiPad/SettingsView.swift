@@ -252,7 +252,7 @@ struct SettingsView: View {
                         Toggle(AppText.localized("画面のどこからでもナビゲーションを開く"), isOn: $navigationDrawerSwipeAnywhere).accessibilityIdentifier("nav-drawer-gesture")
                         Text(AppText.localized("オフでも画面の左端から右へスワイプするとナビゲーションを開けます。"))
                             .font(.caption).foregroundStyle(.secondary)
-                        Toggle(AppText.localized("外部連携URLを有効にする"), isOn: $enableExternalAPI).accessibilityIdentifier("enable-external-api")
+                        Toggle(AppText.localized("外部連携（URL・ショートカット）を有効にする"), isOn: $enableExternalAPI).accessibilityIdentifier("enable-external-api")
                         Toggle(AppText.localized("HTML/JavaScriptのデバッグ"), isOn: $debugWebViewInspectable).accessibilityIdentifier("debug-webview-inspectable")
                         Text(AppText.localized("有効にすると、SafariのWebインスペクタで学習カードのHTML/JavaScriptを調べられます。"))
                             .font(.caption).foregroundStyle(.secondary)

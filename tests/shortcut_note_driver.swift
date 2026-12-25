@@ -1,0 +1,35 @@
+import Foundation
+
+struct EngineError: Error { let message: String; var kind: Int? = nil }
+enum AppText { static func localized(_ text: String) -> String { text } }
+func emit(_ value: [String: Any]) throws {
+    FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: value))
+    FileHandle.standardOutput.write(Data([10]))
+}
+actor Engine {
+    func call(_ method: String, _ args: [String: Any] = [:]) throws -> [String: Any] {
+        try emit(["method": method, "args": args])
+        guard let line = readLine(), let value = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
+            throw EngineError(message: "protocol")
+        }
+        if let ok = value["ok"] as? [String: Any] { return ok }
+        throw EngineError(message: value["error"] as? String ?? "backend", kind: value["kind"] as? Int)
+    }
+}
+@main struct ShortcutNoteDriver {
+    static func main() async throws {
+        while let line = readLine() {
+            let input = try JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
+            do {
+                if let search = input["search"] as? String {
+                    let notes = try await Engine().shortcutNotes(search: search, limit: input["limit"] as? Int ?? 20)
+                    try emit(["done": true, "notes": notes.map { ["id": $0.id, "fields": $0.fields, "tags": $0.tags] as [String: Any] }])
+                } else {
+                    let id = try await Engine().addShortcutNote(typeID: input["type"] as? String, deckID: input["deck"] as? String,
+                                                                fields: input["fields"] as? [String] ?? [], tags: input["tags"] as? [String] ?? [])
+                    try emit(["done": true, "id": id])
+                }
+            } catch let error as EngineError { try emit(["done": false, "error": error.message]) }
+        }
+    }
+}
