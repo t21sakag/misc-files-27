@@ -1,12 +1,26 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// The field which commands act on, with its cursor.
 @MainActor final class FieldEditingContext: ObservableObject {
     weak var active: FieldTextView?
     private(set) var selections: [Int: NSRange] = [:]
     @Published var lastField = 0
-    func focused(_ field: Int, view: FieldTextView) { active = view; if lastField != field { lastField = field } }
+    private var views: [Int: Weak] = [:]
+    private var awaited: Int?
+    private struct Weak { weak var view: FieldTextView? }
+    func appeared(_ view: FieldTextView) {
+        views[view.field] = Weak(view: view)
+        if awaited == view.field { focus(view.field) }
+    }
+    /// A field which is not on screen yet receives the cursor as soon as it appears.
+    func focus(_ field: Int) {
+        guard let view = views[field]?.view, view.window != nil else { awaited = field; return }
+        awaited = nil
+        view.becomeFirstResponder()
+    }
+    func focused(_ field: Int, view: FieldTextView) { active = view; awaited = nil; if lastField != field { lastField = field } }
     func selected(_ range: NSRange, field: Int) { selections[field] = range }
     func forget() { selections = [:] }
     /// Shows an edit which was made outside the text view and moves the cursor.
@@ -24,6 +38,11 @@ import UIKit
 final class FieldTextView: UITextView {
     var field = 0
     var languageHint: String?
+    var appeared: (FieldTextView) -> Void = { _ in }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { appeared(self) }
+    }
     /// iPadOS asks for this when editing starts; the user can still switch keyboards.
     override var textInputMode: UITextInputMode? {
         let modes = UITextInputMode.activeInputModes
@@ -46,6 +65,8 @@ struct FieldTextEditor: UIViewRepresentable {
     var identifier: String?
     /// Templates and styling must keep their straight quotes and double hyphens.
     var code = false
+    /// Takes a pasted or dropped picture, sound or film with the type to load. It must start loading at once.
+    var receiveMedia: ((NSItemProvider, String) -> Void)?
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> FieldTextView {
         let view = FieldTextView()
@@ -61,9 +82,15 @@ struct FieldTextEditor: UIViewRepresentable {
             view.smartInsertDeleteType = .no
             view.spellCheckingType = .no
         }
+        if receiveMedia != nil {
+            let text = NSString.readableTypeIdentifiersForItemProvider + NSAttributedString.readableTypeIdentifiersForItemProvider
+            view.pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: text + [UTType.image, .audio, .movie].map(\.identifier))
+            view.pasteDelegate = context.coordinator
+        }
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.text = text
         configure(view)
+        view.appeared = { [weak editing] in editing?.appeared($0) }
         return view
     }
     func updateUIView(_ view: FieldTextView, context: Context) {
@@ -88,8 +115,14 @@ struct FieldTextEditor: UIViewRepresentable {
         view.semanticContentAttribute = rightToLeft ? .forceRightToLeft : .forceLeftToRight
         view.textAlignment = rightToLeft ? .right : .left
     }
-    @MainActor final class Coordinator: NSObject, UITextViewDelegate {
+    @MainActor final class Coordinator: NSObject, UITextViewDelegate, UITextPasteDelegate {
         var parent: FieldTextEditor
+        /// Used for both paste and drop.
+        func textPasteConfigurationSupporting(_ textPasteConfigurationSupporting: UITextPasteConfigurationSupporting, transform item: UITextPasteItem) {
+            guard let receive = parent.receiveMedia, let type = ShareProviderFile.mediaType(item.itemProvider) else { item.setDefaultResult(); return }
+            item.setNoResult()
+            receive(item.itemProvider, type)
+        }
         init(_ parent: FieldTextEditor) { self.parent = parent }
         func textViewDidBeginEditing(_ textView: UITextView) {
             if let view = textView as? FieldTextView { parent.editing.focused(parent.field, view: view) }

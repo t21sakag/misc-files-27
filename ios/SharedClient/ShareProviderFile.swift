@@ -22,27 +22,46 @@ final class ShareProviderFile: @unchecked Sendable {
               !provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) else { return nil }
         return types.first { UTType($0)?.conforms(to: .data) == true }
     }
+    private static func isMedia(_ type: UTType) -> Bool { type.conforms(to: .image) || type.conforms(to: .audio) || type.conforms(to: .movie) }
+    /// A picture, sound or film to put into a field.
+    static func mediaType(_ provider: NSItemProvider) -> String? {
+        let types = provider.registeredTypeIdentifiers.compactMap { identifier in UTType(identifier).map { (identifier, $0) } }
+        // Text wins: copied table cells also offer a picture of themselves. An SVG picture is both.
+        guard !types.contains(where: { $0.1.conforms(to: .text) && !isMedia($0.1) }) else { return nil }
+        let media = types.filter { isMedia($0.1) }
+        // One picture is often offered in several formats; prefer those every Anki client shows.
+        let common: [UTType] = [.png, .jpeg, .gif, .webP, .svg]
+        return (media.first { common.contains($0.1) } ?? media.first)?.0
+    }
+    /// A document which was dropped on the app. Plain text counts only when it is a file.
+    static func documentType(_ provider: NSItemProvider) -> String? {
+        if let type = preferredType(provider) { return type }
+        guard ["txt", "csv", "tsv"].contains(((provider.suggestedName ?? "") as NSString).pathExtension.lowercased()) else { return nil }
+        return provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .text) == true }
+    }
     static func load(_ provider: NSItemProvider, type: String) async throws -> ShareProviderFile {
+        try await withCheckedThrowingContinuation { continuation in start(provider, type: type) { continuation.resume(with: $0) } }
+    }
+    /// Dropped items can only be requested before the drop handler returns, so this starts at once.
+    static func start(_ provider: NSItemProvider, type: String, completion: @escaping @Sendable (Result<ShareProviderFile, Error>) -> Void) {
         let suggestedName = provider.suggestedName
-        return try await withCheckedThrowingContinuation { continuation in
-            if type == UTType.fileURL.identifier {
-                provider.loadItem(forTypeIdentifier: type, options: nil) { value, error in
-                    if let error { continuation.resume(throwing: error); return }
-                    let url: URL?
-                    if let direct = value as? URL { url = direct }
-                    else if let data = value as? Data, let string = String(data: data, encoding: .utf8) {
-                        url = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines))
-                    } else if let string = value as? String { url = URL(string: string) }
-                    else { url = nil }
-                    guard let url, url.isFileURL else { continuation.resume(throwing: CocoaError(.fileReadUnsupportedScheme)); return }
-                    continuation.resume(with: Result { try copy(url, name: suggestedName, type: nil) })
-                }
-            } else {
-                provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
-                    if let error { continuation.resume(throwing: error); return }
-                    guard let url else { continuation.resume(throwing: CocoaError(.fileReadUnknown)); return }
-                    continuation.resume(with: Result { try copy(url, name: suggestedName, type: type) })
-                }
+        if type == UTType.fileURL.identifier {
+            provider.loadItem(forTypeIdentifier: type, options: nil) { value, error in
+                if let error { completion(.failure(error)); return }
+                let url: URL?
+                if let direct = value as? URL { url = direct }
+                else if let data = value as? Data, let string = String(data: data, encoding: .utf8) {
+                    url = URL(string: string.trimmingCharacters(in: .whitespacesAndNewlines))
+                } else if let string = value as? String { url = URL(string: string) }
+                else { url = nil }
+                guard let url, url.isFileURL else { completion(.failure(CocoaError(.fileReadUnsupportedScheme))); return }
+                completion(Result { try copy(url, name: suggestedName, type: nil) })
+            }
+        } else {
+            provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
+                if let error { completion(.failure(error)); return }
+                guard let url else { completion(.failure(CocoaError(.fileReadUnknown))); return }
+                completion(Result { try copy(url, name: suggestedName, type: type) })
             }
         }
     }
@@ -57,12 +76,12 @@ final class ShareProviderFile: @unchecked Sendable {
                 let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Share-" + UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
                 do {
-                    let local = directory.appendingPathComponent("source")
-                    try FileManager.default.copyItem(at: readable, to: local)
                     let declared = type.flatMap { UTType($0) }
                     let original = (name?.isEmpty == false ? name! : source.lastPathComponent)
                     let namedExtension = (original as NSString).pathExtension
                     let ext = !namedExtension.isEmpty ? namedExtension : (!source.pathExtension.isEmpty ? source.pathExtension : declared?.preferredFilenameExtension)
+                    let local = directory.appendingPathComponent(ext?.isEmpty == false ? "source." + ext! : "source")
+                    try FileManager.default.copyItem(at: readable, to: local)
                     let displayName = (original as NSString).pathExtension.isEmpty && ext?.isEmpty == false ? original + "." + ext! : original
                     return ShareProviderFile(file: SharedIncomingFile(url: local, name: displayName, typeIdentifier: type, preferredExtension: ext), directory: directory)
                 } catch { try? FileManager.default.removeItem(at: directory); throw error }

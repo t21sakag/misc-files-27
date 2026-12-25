@@ -18,6 +18,13 @@ import Foundation
         precondition(NewNoteFields.applying(buffer, to: []).isEmpty)
         precondition(NewNoteFields.unmapped(buffer, fieldCount: 0) == [0])
         precondition(NewNoteFields.retaining([], in: buffer) == buffer)
+        let names = ["Front", "Back", "Extra"], values = ["f", "b", "e"]
+        precondition(NewNoteFields.following(values, from: names, to: names) == values)
+        precondition(NewNoteFields.following(values, from: names, to: ["Back", "Front", "Extra"]) == ["b", "f", "e"])
+        precondition(NewNoteFields.following(values, from: names, to: ["Front", "Answer", "Extra"]) == ["f", "b", "e"])
+        precondition(NewNoteFields.following(values, from: names, to: ["Front", "Extra"]) == ["f", "e"])
+        precondition(NewNoteFields.following(values, from: names, to: ["Front", "Back", "Extra", "Source"]) == ["f", "b", "e", ""])
+        precondition(NewNoteFields.following(values, from: names, to: ["Extra", "Hint", "Front"]) == ["e", "b", "f"])
         print("PASS: new-note field shrink/restore, edited and cleared values, unmapped save guard and untouched defaults beyond supplied fields")
     }
 }

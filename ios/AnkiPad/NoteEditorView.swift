@@ -73,6 +73,15 @@ struct NoteEditorView: View {
     @State private var blockedReason: String?
     @State private var clozeType = false
     @State private var hiddenFields: Set<Int> = []
+    @State private var cardNames: [String] = []
+    @State private var editingCards: NamedID?
+    @State private var choosingType = false
+    @State private var requestedField: Int?
+    @State private var formatChoices: [FieldWrapper] = []
+    /// Pasted files which are still being copied into the collection.
+    @State private var receivingMedia = 0
+    @State private var lastReceived: Task<Void, Never>?
+    @AppStorage(FieldFormatting.customKey) private var customButtonData = Data()
     init(model: StudyModel, request: EditorRequest, pane: NoteEditorPane? = nil) {
         self.model = model; self.request = request; self.pane = pane; engine = model.engine; profileID = model.currentProfileID
     }
@@ -106,7 +115,140 @@ struct NoteEditorView: View {
         } label: { Image(systemName: "ellipsis.circle") }
             .accessibilityLabel(AppText.localized("編集画面の設定")).accessibilityIdentifier("note-editor-options")
     }
+    private var cardNamesText: Text {
+        cardNames.enumerated().reduce(Text(verbatim: "")) { text, card in
+            text + Text(verbatim: card.offset == 0 ? "" : ", ")
+                + Text(verbatim: card.element).underline(cardNames.count > 1 && card.offset == editedOrdinal)
+        }
+    }
+    private func changeType() {
+        guard let current = document else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                if dirty { try await engine.saveNote(saveReadyDocument(current), isNew: false); dirty = false }
+                changingType = BackendPageRequest(path: "change-notetype/" + current.typeID, title: AppText.localized("ノートタイプを変更"), noteIDs: [current.id])
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+    private func editCards() {
+        guard let current = document else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                if dirty, !request.isNew { try await engine.saveNote(saveReadyDocument(current), isNew: false); dirty = false }
+                editingCards = NamedID(id: current.typeID, name: types.first(where: { $0.id == current.typeID })?.name ?? "")
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+    private func reloadNote() {
+        guard let current = document else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let cards = try await engine.call("NotesService.CardsOfNote", ["nid": current.id])["cids"] as? [String] ?? []
+                let updated = loadedDocumentForEditor(try await engine.noteDocument(cardID: request.cardID.flatMap { cards.contains($0) ? $0 : nil }, noteID: request.cardID.map(cards.contains) == true ? nil : current.id, typeID: nil, deckID: current.deckID))
+                document = updated
+                typeID = updated.typeID
+                types = try await engine.noteTypes()
+            try Task.checkCancellation()
+                await inspectType(updated.typeID)
+                expandFields(updated)
+                model.refreshAfterEditing()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+    /// The note type may have other fields, cards or names now.
+    private func reloadAfterEditingCards() {
+        guard request.isNew else { reloadNote(); return }
+        guard let current = document else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                types = try await engine.noteTypes()
+                var updated = try await engine.noteDocument(cardID: nil, typeID: current.typeID, deckID: current.deckID)
+                updated.fields = NewNoteFields.following(current.fields, from: current.fieldNames, to: updated.fieldNames)
+                updated.tags = current.tags
+                preservedNewFields = updated.fields
+                document = updated
+                editing.forget()
+                await inspectType(updated.typeID)
+                expandFields(updated)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+    private var presentationActive: Bool {
+        let requests: [Any?] = [editingImage, selectingImage, copied, fieldWarning, blockedReason, changingType, editingCards, confirmingMedia, error]
+        let shown = [choosingDeck, choosingTags, choosingType, importingMedia, recordingAudio, choosingPhoto, camera, showDiscard, draftPreview, changingEditorFontSize]
+        return requests.contains { $0 != nil } || shown.contains(true) || !formatChoices.isEmpty
+    }
+    /// In the browser's split view these keys belong to the browser, as upstream.
+    private var keyboardCommands: some View {
+        KeyboardActions(enabled: pane == nil && document != nil && !busy && !presentationActive, actions: keyboardActions)
+    }
+    private var keyboardActions: [KeyboardAction] {
+        var actions: [KeyboardAction] = [
+            KeyboardAction("d", .control, AppText.localized("デッキを選択")) { choosingDeck = true },
+            KeyboardAction("l", .control, AppText.localized("カードを編集"), perform: editCards),
+            KeyboardAction("n", .control, AppText.localized("ノートタイプを変更")) { if request.isNew { choosingType = true } else { changeType() } },
+            KeyboardAction("t", [.control, .shift], AppText.localized("タグを編集")) { choosingTags = true }
+        ]
+        if extraFieldIndices.isEmpty, !(request.isNew && isOcclusion) {
+            actions.append(KeyboardAction(.return, .control, AppText.localized("保存")) { save() })
+            actions.append(KeyboardAction("p", .control, AppText.localized("保存せずにプレビュー")) { draftPreview = true })
+        }
+        return visualEditor ? actions : actions + fieldKeyboardActions
+    }
+    private var visibleFields: [Int] { (document?.fields.indices).map { $0.filter { !hiddenFields.contains($0) } } ?? [] }
+    /// The keys of upstream's formatting bar; they act on the field edited last.
+    private var fieldKeyboardActions: [KeyboardAction] {
+        let highest = FieldFormatting.highestCloze(in: document?.fields ?? [])
+        func format(_ key: KeyEquivalent, _ modifiers: EventModifiers, _ title: String, _ wrapper: FieldWrapper) -> KeyboardAction {
+            KeyboardAction(key, modifiers, title) { insertInEditedField(wrapper) }
+        }
+        var actions: [KeyboardAction] = [
+            format("b", .control, AppText.localized("太字"), FieldWrapper(label: "b", prefix: "<b>", suffix: "</b>")),
+            format("i", .control, AppText.localized("斜体"), FieldWrapper(label: "i", prefix: "<i>", suffix: "</i>")),
+            format("u", .control, AppText.localized("下線"), FieldWrapper(label: "u", prefix: "<u>", suffix: "</u>")),
+            format("r", .control, AppText.localized("水平線を挿入"), FieldWrapper(label: "hr", prefix: "<hr>", suffix: "")),
+            format("m", .control, AppText.localized("数式を挿入"), FieldFormatting.math[0]),
+            format("c", [.control, .shift], AppText.localized("穴埋め（新しい番号）"), FieldFormatting.cloze(highest + 1)),
+            format("c", [.control, .shift, .option], AppText.localized("穴埋め（同じ番号）"), FieldFormatting.cloze(max(1, highest))),
+            KeyboardAction("h", .control, AppText.localized("見出しを挿入")) { formatChoices = FieldFormatting.headings.map(FieldFormatting.heading) },
+            KeyboardAction("f", .control, AppText.localized("文字サイズを変更")) { formatChoices = FieldFormatting.fontSizes.map(FieldFormatting.fontSize) }
+        ]
+        // The tenth button and field are reached with 0.
+        for (index, item) in FieldFormatting.customButtons(customButtonData).prefix(10).enumerated() {
+            actions.append(format(Self.digit(index), .control, item.label, item))
+        }
+        for (index, field) in visibleFields.prefix(10).enumerated() {
+            let name = document?.fieldNames.indices.contains(field) == true ? document?.fieldNames[field] ?? "" : ""
+            actions.append(KeyboardAction(Self.digit(index), [.control, .shift], AppText.localized("「\(String(name))」を編集")) { requestedField = field })
+        }
+        return actions
+    }
+    private static func digit(_ index: Int) -> KeyEquivalent { KeyEquivalent(Character(String((index + 1) % 10))) }
+    private func insertInEditedField(_ wrapper: FieldWrapper) {
+        guard let field = visibleFields.contains(editing.lastField) ? editing.lastField : visibleFields.first else { return }
+        insert(wrapper, field: field)
+    }
     private var editorForm: some View {
+        ScrollViewReader { scroll in
+            fieldsForm
+                .onChange(of: requestedField) { _, field in
+                    guard let field else { return }
+                    requestedField = nil
+                    expanded.insert(field)
+                    editing.focus(field)
+                    scroll.scrollTo(field, anchor: .center)
+                }
+        }
+    }
+    private var fieldsForm: some View {
             Form {
                 if let current = document {
                     Section {
@@ -132,17 +274,13 @@ struct NoteEditorView: View {
                                     }
                                 }.accessibilityIdentifier("occlusion-edit")
                             }
-                            Button(dirty ? AppText.localized("保存してノートタイプを変更") : AppText.localized("ノートタイプを変更")) {
-                                busy = true
-                                Task {
-                                    defer { busy = false }
-                                    do {
-                                        if dirty { try await engine.saveNote(saveReadyDocument(current), isNew: false); dirty = false }
-                                        changingType = BackendPageRequest(path: "change-notetype/" + current.typeID, title: AppText.localized("ノートタイプを変更"), noteIDs: [current.id])
-                                    } catch { self.error = error.localizedDescription }
-                                }
-                            }
+                            Button(dirty ? AppText.localized("保存してノートタイプを変更") : AppText.localized("ノートタイプを変更"), action: changeType)
                         }
+                        Button(action: editCards) {
+                            LabeledContent { cardNamesText } label: {
+                                Text(dirty && !request.isNew ? AppText.localized("保存してカードを編集") : AppText.localized("カードを編集"))
+                            }
+                        }.accessibilityIdentifier("note-edit-cards")
                         Button { choosingDeck = true } label: {
                             LabeledContent(AppText.localized("デッキ"), value: model.decks.first(where: { $0.id == current.deckID })?.fullName ?? current.deckID)
                         }.accessibilityIdentifier("note-deck-select")
@@ -152,7 +290,7 @@ struct NoteEditorView: View {
                             DisclosureGroup(isExpanded: Binding(get: { expanded.contains(index) }, set: { value in if value { expanded.insert(index) } else { expanded.remove(index) } })) {
                             if visualEditor {
                                 RichFieldEditor(text: Binding(get: { document?.fields[index] ?? "" }, set: { document?.fields[index] = $0; dirty = true }), media: engine.media, label: "note-field-\(index)", fontName: current.fieldConfigs.indices.contains(index) ? current.fieldConfigs[index]["fontName"] as? String ?? "Arial" : "Arial", fontSize: Int(fieldFontSize(current, index: index).rounded()), rtl: current.fieldConfigs.indices.contains(index) && current.fieldConfigs[index]["rtl"] as? Bool == true, capitalize: capitalizeEditor, showToolbar: showEditorToolbar, scrollToolbar: scrollEditorToolbar,
-                                                clozeType: clozeType, highestCloze: FieldFormatting.highestCloze(in: current.fields))
+                                                clozeType: clozeType, highestCloze: FieldFormatting.highestCloze(in: current.fields), receiveMedia: receiveMedia)
                             } else {
                             if showEditorToolbar {
                                 FieldFormatBar(scrolls: scrollEditorToolbar, clozeType: clozeType, highestCloze: FieldFormatting.highestCloze(in: current.fields),
@@ -164,7 +302,8 @@ struct NoteEditorView: View {
                                             font: UIFont(name: fieldConfig(current, index)["fontName"] as? String ?? "Arial", size: fieldFontSize(current, index: index)) ?? .systemFont(ofSize: fieldFontSize(current, index: index)),
                                             rightToLeft: fieldConfig(current, index)["rtl"] as? Bool == true, capitalize: capitalizeEditor,
                                             languageHint: FieldLanguageHint.language(fieldConfig(current, index)),
-                                            minimumHeight: max(140, fieldFontSize(current, index: index) * 4.5))
+                                            minimumHeight: max(140, fieldFontSize(current, index: index) * 4.5),
+                                            receiveMedia: { receiveMedia($0, type: $1, field: index) })
                             }
                             HStack {
                             Menu {
@@ -255,7 +394,7 @@ struct NoteEditorView: View {
             }
     }
     private var navigationContent: some View {
-        SidePreviewLayout(shown: inlinePreview) { editorForm } preview: {
+        SidePreviewLayout(shown: inlinePreview, storageKey: "noteEditorPaneWeight") { editorForm } preview: {
             if let document {
                 InlineNotePreview(model: model, document: saveReadyDocument(document), editedOrdinal: editedOrdinal)
             }
@@ -272,7 +411,7 @@ struct NoteEditorView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(request.isNew ? AppText.localized("閉じる") : AppText.localized("キャンセル")) { if dirty { showDiscard = true } else { finish() } }.disabled(busy).accessibilityIdentifier("note-close") }
                 ToolbarItem(placement: .topBarTrailing) { editorOptions }
-                ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("保存")) { save() }.disabled(document == nil || busy || !extraFieldIndices.isEmpty || (request.isNew && isOcclusion)).accessibilityIdentifier("note-save") }
+                ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("保存")) { save() }.disabled(document == nil || busy || receivingMedia > 0 || !extraFieldIndices.isEmpty || (request.isNew && isOcclusion)).accessibilityIdentifier("note-save") }
             }
             .interactiveDismissDisabled(dirty || busy)
             .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $showDiscard) { Button(AppText.localized("破棄"), role: .destructive) { dirty = false; finish() } }
@@ -310,24 +449,26 @@ struct NoteEditorView: View {
                     dirty = true
                 }
             }
-            .sheet(item: $changingType, onDismiss: {
-                guard let current = document else { return }
-                busy = true
-                Task {
-                    defer { busy = false }
-                    do {
-                        let cards = try await engine.call("NotesService.CardsOfNote", ["nid": current.id])["cids"] as? [String] ?? []
-                        let updated = loadedDocumentForEditor(try await engine.noteDocument(cardID: request.cardID.flatMap { cards.contains($0) ? $0 : nil }, noteID: request.cardID.map(cards.contains) == true ? nil : current.id, typeID: nil, deckID: current.deckID))
-                        document = updated
-                        typeID = updated.typeID
-                        types = try await engine.noteTypes()
-                    try Task.checkCancellation()
-                        await inspectType(updated.typeID)
-                        expandFields(updated)
-                        model.refreshAfterEditing()
-                    } catch { self.error = error.localizedDescription }
+            .sheet(item: $changingType, onDismiss: reloadNote) { BackendPageView(model: model, request: $0) }
+            .sheet(item: $editingCards, onDismiss: reloadAfterEditingCards) { type in
+                NoteTypeEditorView(model: model, type: type, openTemplate: max(0, editedOrdinal)).presentationSizing(.page)
+            }
+            .sheet(isPresented: $choosingType) {
+                NavigationStack {
+                    List(types) { type in
+                        Button { typeID = type.id; choosingType = false } label: {
+                            HStack { Text(type.name).foregroundStyle(.primary); Spacer(); if type.id == typeID { Image(systemName: "checkmark") } }
+                                .contentShape(Rectangle())
+                        }.accessibilityIdentifier("note-type-" + type.id)
+                    }
+                    .studyThemeSurface().navigationTitle(AppText.localized("ノートタイプ"))
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("キャンセル")) { choosingType = false } } }
                 }
-            }) { BackendPageView(model: model, request: $0) }
+            }
+            .confirmationDialog(AppText.localized("書式を選択"), isPresented: Binding(get: { !formatChoices.isEmpty }, set: { if !$0, !formatChoices.isEmpty { formatChoices = [] } })) {
+                ForEach(formatChoices) { item in Button(item.label) { insertInEditedField(item) } }
+            }
+            .background { keyboardCommands }
     }
     private var mediaContent: some View {
         schemaContent
@@ -478,17 +619,20 @@ struct NoteEditorView: View {
         isOcclusion = occlusion != nil
         // The masks and the picture have their own editor; their text is not meant to be typed.
         hiddenFields = occlusion.map { Set([$0.occlusions, $0.image]) } ?? []
-        clozeType = ((try? await engine.noteType(id))?["config"] as? [String: Any])?["kind"] as? String == "KIND_CLOZE"
+        let schema = try? await engine.noteType(id)
+        clozeType = (schema?["config"] as? [String: Any])?["kind"] as? String == "KIND_CLOZE"
+        cardNames = (schema?["templates"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
     }
     /// Wraps the selection, or inserts at the cursor or end of a field which was not edited yet.
-    private func insert(_ wrapper: FieldWrapper, field: Int) {
+    private func insert(_ wrapper: FieldWrapper, field: Int) { edit(field) { FieldFormatting.apply(wrapper, to: $0, selection: $1) } }
+    private func edit(_ field: Int, change: (String, NSRange) -> (text: String, selection: NSRange)) {
         guard let current = document, current.fields.indices.contains(field) else { return }
         let end = NSRange(location: (current.fields[field] as NSString).length, length: 0)
-        let result = FieldFormatting.apply(wrapper, to: current.fields[field], selection: visualEditor ? end : editing.selections[field] ?? end)
+        let result = change(current.fields[field], visualEditor ? end : editing.selections[field] ?? end)
         document?.fields[field] = result.text; dirty = true
         editing.replaced(with: result.text, selection: result.selection, field: field)
     }
-    private func insertContent(_ content: String, field: Int) { insert(FieldWrapper(label: "", prefix: content, suffix: ""), field: field) }
+    private func insertContent(_ content: String, field: Int) { edit(field) { FieldFormatting.replace(content, in: $0, selection: $1) } }
     /// Kept values are stored as HTML, so line breaks must be converted for a new note too.
     private func keptFieldsForEditor(_ source: NoteDocument) -> NoteDocument {
         guard request.isNew, !visualEditor, newlineReplace else { return source }
@@ -521,7 +665,7 @@ struct NoteEditorView: View {
         }
     }
     private func save(force: Bool = false) {
-        guard let currentDocument = document, !busy, extraFieldIndices.isEmpty else { pane?.stay(); return }
+        guard let currentDocument = document, !busy, receivingMedia == 0, extraFieldIndices.isEmpty else { pane?.stay(); return }
         let document = saveReadyDocument(currentDocument)
         busy = true
         Task {
@@ -593,16 +737,63 @@ struct NoteEditorView: View {
         if let original = request?.originalField, document?.fields[field] != original {
             throw EngineError(message: AppText.localized("フィールドが変更されています。画像を選び直してください。"))
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("photo-" + UUID().uuidString + "." + ext)
-        defer { try? FileManager.default.removeItem(at: url) }
-        try data.write(to: url)
-        let name = try await engine.addMedia(url)
+        let name = try await storeImage(data, extension: ext)
         let escaped = name.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "<", with: "&lt;")
         if let original = request?.originalField, let range = request?.replacementRange {
             guard document?.fields.indices.contains(field) == true, document?.fields[field] == original else { throw EngineError(message: AppText.localized("フィールドが変更されています。画像を選び直してください。")) }
             document?.fields[field] = (original as NSString).replacingCharacters(in: range, with: escaped)
             dirty = true
         } else { insertContent("<img src=\"\(escaped)\">", field: field) }
+    }
+    /// The keyboard stays open, so only saving waits for the file.
+    private func receiveMedia(_ provider: NSItemProvider, type: String, field: Int) {
+        receivingMedia += 1
+        ShareProviderFile.start(provider, type: type) { result in
+            Task { @MainActor in
+                // Several files keep their order.
+                let previous = lastReceived
+                lastReceived = Task {
+                    await previous?.value
+                    defer { receivingMedia -= 1 }
+                    do {
+                        let received = try result.get()
+                        let content = try await storeReceived(received.file)
+                        withExtendedLifetime(received) {}
+                        insertContent(content, field: field)
+                    } catch { self.error = error.localizedDescription }
+                }
+            }
+        }
+    }
+    /// The visual editor hands over the contents, because its page cannot reach the collection.
+    private func receiveMedia(_ data: Data?, type: String, name: String) async -> String? {
+        receivingMedia += 1
+        defer { receivingMedia -= 1 }
+        do {
+            try FieldMedia.requireAllowedSize(data?.count ?? .max)
+            let type = UTType(mimeType: type)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("paste-" + UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: url) }
+            try data?.write(to: url)
+            return try await storeReceived(SharedIncomingFile(url: url, name: name, typeIdentifier: type?.identifier, preferredExtension: type?.preferredFilenameExtension))
+        } catch { self.error = error.localizedDescription; return nil }
+    }
+    private func storeReceived(_ received: SharedIncomingFile) async throws -> String {
+        try FieldMedia.requireAllowedSize(try received.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+        let file = try await IncomingImportStager.shared.copy(received.url, name: received.name, typeIdentifier: received.typeIdentifier)
+        defer { withExtendedLifetime(file) {} }
+        guard [.image, .audio, .video].contains(file.kind) else { throw EngineError(message: AppText.localized("対応していない取り込みファイルです。")) }
+        let asPNG = try await (engine.preferences()["editing"] as? [String: Any])?["pasteImagesAsPng"] as? Bool ?? false
+        if file.kind == .image, let picture = try FieldMedia.converted(file.url, asPNG: asPNG) {
+            return FieldMedia.content(try await storeImage(picture.data, extension: picture.ext), kind: .image)
+        }
+        return FieldMedia.content(try await engine.addMedia(file.url), kind: file.kind)
+    }
+    private func storeImage(_ data: Data, extension ext: String) async throws -> String {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("photo-" + UUID().uuidString + "." + ext)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try data.write(to: url)
+        return try await engine.addMedia(url)
     }
     /// Recordings and films can be played before they are inserted. Pictures open the image editor.
     private func chooseMedia(_ url: URL) {

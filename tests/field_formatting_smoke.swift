@@ -35,6 +35,9 @@ import Foundation
         precondition(FieldLanguageHint.setting(nil, in: FieldLanguageHint.setting("fr", in: [:]))["other"] == nil)
         precondition(FieldLanguageHint.match("ja", in: ["en-US", "ja-JP"]) == "ja-JP" && FieldLanguageHint.match("en-GB", in: ["en-US", "en-GB"]) == "en-GB")
         precondition(FieldLanguageHint.match("de", in: ["en-US"]) == nil)
+        let replaced = FieldFormatting.replace("<img src=\"a.png\">", in: "犬🐕と猫", selection: NSRange(location: 1, length: 2))
+        precondition(replaced.text == "犬<img src=\"a.png\">と猫" && replaced.selection == NSRange(location: 18, length: 0))
+        precondition(FieldFormatting.replace("x", in: "ab", selection: NSRange(location: 9, length: 4)).text == "abx")
         print("PASS: field wrapping, UTF-16 selection, cloze numbers, custom buttons and language hints")
     }
 }

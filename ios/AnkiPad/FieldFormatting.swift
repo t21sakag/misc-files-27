@@ -34,6 +34,13 @@ enum FieldFormatting {
         return (source.replacingCharacters(in: range, with: wrapper.prefix + inner + wrapper.suffix),
                 NSRange(location: location + (wrapper.prefix as NSString).length, length: range.length))
     }
+    /// Media takes the place of the selection, and typing continues after it.
+    static func replace(_ content: String, in text: String, selection: NSRange) -> (text: String, selection: NSRange) {
+        let source = text as NSString
+        let location = min(max(0, selection.location), source.length)
+        let range = NSRange(location: location, length: min(max(0, selection.length), source.length - location))
+        return (source.replacingCharacters(in: range, with: content), NSRange(location: location + (content as NSString).length, length: 0))
+    }
     static func highestCloze(in fields: [String]) -> Int {
         guard let pattern = try? NSRegularExpression(pattern: "\\{\\{c(\\d+)::") else { return 0 }
         return fields.flatMap { field -> [Int] in

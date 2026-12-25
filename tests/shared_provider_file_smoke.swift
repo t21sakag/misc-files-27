@@ -48,6 +48,24 @@ import UniformTypeIdentifiers
         precondition(ShareProviderFile.preferredType(text) == nil)
         let link = NSItemProvider(item: URL(string: "https://example.invalid/page")! as NSURL, typeIdentifier: UTType.url.identifier)
         precondition(ShareProviderFile.preferredType(link) == nil)
+        func offering(_ types: [UTType], name: String? = nil) -> NSItemProvider {
+            let provider = NSItemProvider()
+            provider.suggestedName = name
+            for type in types { provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { $0(bytes, nil); return nil } }
+            return provider
+        }
+        precondition(ShareProviderFile.mediaType(offering([.heic, .jpeg])) == UTType.jpeg.identifier)
+        precondition(ShareProviderFile.mediaType(offering([.heic])) == UTType.heic.identifier)
+        precondition(ShareProviderFile.mediaType(offering([.svg])) == UTType.svg.identifier)
+        precondition(ShareProviderFile.mediaType(offering([.png, .url])) == UTType.png.identifier)
+        precondition(ShareProviderFile.mediaType(offering([.mp3])) == UTType.mp3.identifier)
+        // Copied table cells offer text and a picture of themselves.
+        precondition(ShareProviderFile.mediaType(offering([.png, .utf8PlainText])) == nil)
+        precondition(ShareProviderFile.mediaType(offering([.utf8PlainText])) == nil && ShareProviderFile.mediaType(offering([.pdf])) == nil)
+        precondition(ShareProviderFile.documentType(offering([.utf8PlainText])) == nil)
+        precondition(ShareProviderFile.documentType(offering([.plainText], name: "words.txt")) == UTType.plainText.identifier)
+        let dropped = try await ShareProviderFile.load(offering([.plainText], name: "words.txt"), type: UTType.plainText.identifier)
+        precondition(dropped.file.name == "words.txt" && dropped.file.url.pathExtension == "txt")
         print("PASS: real file-URL/media NSItemProviders, original naming, independent copied lifetime, source removal, durable publication and plain-text/remote-URL routing")
     }
 }

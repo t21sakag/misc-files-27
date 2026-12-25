@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var deckBackgroundRoot: URL?
     @State private var deckBackgroundError: String?
     @ObservedObject private var notificationRoute = ReviewNotificationRoute.shared
+    @ObservedObject private var quickActions = QuickActionRoute.shared
     @State private var browserLinks = BrowserLinkInbox()
     @State private var pendingWidgetRoute: WidgetRoute?
     @State private var browserLinkSearch: String?
@@ -68,6 +69,7 @@ struct ContentView: View {
     @State private var brushToDelete: Int?
     @State private var choosingUnbury = false
     @State private var deckSearch = ""
+    @FocusState private var deckSearchFocused: Bool
     @State private var uploadConfirmation = ""
     @State private var namingDeck = false
     @State private var renamingDeck: Deck?
@@ -109,7 +111,7 @@ struct ContentView: View {
     var body: some View {
         NavigationStack { observedContent }
             .safeAreaInset(edge: .bottom) {
-                if !incomingFiles.isEmpty || !pendingNoteActions.isEmpty || browserLinks.pending != nil {
+                if !incomingFiles.isEmpty || !pendingNoteActions.isEmpty || browserLinks.pending != nil || quickActions.pending != nil {
                     Button(AppText.localized("受け取りを開く"), action: openPendingExternalRequest)
                         .disabled(!canPresentExternalRequest).padding(8)
                         .accessibilityIdentifier("received-open")
@@ -145,7 +147,7 @@ struct ContentView: View {
                     deckBackgroundError = AppText.localized("デッキ一覧の背景を読み込めませんでした: ") + error.localizedDescription
                 }
             }
-            .background { reviewKeyboardCommands }
+            .background { reviewKeyboardCommands; deckKeyboardCommands }
             .background { reviewGamepadCommands }
             .overlay(alignment: .bottomTrailing) {
                 #if DEBUG
@@ -212,6 +214,49 @@ struct ContentView: View {
             performGesture(configuration.action(for: button))
         }.frame(width: 0, height: 0).accessibilityHidden(true)
     }
+    /// Upstream also deletes a deck without asking with Shift+Delete, next to a pane which names it. There is no such pane here.
+    private var deckKeyboardCommands: some View {
+        KeyboardActions(enabled: model.selected == nil && canPresentExternalRequest && !deckSearchFocused, actions: deckKeyboardActions)
+    }
+    private var deckKeyboardActions: [KeyboardAction] {
+        var actions: [KeyboardAction] = [
+            KeyboardAction("a", [], AppText.localized("ノートを追加")) { model.editorRequest = EditorRequest() },
+            KeyboardAction("b", [], AppText.localized("カードブラウザー")) { model.browserSearch = ""; model.showingBrowser = true },
+            KeyboardAction("y", [], AppText.localized("AnkiWebと同期")) { model.synchronize() },
+            KeyboardAction("/", [], AppText.localized("デッキを検索")) { deckSearchFocused = true },
+            KeyboardAction("t", [], AppText.localized("統計"), perform: openStatistics),
+            KeyboardAction("c", [], AppText.localized("データベースをチェック")) { model.showingMaintenance = true },
+            KeyboardAction("m", [], AppText.localized("画像・音声をチェック")) { model.showingMaintenance = true },
+            KeyboardAction("b", .control, AppText.localized("バックアップとチェック")) { model.showingMaintenance = true },
+            KeyboardAction("d", [], AppText.localized("デッキを作成")) { renamingDeck = nil; deckName = ""; namingDeck = true },
+            KeyboardAction("f", [], AppText.localized("フィルターデッキを作成")) { filteredDeck = FilteredDeckRequest() },
+            KeyboardAction("p", [], AppText.localized("設定")) { model.showingSettings = true },
+            KeyboardAction("e", .control, AppText.localized("書き出す")) { exportRequest = ExportRequest() },
+            KeyboardAction("i", [.control, .shift], AppText.localized("デッキを取り込む")) { importing = true },
+            KeyboardAction("n", [.control, .shift], AppText.localized("ノートタイプ")) { model.showingNoteTypes = true }
+        ]
+        actions.append(KeyboardAction("b", [.control, .shift], AppText.localized("今すぐバックアップ")) {
+            model.run {
+                let created = try await model.engine.backup()
+                model.showCardToast(created ? AppText.localized("バックアップを作成しました") : AppText.localized("前回のバックアップから変更がないため、作成しませんでした。"), short: true)
+            }
+        })
+        if let deck = model.decks.first(where: \.isSelected) {
+            actions.append(KeyboardAction("s", [], AppText.localized("選択中のデッキを学習")) { model.select(deck) })
+            actions.append(KeyboardAction("r", [], AppText.localized("デッキ名を変更")) { renamingDeck = deck; deckName = deck.fullName; namingDeck = true })
+            actions.append(KeyboardAction(.delete, [], AppText.localized("デッキを削除")) { deletingDeck = deck })
+        }
+        if !undoStatus.undo.isEmpty {
+            actions.append(KeyboardAction("z", .control, AppText.localized("「\(String(undoStatus.undo))」を元に戻す"), perform: model.undo))
+        }
+        if showBottomNavigationBar {
+            actions.append(KeyboardAction("2", .option, AppText.localized("カードブラウザー")) { model.browserSearch = ""; model.showingBrowser = true })
+            actions.append(KeyboardAction("3", .option, AppText.localized("統計"), perform: openStatistics))
+            actions.append(KeyboardAction("4", .option, AppText.localized("ナビゲーション")) { model.showingNavigationDrawer = true })
+        }
+        return actions
+    }
+    private func openStatistics() { model.backendPage = BackendPageRequest(path: "graphs", title: AppText.localized("統計")) }
     private var reviewKeyboardCommands: some View {
         let configuration = ReviewKeyboardConfiguration.load(keyboardConfigurationData)
         return VStack {
@@ -798,7 +843,7 @@ struct ContentView: View {
     }
     private func openPendingExternalRequest() {
         traceIncoming("presentation.check")
-        guard pendingWidgetRoute != nil || !incomingFiles.isEmpty || !pendingNoteActions.isEmpty || browserLinks.pending != nil || sharedInbox.nextAutomaticEntry != nil,
+        guard pendingWidgetRoute != nil || quickActions.pending != nil || !incomingFiles.isEmpty || !pendingNoteActions.isEmpty || browserLinks.pending != nil || sharedInbox.nextAutomaticEntry != nil,
               canPresentExternalRequest else { return }
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first(where: \.isKeyWindow)
@@ -813,6 +858,14 @@ struct ContentView: View {
                     return
                 }
                 do { try await model.openWidgetRoute(route) }
+                catch { model.error = error.localizedDescription }
+                openPendingExternalRequest()
+            }
+            return
+        }
+        if let action = quickActions.take() {
+            Task {
+                do { try await model.openQuickAction(action) }
                 catch { model.error = error.localizedDescription }
                 openPendingExternalRequest()
             }
@@ -860,6 +913,28 @@ struct ContentView: View {
                 model.error = error.localizedDescription
             }
         }
+    }
+    private func receiveDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first, let type = ShareProviderFile.documentType(provider) else { return false }
+        incomingFileCopies += 1
+        ShareProviderFile.start(provider, type: type) { result in
+            Task { @MainActor in
+                do {
+                    let received = try result.get()
+                    let file = try await IncomingImportStager.shared.copy(received.file.url, name: received.file.name, typeIdentifier: received.file.typeIdentifier)
+                    withExtendedLifetime(received) {}
+                    incomingFiles.append(ReceivedRequest(file: file))
+                } catch { model.error = error.localizedDescription }
+                incomingFileCopies -= 1
+                openPendingExternalRequest()
+            }
+        }
+        return true
+    }
+    /// Ends at once, because the sync shows its own progress.
+    @MainActor private func pullToSync() async {
+        guard !model.busy, model.profilesReady else { return }
+        model.synchronize()
     }
     private func receiveExternalURL(_ url: URL) {
         if let route = WidgetRoute(url: url) {
@@ -916,6 +991,7 @@ struct ContentView: View {
         .task { traceIncoming("root.task"); model.bootstrap(); sharedInbox.refresh(); openPendingReminder(); openPendingExternalRequest(); model.requestAutomaticSync(.foreground) }
         .onChange(of: sharedInbox.entries.map(\.id)) { _, _ in openPendingExternalRequest() }
         .onOpenURL(perform: receiveExternalURL)
+        .onChange(of: quickActions.pending) { _, action in if action != nil { openPendingExternalRequest() } }
         .onChange(of: canPresentExternalRequest) { _, ready in if ready { openPendingExternalRequest() } }
         .onChange(of: model.currentProfileID) { _, _ in model.requestAutomaticSync(.foreground) }
         .onChange(of: localCollectionPresentationActive) { _, active in
@@ -948,7 +1024,7 @@ struct ContentView: View {
             || reminderDeck != nil || namingDeck || deletingDeck != nil || exportRequest != nil || subdeckParent != nil || !model.deckOptionsTargets.isEmpty || model.pendingCollectionImport != nil || incomingFileReview != nil
     }
     private var deckList: some View {
-        themedDeckList.scrollContentBackground(.hidden).background {
+        themedDeckList.refreshable { await pullToSync() }.scrollContentBackground(.hidden).background {
             GeometryReader { geometry in
                 if let image = currentDeckBackground {
                     Image(uiImage: image).resizable().scaledToFill()
@@ -957,6 +1033,7 @@ struct ContentView: View {
                 } else { Color(uiColor: activeTheme.nativeBackground) }
             }
         }
+        .onDrop(of: [UTType.data, .fileURL], isTargeted: nil, perform: receiveDrop)
     }
     private var currentDeckBackground: UIImage? { model.profilesReady && deckBackgroundRoot == model.engine.root ? deckBackgroundImage : nil }
     private var deckRowBackground: Color? { currentDeckBackground == nil ? nil : .clear }
@@ -1066,6 +1143,7 @@ struct ContentView: View {
             }.listRowBackground(deckRowBackground)
         }
         .searchable(text: $deckSearch, prompt: AppText.localized("デッキを検索"))
+        .searchFocused($deckSearchFocused)
         .alert(AppText.localized("リンクをコピーしました"), isPresented: $copiedDeckLink) {
             Button(AppText.localized("閉じる"), role: .cancel) {}
         } message: { Text(AppText.localized("「ショートカット」アプリで「URLを開く」に貼り付け、ホーム画面に追加すると、このデッキの学習をすぐに開けます。")) }

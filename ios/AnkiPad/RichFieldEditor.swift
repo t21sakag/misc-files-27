@@ -15,6 +15,8 @@ extension RichFieldCommands {
         webView?.evaluateJavaScript("(()=>{const [prefix,suffix]=\(args);const field=document.getElementById('field');field.focus();const selection=getSelection();const holder=document.createElement('div');if(selection.rangeCount&&field.contains(selection.anchorNode))holder.append(selection.getRangeAt(0).cloneContents());document.execCommand('insertHTML',false,prefix+holder.innerHTML+suffix);window.reportField();})();")
     }
 }
+/// Copies a pasted or dropped file into the collection and returns what shows it. No data: the file is too large.
+typealias RichFieldMediaReceiver = (_ data: Data?, _ type: String, _ name: String) async -> String?
 struct RichFieldEditor: View {
     @Binding var text: String
     let media: URL
@@ -27,6 +29,7 @@ struct RichFieldEditor: View {
     var scrollToolbar = true
     var clozeType = false
     var highestCloze = 0
+    var receiveMedia: RichFieldMediaReceiver?
     @StateObject private var commands = RichFieldCommands()
     @State private var linking = false
     @State private var link = ""
@@ -50,7 +53,7 @@ struct RichFieldEditor: View {
                 FieldFormatBar(scrolls: scrollToolbar, clozeType: clozeType, highestCloze: highestCloze, identifier: label + "-toolbar",
                                apply: commands.insert, leading: AnyView(Group { toolbarButtons }))
             }
-            RichFieldWebView(text: $text, media: media, label: label, fontName: fontName, fontSize: fontSize, rtl: rtl, capitalize: capitalize, commands: commands)
+            RichFieldWebView(text: $text, media: media, label: label, fontName: fontName, fontSize: fontSize, rtl: rtl, capitalize: capitalize, commands: commands, receiveMedia: receiveMedia)
                 .frame(minHeight: 160).accessibilityIdentifier(label + "-web")
         }
         .alert(AppText.localized("リンクを挿入"), isPresented: $linking) {
@@ -72,12 +75,37 @@ private struct RichFieldWebView: UIViewRepresentable {
     let rtl: Bool
     let capitalize: Bool
     let commands: RichFieldCommands
+    let receiveMedia: RichFieldMediaReceiver?
+    /// Without this the page would keep a reference to a pasted file which only exists until it closes.
+    /// Text wins: copied table cells also offer a picture of themselves.
+    private static let mediaScript = """
+    (()=>{const receive=(event,data)=>{
+      const files=[...(data?.files??[])].filter(file=>/^(image|audio|video)\\//.test(file.type));
+      if(!files.length||data.getData('text/plain').trim())return;
+      event.preventDefault();
+      if(event.type==='drop'){const range=document.caretRangeFromPoint?.(event.clientX,event.clientY);if(range){const selection=getSelection();selection.removeAllRanges();selection.addRange(range);}}
+      const send=(file,data)=>window.webkit.messageHandlers.fieldChanged.postMessage({type:file.type,name:file.name||'',...(data===null?{}:{data})});
+      for(const file of files){
+        if(file.size>\(FieldMedia.maximumBytes)){send(file,null);continue;}
+        const reader=new FileReader();
+        reader.onload=()=>send(file,reader.result.slice(reader.result.indexOf(',')+1));
+        reader.readAsDataURL(file);
+      }
+    };
+    document.addEventListener('paste',event=>receive(event,event.clipboardData));
+    document.addEventListener('drop',event=>receive(event,event.dataTransfer));})();
+    """
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(MediaHandler(root: media), forURLScheme: "ankimedia")
         configuration.userContentController.add(context.coordinator, name: "fieldChanged")
         configuration.userContentController.addUserScript(WKUserScript(source: "window.reportField=()=>window.webkit.messageHandlers.fieldChanged.postMessage(document.getElementById('field').innerHTML);document.addEventListener('input',window.reportField);", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        if receiveMedia != nil {
+            configuration.userContentController.addUserScript(WKUserScript(source: Self.mediaScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        context.coordinator.receiveMedia = receiveMedia
+        context.coordinator.commands = commands
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.accessibilityIdentifier = label + "-web"
         view.navigationDelegate = context.coordinator
@@ -100,6 +128,7 @@ private struct RichFieldWebView: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {
         view.accessibilityIdentifier = label + "-web"
         context.coordinator.text = $text
+        context.coordinator.receiveMedia = receiveMedia
         let needsUpdate = text != context.coordinator.value || label != context.coordinator.label || fontName != context.coordinator.fontName || fontSize != context.coordinator.fontSize || rtl != context.coordinator.rtl || capitalize != context.coordinator.capitalize
         context.coordinator.value = text
         context.coordinator.label = label
@@ -121,14 +150,28 @@ private struct RichFieldWebView: UIViewRepresentable {
         var fontSize = 20
         var rtl = false
         var capitalize = true
+        var receiveMedia: RichFieldMediaReceiver?
+        weak var commands: RichFieldCommands?
+        private var lastReceived: Task<Void, Never>?
         init(text: Binding<String>) { self.text = text }
+        private func receive(_ file: [String: String]) {
+            guard let receiveMedia else { return }
+            // Several files keep their order.
+            lastReceived = Task { @MainActor [weak self, previous = lastReceived] in
+                await previous?.value
+                guard let content = await receiveMedia(file["data"].flatMap { Data(base64Encoded: $0) }, file["type"] ?? "", file["name"] ?? "") else { return }
+                self?.commands?.perform("insertHTML", value: content)
+            }
+        }
         func apply(_ view: WKWebView) {
             guard let data = try? JSONSerialization.data(withJSONObject: [value, label, fontName, fontSize, rtl, capitalize]), let args = String(data: data, encoding: .utf8) else { return }
             view.evaluateJavaScript("(()=>{const [html,label,font,size,rtl,capitalize]=\(args);const field=document.getElementById('field');if(field.innerHTML!==html)field.innerHTML=html;field.setAttribute('aria-label',label);field.setAttribute('autocapitalize',capitalize?'sentences':'off');field.style.fontFamily=font;field.style.fontSize=size+'px';field.dir=rtl?'rtl':'ltr';})();", completionHandler: nil)
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { apply(webView) }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard message.frameInfo.isMainFrame, let html = message.body as? String else { return }
+            guard message.frameInfo.isMainFrame else { return }
+            if let file = message.body as? [String: String] { receive(file); return }
+            guard let html = message.body as? String else { return }
             value = html
             text.wrappedValue = html
         }

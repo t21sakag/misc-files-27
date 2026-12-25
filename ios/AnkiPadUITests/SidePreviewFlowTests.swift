@@ -57,6 +57,26 @@ final class SidePreviewFlowTests: StudyFlowTestSupport {
             self.previewText("裏面", in: app).count >= 1
         }
     }
+    func testDividerChangesTheWidthAndKeepsIt() {
+        let app = makeApplication()
+        app.launch()
+        openFirstTemplate(ofNewType: "Divider check", in: app)
+        let form = app.collectionViews.matching(identifier: "template-form")
+        let divider = app.descendants(matching: .any).matching(identifier: "pane-divider")
+        guard let editor = waitForTestControl(form, in: app, purpose: .observation),
+              let handle = waitForTestControl(divider, in: app, keyboard: .keep) else { return }
+        let before = editor.frame.width, start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: -90, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        requireTestCondition("The editor becomes narrower with the divider", in: app) {
+            form.count == 1 && before - form.element.frame.width > 40
+        }
+        let after = form.element.frame.width
+        tapTestControl(app.navigationBars.buttons.matching(identifier: "BackButton"), in: app, keyboard: .keep)
+        tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", "カード 1")), in: app, form: app.collectionViews["notetype-form"])
+        requireTestCondition("The width is kept when the card opens again", in: app) {
+            form.count == 1 && abs(form.element.frame.width - after) < 4
+        }
+    }
     func testNotePreviewOpensBesideTheEditorAndFollowsTyping() {
         let app = makeApplication()
         app.launch()

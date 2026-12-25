@@ -5,6 +5,8 @@ struct NoteTemplateEditor: View {
     @Binding var schema: [String: Any]
     let ordinal: Int
     let noteTypeKindIsCloze: Bool
+    let canSave: Bool
+    let save: () -> Void
     private let engine: Engine
     private let profileID: String
     @State private var choosingDeck = false
@@ -15,18 +17,20 @@ struct NoteTemplateEditor: View {
     @State private var discardingBrowser = false
     @State private var error: String?
     @State private var restoreBrowser = false
+    @State private var requestedSource: Int?
     @State private var editingBrowserAppearance = false
     @State private var draftQFormatBrowser = ""
     @State private var draftAFormatBrowser = ""
     @State private var samples: [String: String] = [:]
     @AppStorage("templateSidePreview") private var sidePreview = true
     private var template: [String: Any] { (schema["templates"] as? [[String: Any]] ?? [])[ordinal] }
-    init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool) {
+    init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool, canSave: Bool, save: @escaping () -> Void) {
+        self.canSave = canSave; self.save = save
         self.model = model; _schema = schema; self.ordinal = ordinal; self.noteTypeKindIsCloze = noteTypeKindIsCloze
         engine = model.engine; profileID = model.currentProfileID
     }
     var body: some View {
-        SidePreviewLayout(shown: sidePreview) { form } preview: {
+        SidePreviewLayout(shown: sidePreview, storageKey: "cardTemplateEditorPaneWeight") { form } preview: {
             InlineTemplatePreview(model: model, schema: schema, ordinal: ordinal)
         }
         .studyThemeSurface().navigationTitle(AppText.localized("カードテンプレート"))
@@ -35,14 +39,51 @@ struct NoteTemplateEditor: View {
                 Toggle(isOn: $sidePreview) { Label(AppText.localized("編集欄の横にプレビューを表示"), systemImage: "rectangle.split.2x1") }
                     .accessibilityIdentifier("template-side-preview-toggle")
             }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(AppText.localized("保存"), action: save).disabled(!canSave).accessibilityIdentifier("template-save")
+            }
         }
+        .background { KeyboardActions(enabled: !choosingDeck && !preview && !restoreBrowser && !editingBrowserAppearance && error == nil, actions: keyboardActions) }
+    }
+    /// Upstream's keys, as far as they belong to one card. Styling has its own place on the page before this one.
+    private var keyboardActions: [KeyboardAction] {
+        var actions: [KeyboardAction] = [
+            KeyboardAction("p", .control, AppText.localized("プレビュー")) { preview = true },
+            KeyboardAction("1", .control, AppText.localized("表面のテンプレート")) { requestedSource = 0 },
+            KeyboardAction("2", .control, AppText.localized("裏面のテンプレート")) { requestedSource = 1 },
+            KeyboardAction("b", .control, AppText.localized("ブラウザー表示を個別に編集"), perform: editBrowserAppearance),
+            KeyboardAction("m", .control, AppText.localized("Markdownとしてコピー"), perform: copyMarkdown)
+        ]
+        if canSave { actions.append(KeyboardAction("s", .control, AppText.localized("保存")) { save() }) }
+        if !noteTypeKindIsCloze { actions.append(KeyboardAction("o", .control, AppText.localized("生成するカードのデッキ")) { choosingDeck = true }) }
+        return actions
+    }
+    private func copyMarkdown() {
+        let config = template["config"] as? [String: Any] ?? [:]
+        let css = (schema["config"] as? [String: Any])?["css"] as? String ?? ""
+        UIPasteboard.general.string = "## Front\n```html\n" + (config["qFormat"] as? String ?? "") + "\n```\n## Back\n```html\n" + (config["aFormat"] as? String ?? "") + "\n```\n## Styling\n```css\n" + css + "\n```"
+    }
+    private func editBrowserAppearance() {
+        draftQFormatBrowser = text("qFormatBrowser").wrappedValue
+        draftAFormatBrowser = text("aFormatBrowser").wrappedValue
+        editingBrowserAppearance = true
     }
     private var form: some View {
+        ScrollViewReader { scroll in
+            sourceForm.onChange(of: requestedSource) { _, source in
+                guard let source else { return }
+                requestedSource = nil
+                editing.focus(source)
+                scroll.scrollTo(Self.sources[source], anchor: .center)
+            }
+        }
+    }
+    private var sourceForm: some View {
         Form {
             // Cloze cards are named by their number.
             if !noteTypeKindIsCloze { Section(AppText.localized("名前")) { TextField(AppText.localized("カード名"), text: text("name", config: false)) } }
-            Section(AppText.localized("表面のテンプレート")) { templateSource("qFormat", identifier: "template-front", minimumHeight: 200) }
-            Section(AppText.localized("裏面のテンプレート")) { templateSource("aFormat", identifier: "template-back", minimumHeight: 200) }
+            Section(AppText.localized("表面のテンプレート")) { templateSource("qFormat", identifier: "template-front", minimumHeight: 200).id("qFormat") }
+            Section(AppText.localized("裏面のテンプレート")) { templateSource("aFormat", identifier: "template-back", minimumHeight: 200).id("aFormat") }
             if !noteTypeKindIsCloze { // As upstream, cloze cards have no deck override.
             Section(AppText.localized("デッキの上書き")) {
                 Button { choosingDeck = true } label: {
@@ -56,11 +97,7 @@ struct NoteTemplateEditor: View {
                 templateSource("qFormatBrowser", identifier: "template-browser-front", minimumHeight: 100)
                 Text(AppText.localized("裏面")).font(.caption)
                 templateSource("aFormatBrowser", identifier: "template-browser-back", minimumHeight: 100)
-                Button(AppText.localized("ブラウザー表示を個別に編集")) {
-                    draftQFormatBrowser = text("qFormatBrowser").wrappedValue
-                    draftAFormatBrowser = text("aFormatBrowser").wrappedValue
-                    editingBrowserAppearance = true
-                }.accessibilityIdentifier("template-browser-appearance-open")
+                Button(AppText.localized("ブラウザー表示を個別に編集"), action: editBrowserAppearance).accessibilityIdentifier("template-browser-appearance-open")
             }
             Section {
                 Menu {
@@ -81,11 +118,7 @@ struct NoteTemplateEditor: View {
                 } label: {
                     Label(AppText.localized("フィールドを挿入"), systemImage: "text.badge.plus").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.accessibilityIdentifier("template-insert-field")
-                Button(AppText.localized("Markdownとしてコピー"), systemImage: "doc.on.doc") {
-                    let config = template["config"] as? [String: Any] ?? [:]
-                    let css = (schema["config"] as? [String: Any])?["css"] as? String ?? ""
-                    UIPasteboard.general.string = "## Front\n```html\n" + (config["qFormat"] as? String ?? "") + "\n```\n## Back\n```html\n" + (config["aFormat"] as? String ?? "") + "\n```\n## Styling\n```css\n" + css + "\n```"
-                }
+                Button(AppText.localized("Markdownとしてコピー"), systemImage: "doc.on.doc", action: copyMarkdown)
                 Button(AppText.localized("ブラウザー表示を既定に戻す")) { restoreBrowser = true }
                 Button(AppText.localized("プレビュー"), systemImage: "eye") { preview = true }.accessibilityIdentifier("template-preview")
                 Text(AppText.localized("{{フィールド名}}、{{FrontSide}}、{{cloze:フィールド名}}、{{type:フィールド名}} などのAnkiテンプレートを使えます。"))

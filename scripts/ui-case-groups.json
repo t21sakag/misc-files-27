@@ -271,6 +271,18 @@
   "SidePreviewFlowTests": [
     "testFieldIsInsertedAtTheCursorOfTheTemplate",
     "testTemplatePreviewBesideTheEditorFollowsChanges",
-    "testNotePreviewOpensBesideTheEditorAndFollowsTyping"
+    "testNotePreviewOpensBesideTheEditorAndFollowsTyping",
+    "testDividerChangesTheWidthAndKeepsIt"
+  ],
+  "KeyboardShortcutFlowTests": [
+    "testDeckListAndBrowserKeys",
+    "testLetterKeysStayTextWhileTyping",
+    "testNoteAndCardEditorKeys"
+  ],
+  "SystemEntryFlowTests": [
+    "testPastedPictureIsStoredAndTypingContinuesAfterIt",
+    "testPictureInTheVisualEditorIsStored",
+    "testPullingTheDeckListStartsASync",
+    "testHomeScreenMenuOpensTheBrowserAndTheEditor"
   ]
 }

@@ -1203,3 +1203,14 @@
 "フィルターデッキにはノートを追加できません。" = "Notes cannot be added to a filtered deck.";
 "ノートを追加できませんでした。" = "The note could not be added.";
 "編集画面の設定" = "Editor options";
+"保留のカードを検索" = "Search suspended cards";
+"マーク付きのノートを検索" = "Search marked notes";
+"保存してカードを編集" = "Save and edit cards";
+"カードを編集" = "Edit cards";
+"「%@」を編集" = "Edit “%@”";
+"書式を選択" = "Choose format";
+"分割の幅" = "Pane width";
+"選択中のデッキを学習" = "Study selected deck";
+"デッキを削除" = "Delete deck";
+"貼り付けるファイルが大きすぎます（5MBまで）。「ファイルから画像・音声を追加」から選んでください。" = "The pasted file is too large (5 MB at most). Choose it with “Add image or audio from Files” instead.";
+"学習を開始" = "Study";

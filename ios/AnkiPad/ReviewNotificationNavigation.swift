@@ -33,7 +33,13 @@ enum ReviewNotificationAction {
         AudioSessionCoordinator.shared.observeInterruptions()
         UNUserNotificationCenter.current().delegate = self
         ReviewNotificationAction.register()
+        QuickAction.register()
         return true
+    }
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        if connectingSceneSession.role == .windowApplication { configuration.delegateClass = QuickActionSceneDelegate.self }
+        return configuration
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let content = response.notification.request.content
