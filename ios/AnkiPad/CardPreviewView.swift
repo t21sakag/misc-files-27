@@ -65,6 +65,7 @@ struct CardPreviewView: View {
     @State private var keepAnswer = false
     /// Returning from an editor must not replay the audio.
     @State private var keepQuiet = false
+    @State private var stateBeforeEditing: String?
     @State private var sliderPosition: Double?
     @State private var audio = CardAudio()
     @State private var visible = true
@@ -154,20 +155,16 @@ struct CardPreviewView: View {
                 }
             }
             .sheet(isPresented: $listingVoices) { SpeechVoiceListView(model: model) }
-            .sheet(item: $tagRequest, onDismiss: { keepAnswer = answer; keepQuiet = true; revision += 1 }) { ReviewCardActionsView(model: model, request: $0) }
-            .sheet(item: $editor, onDismiss: { keepAnswer = answer; keepQuiet = true; revision += 1 }) { NoteEditorView(model: model, request: $0) }
+            .sheet(item: $tagRequest, onDismiss: { reloadIfEdited() }) { ReviewCardActionsView(model: model, request: $0) }
+            .sheet(item: $editor, onDismiss: { reloadIfEdited() }) { NoteEditorView(model: model, request: $0) }
             .task(id: "\(index)-\(revision)") { await load() }
             .onAppear { visible = true }
             .onDisappear { visible = false; stopScriptAudio(); audio.stop() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { stopScriptAudio(); audio.stop() }
             }
-            .onChange(of: tagRequest?.id) { _, id in
-                if id != nil { stopScriptAudio(); audio.stop() }
-            }
-            .onChange(of: editor?.id) { _, id in
-                if id != nil { stopScriptAudio(); audio.stop() }
-            }
+            .onChange(of: tagRequest?.id) { _, id in if id != nil { editingStarted() } }
+            .onChange(of: editor?.id) { _, id in if id != nil { editingStarted() } }
             .alert(AppText.localized("処理できませんでした"), isPresented: Binding(get: { error != nil && card != nil }, set: { if !$0 { error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
@@ -409,6 +406,19 @@ struct CardPreviewView: View {
         answer = false
         audio.stop()
         if let card, card.options.autoplay { audio.play(card.rendering.questionAV, media: model.engine.media) }
+    }
+    private func editingStarted() {
+        stopScriptAudio(); audio.stop()
+        stateBeforeEditing = nil
+        Task { stateBeforeEditing = try? await model.engine.localSyncState().modification }
+    }
+    /// Leaving an editor without a change keeps the card as it is, with a half-typed answer.
+    private func reloadIfEdited() {
+        let before = stateBeforeEditing
+        Task {
+            if let before, before == (try? await model.engine.localSyncState().modification) { return }
+            keepAnswer = answer; keepQuiet = true; revision += 1
+        }
     }
     private func load() async {
         guard request.ids.indices.contains(index) else { return }

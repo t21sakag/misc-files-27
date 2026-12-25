@@ -12,10 +12,14 @@ final class SystemEntryFlowTests: TypographyTestSupport {
         _ = waitForTestControl(app.buttons.matching(identifier: "add-note"), in: app)
         return app
     }
-    /// The keyboard's paste button is only enabled if the field takes what was copied.
-    /// A synthesized Command-V right after typing never reached the app (51827622739).
-    private func pasteFromKeyboard(_ app: XCUIApplication) {
-        tapTestControl(app.buttons.matching(identifier: "assistantPaste:forEvent:"), in: app, keyboard: .keep)
+    /// Through the menu of a long press behind the text. The keyboard's own paste button was missing in one field
+    /// and opened a system introduction in the other (51843900625); a synthesized Command-V never arrived (51827622739).
+    private func pasteFromMenu(behindTextIn field: XCUIElement, app: XCUIApplication) {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 1.2)
+        let title = NSPredicate(format: "label MATCHES %@ AND identifier != %@", ControlLabelMatch.pattern(["ペースト", "貼り付け", "Paste"]), "assistantPaste:forEvent:")
+        let items = app.menuItems.matching(title), buttons = app.buttons.matching(title)
+        requireTestCondition("The menu of the text offers to paste", in: app) { items.count + buttons.count == 1 }
+        tapTestControl(items.count == 1 ? items : buttons, in: app, keyboard: .keep)
     }
     private func showsStoredPicture(_ html: String) -> Bool {
         html.range(of: "<img src=\"[^\":]+\\.png\"", options: .regularExpression) != nil
@@ -27,7 +31,7 @@ final class SystemEntryFlowTests: TypographyTestSupport {
         let fields = app.textViews.matching(identifier: "note-field-0")
         guard let field = typeInEmptyTestField(fields, text: "before", in: app, form: app.collectionViews["note-form"]) else { return }
         func value() -> String { fields.count == 1 ? fields.element.value as? String ?? "" : "" }
-        pasteFromKeyboard(app)
+        pasteFromMenu(behindTextIn: field, app: app)
         requireTestCondition("The picture is stored and shown as a tag", in: app) { value().hasPrefix("before<img") && self.showsStoredPicture(value()) }
         field.typeText("after")
         requireTestCondition("Typing continues behind the picture", in: app) { value().hasPrefix("before<img") && value().hasSuffix(">after") }
@@ -48,7 +52,7 @@ final class SystemEntryFlowTests: TypographyTestSupport {
         guard let visual = waitForTestControl(roots, in: app, purpose: .observation) else { return }
         guard let field = tapTestControl(visual.textViews.matching(NSPredicate(format: "label == %@", "note-field-0")), in: app) else { return }
         field.typeText("before")
-        pasteFromKeyboard(app)
+        pasteFromMenu(behindTextIn: field, app: app)
         requireTestCondition("The page shows the picture", in: app) { visual.images.count == 1 }
         capture("Pasted picture in the visual editor", in: app)
         switchEditor()

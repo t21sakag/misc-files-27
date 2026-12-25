@@ -19,6 +19,13 @@ with tempfile.TemporaryDirectory() as directory:
     engine.call('SearchService.SetActiveBrowserColumns', {'vals': ['noteFld', 'template', 'cardDue', 'deck']})
     row = engine.call('SearchService.BrowserRowForId', {'val': ids[0]})
     assert len(row['cells']) == 4 and row['cells'][0]['text'] == 'Browser 000', row
+    # The column picker shows a sample of every column and then puts the chosen ones back.
+    keys = [c['key'] for c in columns]
+    engine.call('SearchService.SetActiveBrowserColumns', {'vals': keys})
+    sample = dict(zip(keys, engine.call('SearchService.BrowserRowForId', {'val': ids[0]})['cells'], strict=True))
+    assert sample['noteFld']['text'] == 'Browser 000' and sample['deck']['text'] and sample['noteCrt']['text'], sample
+    engine.call('SearchService.SetActiveBrowserColumns', {'vals': ['noteFld', 'template', 'cardDue', 'deck']})
+    assert engine.call('SearchService.BrowserRowForId', {'val': ids[0]}) == row
     # Resolve all selected cards, including the 50 not loaded in the first UI page.
     resolved = engine.call('SearchService.SearchNotes', {'search': 'cid:' + ','.join(ids)})['ids']
     assert set(resolved) == set(note_ids)
@@ -27,6 +34,9 @@ with tempfile.TemporaryDirectory() as directory:
     value = engine.call('ConfigService.GetConfigJson', {'val': 'savedFilters'})['json']
     assert json.loads(base64.b64decode(value)) == saved
     engine.call('ConfigService.SetConfigBool', {'key': 'BROWSER_TABLE_SHOW_NOTES_MODE', 'value': True})
+    for note in note_ids[:1]:
+        engine.call('SearchService.SetActiveBrowserColumns', {'vals': keys})
+        assert len(engine.call('SearchService.BrowserRowForId', {'val': note})['cells']) == len(keys)
     engine.call('SearchService.SetActiveBrowserColumns', {'vals': ['noteFld', 'note', 'template', 'noteTags']})
     notes = engine.call('SearchService.SearchNotes', {'search': '"Browser 000"'})['ids']
     row = engine.call('SearchService.BrowserRowForId', {'val': notes[0]})

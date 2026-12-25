@@ -289,5 +289,8 @@
   "CollectionRecoveryFlowTests": [
     "testDamagedCollectionIsRestoredFromItsBackup",
     "testBackupIsSuggestedOnceAndLeadsToTheExport"
+  ],
+  "CardGestureFlowTests": [
+    "testDoubleTapAndTwoFingerTapRunTheirActions"
   ]
 }

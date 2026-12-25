@@ -35,7 +35,6 @@ struct NoteTemplateEditor: View {
     @State private var insertingField = false
     @State private var requestedName = false
     @FocusState private var namingCard: Bool
-    @Environment(\.dismiss) private var dismiss
     private var templates: [[String: Any]] { schema["templates"] as? [[String: Any]] ?? [] }
     private var fieldNames: [String] { (schema["fields"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String } }
     /// Empty for the moment between removing this card and leaving its page.
@@ -50,6 +49,8 @@ struct NoteTemplateEditor: View {
             InlineTemplatePreview(model: model, schema: schema, ordinal: ordinal)
         }
         .studyThemeSurface().navigationTitle(AppText.localized("カードテンプレート"))
+        // A large title does not follow one of two panes: the text moved under it.
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Toggle(isOn: $sidePreview) { Label(AppText.localized("編集欄の横にプレビューを表示"), systemImage: "rectangle.split.2x1") }
@@ -69,7 +70,7 @@ struct NoteTemplateEditor: View {
             KeyboardAction("2", .control, AppText.localized("裏面のテンプレート")) { requestedSource = 1 },
             KeyboardAction("b", .control, AppText.localized("ブラウザー表示を個別に編集"), perform: editBrowserAppearance),
             KeyboardAction("m", .control, AppText.localized("Markdownとしてコピー"), perform: copyMarkdown),
-            KeyboardAction("3", .control, AppText.localized("スタイル（CSS）")) { dismiss(); self.actions.editStyling() },
+            KeyboardAction("3", .control, AppText.localized("スタイル（CSS）")) { self.actions.editStyling() },
             KeyboardAction("i", .control, AppText.localized("フィールドを挿入")) { insertingField = true },
             KeyboardAction("d", .control, AppText.localized("カードテンプレートを削除"), perform: self.actions.removeCard)
         ]
@@ -105,7 +106,6 @@ struct NoteTemplateEditor: View {
                 scroll.scrollTo("name", anchor: .center)
                 Task { namingCard = true }
             }
-            .onChange(of: templates.count) { before, after in if after < before { dismiss() } }
         }
     }
     private var sourceForm: some View {
@@ -241,6 +241,13 @@ struct NoteTemplateEditor: View {
     }
 }
 
+/// Reads `dismiss` on its own, as the preview is also a part of the page of a card.
+private struct PreviewCloseButton: View {
+    let closing: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View { Button(AppText.localized("閉じる")) { closing(); dismiss() } }
+}
+
 struct NoteTemplatePreviewView: View {
     @ObservedObject var model: StudyModel
     let typeID: String
@@ -250,7 +257,6 @@ struct NoteTemplatePreviewView: View {
     /// Changes whenever `draft` should be drawn again.
     var revision = ""
     var embedded = false
-    @Environment(\.dismiss) private var dismiss
     @State private var rendered: TemplatePreview?
     @State private var answer = false
     @State private var error: String?
@@ -298,7 +304,7 @@ struct NoteTemplatePreviewView: View {
             NavigationStack {
                 previewContent
                     .studyThemeSurface().navigationTitle(AppText.localized("プレビュー"))
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(AppText.localized("閉じる")) { audio.stop(); dismiss() } } }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { PreviewCloseButton { audio.stop() } } }
             }
         }
     }

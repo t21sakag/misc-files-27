@@ -21,6 +21,7 @@ settings:
     INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: 'UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight'
     MARKETING_VERSION: '0.2.0'
     ANKIPAD_SOURCE_COMMIT: development
+    ANKIPAD_BUILD_DATE: ''
     CURRENT_PROJECT_VERSION: '2'
     STUDY_SHARED_GROUP: group.com.localtools.studyclient.shared
 targets:
@@ -31,6 +32,7 @@ targets:
       path: ../build/AnkiPad-Info.plist
       properties:
         AnkiPadSourceCommit: $(ANKIPAD_SOURCE_COMMIT)
+        AnkiPadBuildDate: $(ANKIPAD_BUILD_DATE)
         StudySharedGroup: $(STUDY_SHARED_GROUP)
         LSSupportsOpeningDocumentsInPlace: true
         CFBundleDocumentTypes:

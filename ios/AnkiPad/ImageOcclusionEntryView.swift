@@ -115,10 +115,10 @@ struct ImageOcclusionEntryView: View {
     }
     private func open(_ local: URL) async throws {
         try Task.checkCancellation()
-        try await engine.select(deckID)
-        try Task.checkCancellation()
         guard let path = local.path.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { throw EngineError(message: AppText.localized("画像のパスを作成できませんでした。")) }
-        let request = BackendPageRequest(path: "image-occlusion/" + path, title: AppText.localized("画像穴埋め"), sharedReceipt: sharedReceipt, importedFile: local)
+        // The engine adds the note to the selected deck; closing the page selects the earlier one again.
+        let previousDeck = try await engine.selectTemporarily(deckID)
+        let request = BackendPageRequest(path: "image-occlusion/" + path, title: AppText.localized("画像穴埋め"), sharedReceipt: sharedReceipt, importedFile: local, previousDeck: previousDeck)
         openedPage = request; page = request
     }
 }

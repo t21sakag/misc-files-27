@@ -49,8 +49,8 @@ extension Engine {
             backwards: try configValue(mode ? "browserNoteSortBackwards" : "sortBackwards") as? Bool ?? false,
             savedSearches: searches)
     }
+    /// The columns stay on this device: the collection's own value is what Anki on a computer shows.
     func saveBrowserConfiguration(_ config: BrowserConfiguration) throws {
-        try setConfigValue(config.notesMode ? "activeNoteCols" : "activeCols", value: config.columns)
         try setConfigValue(config.notesMode ? "noteSortType" : "sortType", value: config.sortColumn)
         try setConfigValue(config.notesMode ? "browserNoteSortBackwards" : "sortBackwards", value: config.backwards)
     }
@@ -105,6 +105,14 @@ extension Engine {
                 suspended: (card["queue"] as? Int ?? 0) == -1, flag: (card["flags"] as? Int ?? 0) & 7, cardIDs: cards,
                 metadata: Dictionary(zip(config.columns, cells), uniquingKeysWith: { first, _ in first }))
         }
+    }
+    /// What every column shows for one row, for choosing between them.
+    func browserColumnSamples(_ id: String, columns: [String], config: BrowserConfiguration) throws -> [String: String] {
+        _ = try call("SearchService.SetActiveBrowserColumns", ["vals": columns])
+        defer { _ = try? call("SearchService.SetActiveBrowserColumns", ["vals": config.columns]) }
+        let row = try call("SearchService.BrowserRowForId", ["val": id])
+        let cells = (row["cells"] as? [[String: Any]] ?? []).map { BrowserMediaText.display($0["text"] as? String ?? "", showMediaFilenames: false) }
+        return Dictionary(zip(columns, cells), uniquingKeysWith: { first, _ in first })
     }
     func cardIDsForNotes(_ ids: [String]) throws -> [String] {
         try ids.flatMap { try call("NotesService.CardsOfNote", ["nid": $0])["cids"] as? [String] ?? [] }

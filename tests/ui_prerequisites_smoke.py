@@ -8,6 +8,24 @@ import tempfile
 import zipfile
 
 root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/'scripts'))
+import ui_fixtures
+# Every case which needs a file gets it, whatever suite it runs in.
+groups=json.loads((root/'scripts/ui-case-groups.json').read_text())
+cases=['-only-testing:AnkiPadUITests/'+name+'/'+method for name,methods in groups.items() for method in methods]
+assert all(ui_fixtures.required([]).values()) and all(ui_fixtures.required(cases).values()) and not any(ui_fixtures.required(['-only-testing:AnkiPadUITests/LibraryFlowTests/x']).values())
+for name in ui_fixtures.FIELD_CLASSES+('BrowserForgetFlowTests',): assert name in groups, name
+for case in ui_fixtures.PREVIEW_CASES: assert any(line.endswith(case) for line in cases), case
+with tempfile.TemporaryDirectory() as directory:
+    previous=Path.cwd(); os.chdir(directory)
+    try:
+        def made(line): return [Path(command[1]).name if command[0]==sys.executable else command[0] for command in ui_fixtures.commands(ui_fixtures.required([line]),'engine')]
+        assert made('/BrowserSearchHistoryFlowTests/x')==['swiftc','browser_field_search_engine_smoke.py']
+        assert made('/BrowserForgetFlowTests/x')==['browser_forget_fixture.py'] and made('/LibraryFlowTests/x')==[]
+        ui_fixtures.FOLDER.mkdir(parents=True)
+        for name in ['field-search.apkg','field-search.json']: (ui_fixtures.FOLDER/name).write_text('x')
+        assert made('/BrowserSearchHistoryFlowTests/x')==[]
+    finally: os.chdir(previous)
 with tempfile.TemporaryDirectory() as directory:
     base=Path(directory);(base/'build').mkdir();tools=base/'tools';tools.mkdir()
     fake=tools/'xcrun';fake.write_text('#!/bin/sh\nexit 0\n');fake.chmod(0o755)

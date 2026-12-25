@@ -65,6 +65,8 @@ struct ReviewerWebView: UIViewRepresentable {
     var scriptDialogChanged: ((Bool) -> Void)? = nil
     var swipeHandler: ((Double, Double) -> Void)? = nil
     var tapHandler: ((Double, Double) -> Void)? = nil
+    var gestureBound: (ReviewCardGesture) -> Bool = { _ in false }
+    var gestureHandler: ((ReviewCardGesture) -> Void)? = nil
     var openSpeechVoices: (() -> Void)? = nil
     private func applyInspectable(_ view: WKWebView) {
         if #available(iOS 16.4, *) {
@@ -107,6 +109,15 @@ struct ReviewerWebView: UIViewRepresentable {
         pan.delegate = context.coordinator
         context.coordinator.reviewPan = pan
         view.addGestureRecognizer(pan)
+        for gesture in ReviewCardGesture.allCases where gesture.fingers > 0 {
+            let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.cardTapped(_:)))
+            tap.name = gesture.rawValue
+            tap.numberOfTapsRequired = gesture == .doubleTap ? 2 : 1
+            tap.numberOfTouchesRequired = gesture.fingers
+            tap.cancelsTouchesInView = false
+            tap.delegate = context.coordinator
+            view.addGestureRecognizer(tap)
+        }
         context.coordinator.webView = view
         view.isOpaque = false
         view.backgroundColor = .systemBackground
@@ -118,6 +129,8 @@ struct ReviewerWebView: UIViewRepresentable {
         view.pageZoom = reviewZoom
         context.coordinator.swipeHandler = swipeHandler
         context.coordinator.tapHandler = tapHandler
+        context.coordinator.gestureBound = gestureBound
+        context.coordinator.gestureHandler = gestureHandler
         context.coordinator.openSpeechVoices = openSpeechVoices
         context.coordinator.dialogs.presentedChanged = scriptDialogChanged
         context.coordinator.playTag = playTag
@@ -232,6 +245,7 @@ struct ReviewerWebView: UIViewRepresentable {
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.stopLoading()
         coordinator.tapHandler = nil
+        coordinator.gestureHandler = nil
         view.configuration.userContentController.removeScriptMessageHandler(forName: "reviewTap")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "typedAnswer")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "reveal")
@@ -302,17 +316,24 @@ struct ReviewerWebView: UIViewRepresentable {
     }()
     static let reviewTapScript = #"""
     (()=>{
-      let pending;
+      let pending,quietUntil=0;
+      const controls='a,button,input,select,textarea,label,summary,[contenteditable],[role="button"],[role="tab"],[role="switch"],[data-study-layout-control],audio,video,iframe,canvas';
+      window.__ankiPadCardGesture=(x,y,twice)=>{
+        const target=document.elementFromPoint(x*innerWidth,y*innerHeight);
+        if(target?.closest(controls)||!twice&&!(getSelection()?.isCollapsed??true))return false;
+        if(twice){clearTimeout(pending);quietUntil=performance.now()+700;getSelection()?.removeAllRanges();}
+        return true;
+      };
       document.addEventListener('pointerdown',()=>{clearTimeout(pending);window.__ankiPadInnerScroll=false;},true);
       document.addEventListener('scroll',event=>{if(event.target!==document)window.__ankiPadInnerScroll=true;},true);
       document.addEventListener('click',event=>{
         clearTimeout(pending);
         if(!event.isTrusted||event.defaultPrevented||event.detail!==1||event.button!==0)return;
-        if(event.composedPath().some(node=>node instanceof Element&&node.matches('a,button,input,select,textarea,label,summary,[contenteditable],[role="button"],[role="tab"],[role="switch"],[data-study-layout-control],audio,video,iframe,canvas')))return;
+        if(event.composedPath().some(node=>node instanceof Element&&node.matches(controls)))return;
         if(!getSelection()?.isCollapsed)return;
         const x=event.clientX/innerWidth,y=event.clientY/innerHeight,token=window.__ankiPadTapToken;
         pending=setTimeout(()=>{
-          if(!getSelection()?.isCollapsed||token!==window.__ankiPadTapToken)return;
+          if(!getSelection()?.isCollapsed||token!==window.__ankiPadTapToken||performance.now()<quietUntil)return;
           window.webkit.messageHandlers.reviewTap.postMessage({x,y,token});
         },400);
       });
@@ -326,6 +347,17 @@ struct ReviewerWebView: UIViewRepresentable {
         weak var reviewPan: UIPanGestureRecognizer?
         var swipeHandler: ((Double, Double) -> Void)?
         var tapHandler: ((Double, Double) -> Void)?
+        var gestureBound: (ReviewCardGesture) -> Bool = { _ in false }
+        var gestureHandler: ((ReviewCardGesture) -> Void)?
+        /// Links and controls keep their taps. A double tap replaces the two single ones and the word it selects.
+        @objc func cardTapped(_ recognizer: UITapGestureRecognizer) {
+            guard let webView, let gesture = recognizer.name.flatMap(ReviewCardGesture.init(rawValue:)), webView.bounds.width > 0, webView.bounds.height > 0 else { return }
+            let point = recognizer.location(in: webView)
+            let place = "\(point.x / webView.bounds.width),\(point.y / webView.bounds.height),\(gesture == .doubleTap)"
+            webView.evaluateJavaScript("window.__ankiPadCardGesture?.(\(place))??false") { [weak self] result, _ in
+                if result as? Bool == true { self?.gestureHandler?(gesture) }
+            }
+        }
         var openSpeechVoices: (() -> Void)?
         var tapToken = ""
         private var panStart: (offset: CGPoint, time: TimeInterval)?
@@ -357,10 +389,12 @@ struct ReviewerWebView: UIViewRepresentable {
             }
         }
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            gestureRecognizer !== reviewPan || swipeHandler != nil
+            if let gesture = gestureRecognizer.name.flatMap(ReviewCardGesture.init(rawValue:)) { return gestureHandler != nil && gestureBound(gesture) }
+            return gestureRecognizer !== reviewPan || swipeHandler != nil
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
             gestureRecognizer === reviewPan || otherGestureRecognizer === reviewPan
+                || [gestureRecognizer, otherGestureRecognizer].contains { $0.name.flatMap(ReviewCardGesture.init(rawValue:)) != nil }
         }
         let dialogs = CardScriptDialogs()
         var cardAPI: ((String, [String: Any]) async throws -> String)?

@@ -571,6 +571,15 @@ struct StudyCongratsInfo: Equatable {
     }
     #endif
     func refreshAfterEditing() { run { try await self.reloadAfterEditing() } }
+    /// The next card comes from the selected deck, so an open study screen needs its own deck back first.
+    func refreshAfterEditing(returningTo deck: String?) {
+        guard let deck else { refreshAfterEditing(); return }
+        let engine = engine
+        Task {
+            do { try await engine.select(deck) } catch { self.error = error.localizedDescription }
+            refreshAfterEditing()
+        }
+    }
     /// For use inside `run`, whose busy state rejects a nested `refreshAfterEditing`.
     func reloadAfterEditing() async throws {
         decks = try await engine.decks()

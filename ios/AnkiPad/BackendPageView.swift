@@ -9,6 +9,8 @@ struct BackendPageRequest: Identifiable {
     var sharedReceipt: SharedInboxReceipt?
     /// A private copy which this page owns, in a folder of its own.
     var importedFile: URL?
+    /// The deck which was selected before this page needed another one.
+    var previousDeck: String?
     static func importing(_ file: URL, sharedReceipt: SharedInboxReceipt? = nil) -> BackendPageRequest {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "/")
@@ -102,7 +104,7 @@ struct BackendPageView: View {
     }
     private func finish() {
         if let onClose { onClose() } else { dismiss() }
-        model.refreshAfterEditing()
+        model.refreshAfterEditing(returningTo: request.previousDeck)
     }
 }
 

@@ -163,6 +163,10 @@ struct AppAboutView: View {
     private var commit: String {
         Bundle.main.infoDictionary?["AnkiPadSourceCommit"] as? String ?? "development"
     }
+    /// Only a distributed build carries its date.
+    private var buildDate: String? {
+        (Bundle.main.infoDictionary?["AnkiPadBuildDate"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
     private var osVersion: String {
         UIDevice.current.systemName + " " + UIDevice.current.systemVersion
     }
@@ -170,6 +174,7 @@ struct AppAboutView: View {
         [
             "AnkiPad: \(version) (\(build))",
             "Source commit: \(commit)",
+            "Built: \(buildDate ?? "-")",
             "Baseline: AnkiDroid v2.26.0alpha7",
             "Anki backend: \(backendVersion)",
             "FSRS: \(fsrsVersion)",
@@ -182,6 +187,9 @@ struct AppAboutView: View {
             Section(AppText.localized("バージョン情報")) {
                 LabeledContent(AppText.localized("バージョン"), value: "\(version) (\(build))")
                     .accessibilityIdentifier("about-version")
+                if let buildDate {
+                    LabeledContent(AppText.localized("ビルド日"), value: buildDate).accessibilityIdentifier("about-build-date")
+                }
                 LabeledContent(AppText.localized("ソースコミット"), value: commit)
                     .accessibilityIdentifier("about-commit")
                 LabeledContent(AppText.localized("対応ベースライン"), value: "AnkiDroid v2.26.0alpha7")

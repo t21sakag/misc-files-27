@@ -147,3 +147,113 @@ struct FindNotesAction: AppIntent {
         return .result(value: notes)
     }
 }
+
+struct UpdateNoteAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Update note", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Replaces the first fields of a note, its tags, or both. What is left out stays as it is.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Note", table: "ShortcutActions")) var note: CollectionNoteEntity
+    @Parameter(title: LocalizedStringResource("Fields in order", table: "ShortcutActions")) var fields: [String]?
+    @Parameter(title: LocalizedStringResource("Tags separated by spaces", table: "ShortcutActions")) var tags: String?
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<CollectionNoteEntity> {
+        let model = StudyModel.shared
+        let (reference, contents) = (note.id, fields)
+        let words = tags.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
+        let updated = try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile) else { throw EngineError(message: AppText.localized("ノートがありません。")) }
+            let stored = try await engine.updateShortcutNote(id, fields: contents, tags: words)
+            if model.card?.noteID == id { try? await model.reloadAfterEditing() }
+            return CollectionNoteEntity(stored, profileID: profile)
+        }
+        return .result(value: updated)
+    }
+}
+
+struct CollectionCardEntity: AppEntity {
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: LocalizedStringResource("Card", table: "ShortcutActions"))
+    static var defaultQuery = CollectionCardQuery()
+    let id: String
+    @Property(title: LocalizedStringResource("Question", table: "ShortcutActions")) var question: String
+    @Property(title: LocalizedStringResource("Answer", table: "ShortcutActions")) var answer: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(question)") }
+    init(_ card: ShortcutCard, profileID: String) {
+        id = WidgetDeckReference(profileID: profileID, deckID: card.id).identifier
+        question = card.question; answer = card.answer
+    }
+}
+struct CollectionCardQuery: EntityQuery {
+    @MainActor func entities(for identifiers: [String]) async throws -> [CollectionCardEntity] {
+        try await StudyModel.shared.performShortcut { engine, profile in
+            var cards: [CollectionCardEntity] = []
+            for reference in identifiers.compactMap({ WidgetDeckReference(identifier: $0) }) where reference.profileID == profile {
+                cards.append(CollectionCardEntity(try await engine.shortcutCard(reference.deckID), profileID: profile))
+            }
+            return cards
+        }
+    }
+}
+
+struct NextCardAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Get next card", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Returns the card to study next, or nothing when today's cards are finished.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Deck", table: "ShortcutActions")) var deck: CollectionDeckEntity?
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<CollectionCardEntity?> {
+        let reference = deck?.id
+        let card = try await StudyModel.shared.performShortcut { engine, profile in
+            try await engine.nextShortcutCard(deckID: StudyModel.shortcutNumber(reference, profileID: profile)).map { CollectionCardEntity($0, profileID: profile) }
+        }
+        return .result(value: card)
+    }
+}
+
+enum CardAnswerOption: String, AppEnum {
+    case again, hard, good, easy, bury, suspend
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: LocalizedStringResource("Card answer", table: "ShortcutActions"))
+    static var caseDisplayRepresentations: [CardAnswerOption: DisplayRepresentation] = [
+        .again: DisplayRepresentation(title: LocalizedStringResource("Again", table: "ShortcutActions")),
+        .hard: DisplayRepresentation(title: LocalizedStringResource("Hard", table: "ShortcutActions")),
+        .good: DisplayRepresentation(title: LocalizedStringResource("Good", table: "ShortcutActions")),
+        .easy: DisplayRepresentation(title: LocalizedStringResource("Easy", table: "ShortcutActions")),
+        .bury: DisplayRepresentation(title: LocalizedStringResource("Bury until tomorrow", table: "ShortcutActions")),
+        .suspend: DisplayRepresentation(title: LocalizedStringResource("Suspend", table: "ShortcutActions"))
+    ]
+}
+
+struct AnswerCardAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Answer card", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Records an answer for a card, buries it, or suspends it.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Card", table: "ShortcutActions")) var card: CollectionCardEntity
+    @Parameter(title: LocalizedStringResource("Card answer", table: "ShortcutActions")) var choice: CardAnswerOption
+    @Parameter(title: LocalizedStringResource("Seconds spent", table: "ShortcutActions"), default: 0, inclusiveRange: (0, 60)) var seconds: Int
+    @MainActor func perform() async throws -> some IntentResult {
+        let model = StudyModel.shared
+        let (reference, answer, time) = (card.id, choice.rawValue, seconds)
+        try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile), let value = ShortcutCardChoice(rawValue: answer) else {
+                throw EngineError(message: AppText.localized("カードがありません。"))
+            }
+            try await engine.answerShortcutCard(id, value, seconds: time)
+            // An open study screen must not answer the same state again.
+            try? await model.reloadAfterEditing()
+        }
+        return .result()
+    }
+}
+
+struct AddMediaAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Add media file", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Stores an image or a sound and returns the name to use in a field.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("File", table: "ShortcutActions")) var file: IntentFile
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let (name, data) = (file.filename, file.data)
+        let stored = try await StudyModel.shared.performShortcut { engine, _ in try await engine.addShortcutMedia(name: name, data: data) }
+        return .result(value: stored)
+    }
+}

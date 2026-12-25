@@ -44,6 +44,16 @@ extension KeyboardAction {
         return command
     }
     @MainActor func matches(_ command: UIKeyCommand) -> Bool { command.input == String(key.character) && command.modifierFlags == flags }
+    /// Control-Return arrives at the field, but iPadOS runs no command for it (51843890248). The key itself is heard as well.
+    @MainActor static func pressed(_ presses: Set<UIPress>, in shortcuts: [KeyboardAction]) -> KeyboardAction? {
+        guard let key = presses.compactMap(\.key).first else { return nil }
+        #if DEBUG
+        KeyCommandTrace.pressed(key)
+        #endif
+        guard key.keyCode == .keyboardReturnOrEnter || key.keyCode == .keypadEnter else { return nil }
+        let held = key.modifierFlags.intersection([.control, .shift, .alternate, .command])
+        return shortcuts.first { $0.key == .return && $0.flags == held }
+    }
     @MainActor func run(from source: String) {
         #if DEBUG
         KeyCommandTrace.performed(self, from: source)
@@ -63,6 +73,9 @@ final class KeyCommandHostView: UIView {
     override var canBecomeFirstResponder: Bool { true }
     override var keyCommands: [UIKeyCommand]? { shortcuts.map { $0.priorityCommand(#selector(performShortcut(_:))) } }
     @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.run(from: "page") }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if let action = KeyboardAction.pressed(presses, in: shortcuts) { action.run(from: "page press") } else { super.pressesBegan(presses, with: event) }
+    }
     override func didMoveToWindow() {
         super.didMoveToWindow()
         waiting?.cancel()

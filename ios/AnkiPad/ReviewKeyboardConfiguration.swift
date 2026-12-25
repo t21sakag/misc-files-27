@@ -92,6 +92,40 @@ enum NamedReviewKey: String, Codable, CaseIterable, Identifiable {
     }
     #endif
 }
+/// The side of the card on which an added key works.
+enum ReviewKeySide: String, Codable, CaseIterable, Identifiable {
+    case both, question, answer
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .both: AppText.localized("両面"); case .question: AppText.localized("表面のみ"); case .answer: AppText.localized("裏面のみ")
+        }
+    }
+    func covers(revealed: Bool) -> Bool { self == .both || (self == .answer) == revealed }
+}
+/// One shortcut can be used once per screen, so what it does on each side is collected first.
+/// Added keys come before the fixed ones, and only on the sides they cover.
+struct SidedAction<Shortcut: Hashable, Action> {
+    let id: String
+    let shortcut: Shortcut
+    let worksWhileTyping: Bool
+    private(set) var question: Action?
+    private(set) var answer: Action?
+    func action(revealed: Bool) -> Action? { revealed ? answer : question }
+    static func collect(_ entries: [(id: String, shortcut: Shortcut, side: ReviewKeySide, action: Action, typing: Bool)]) -> [Self] {
+        var order: [Shortcut] = [], result: [Shortcut: Self] = [:]
+        for entry in entries {
+            if result[entry.shortcut] == nil {
+                order.append(entry.shortcut)
+                result[entry.shortcut] = Self(id: entry.id, shortcut: entry.shortcut, worksWhileTyping: entry.typing)
+            }
+            if entry.side.covers(revealed: false), result[entry.shortcut]?.question == nil { result[entry.shortcut]?.question = entry.action }
+            if entry.side.covers(revealed: true), result[entry.shortcut]?.answer == nil { result[entry.shortcut]?.answer = entry.action }
+        }
+        return order.compactMap { result[$0] }
+    }
+    private init(id: String, shortcut: Shortcut, worksWhileTyping: Bool) { self.id = id; self.shortcut = shortcut; self.worksWhileTyping = worksWhileTyping }
+}
 /// A key which is not in the fixed list, entered in settings.
 struct CustomReviewKey<Action: Codable & Equatable>: Codable, Equatable, Identifiable {
     var id = UUID()
@@ -103,6 +137,8 @@ struct CustomReviewKey<Action: Codable & Equatable>: Codable, Equatable, Identif
     var shift = false
     var command = false
     var action: Action
+    /// Absent for both sides, and in settings saved by earlier builds.
+    var side: ReviewKeySide?
     var isValid: Bool { named != nil || character.count == 1 && !character.unicodeScalars.contains { CharacterSet.whitespacesAndNewlines.contains($0) } }
     var title: String {
         (control ? "Ctrl＋" : "") + (option ? "Option＋" : "") + (shift ? "Shift＋" : "") + (command ? "Command＋" : "") + (named?.title ?? character.uppercased())
@@ -124,24 +160,19 @@ struct ReviewKeyboardConfiguration: Codable, Equatable {
     /// Optional so that configurations saved by earlier builds still decode.
     var custom: [CustomReviewKey<ReviewGestureAction>]?
     #if os(iOS) || ANKIPAD_PARSE_UI
-    struct KeyBinding: Identifiable {
-        let id: String
-        let shortcut: KeyboardShortcut
-        let action: ReviewGestureAction
-        let worksWhileTyping: Bool
-    }
+    typealias KeyBinding = SidedAction<KeyboardShortcut, ReviewGestureAction>
     var bindings: [KeyBinding] {
-        let added = (custom ?? []).filter(\.isValid)
-        let taken = Set(added.map(\.shortcut))
-        var result = added.map { KeyBinding(id: $0.id.uuidString, shortcut: $0.shortcut, action: $0.action, worksWhileTyping: $0.worksWhileTyping) }
-        for key in ReviewKey.allCases where !taken.contains(key.shortcut) {
+        var entries = (custom ?? []).filter(\.isValid).map {
+            (id: $0.id.uuidString, shortcut: $0.shortcut, side: $0.side ?? .both, action: $0.action, typing: $0.worksWhileTyping)
+        }
+        for key in ReviewKey.allCases {
             let typing = key == .enter || key.rawValue.hasPrefix("control") || [.f5, .pageUp, .pageDown].contains(key)
-            result.append(KeyBinding(id: key.rawValue, shortcut: key.shortcut, action: action(for: key), worksWhileTyping: typing))
+            entries.append((id: key.rawValue, shortcut: key.shortcut, side: .both, action: action(for: key), typing: typing))
             if key.isShiftedSymbol {
-                result.append(KeyBinding(id: key.rawValue + "-shift", shortcut: KeyboardShortcut(key.shortcut.key, modifiers: .shift), action: action(for: key), worksWhileTyping: false))
+                entries.append((id: key.rawValue + "-shift", shortcut: KeyboardShortcut(key.shortcut.key, modifiers: .shift), side: .both, action: action(for: key), typing: false))
             }
         }
-        return result
+        return KeyBinding.collect(entries)
     }
     #endif
     func action(for key: ReviewKey) -> ReviewGestureAction { actions[key.rawValue] ?? key.defaultAction }
@@ -266,7 +297,7 @@ struct ReviewKeyboardSettingsView: View {
                 }
             }
             CustomReviewKeySection(title: AppText.localized("追加したキー"), keys: Binding(get: { configuration.custom ?? [] }, set: { configuration.custom = $0.isEmpty ? nil : $0 }),
-                                   actions: ReviewGestureAction.allCases, actionTitle: \.title, identifier: "review-custom-key")
+                                   actions: ReviewGestureAction.allCases, actionTitle: \.title, identifier: "review-custom-key", choosesSide: true)
             if let previewConfiguration {
                 Section(AppText.localized("プレビューのキー割り当て")) {
                     ForEach(PreviewKey.allCases) { key in
@@ -299,6 +330,7 @@ private struct CustomReviewKeySection<Action: Codable & Hashable & Identifiable>
     let actions: [Action]
     let actionTitle: KeyPath<Action, String>
     let identifier: String
+    var choosesSide = false
     var body: some View {
         Section(title) {
             ForEach($keys) { $key in
@@ -320,6 +352,11 @@ private struct CustomReviewKeySection<Action: Codable & Hashable & Identifiable>
                         Toggle("Shift", isOn: $key.shift)
                         Toggle("Command", isOn: $key.command)
                     }.toggleStyle(.button).buttonStyle(.borderless)
+                    if choosesSide {
+                        Picker(AppText.localized("カードの面"), selection: Binding(get: { key.side ?? .both }, set: { key.side = $0 == .both ? nil : $0 })) {
+                            ForEach(ReviewKeySide.allCases) { Text($0.title).tag($0) }
+                        }.pickerStyle(.segmented).accessibilityIdentifier(identifier + "-side")
+                    }
                 }
             }.onDelete { keys.remove(atOffsets: $0) }
             Button(AppText.localized("キーを追加"), systemImage: "plus") {

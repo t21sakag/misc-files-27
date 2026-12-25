@@ -35,10 +35,14 @@ actor Engine {
     private var activeSyncCall: UUID?
     var stickyFieldValues: [String: [String: String]] = [:]
     nonisolated let root: URL
+    private let usable: Bool
     nonisolated var media: URL { root.appendingPathComponent("collection.media", isDirectory: true) }
 
+    /// Without a root it only stands in until the profile is known. It must not open anything:
+    /// a second connection keeps the real one out ("Anki already open").
     init(root profileRoot: URL? = nil, preferredLanguages: [String]? = nil) {
         self.preferredLanguages = preferredLanguages ?? AppText.backendLanguages
+        usable = profileRoot != nil
         root = profileRoot ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AnkiPad", isDirectory: true)
     }
@@ -49,6 +53,7 @@ actor Engine {
     }
     private func start() throws {
         guard !opened else { return }
+        guard usable else { throw EngineError(message: AppText.localized("コレクションを準備しています。")) }
         try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
         if transport == nil { transport = try BackendTransport(preferredLanguages: preferredLanguages) }
         _ = try raw("CollectionService.OpenCollection", [

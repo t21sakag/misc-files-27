@@ -296,6 +296,7 @@ struct ReviewReminderSettingsView: View {
                 let next = changed.map(replacing) ?? configs.filter { $0.id != request.config.id }
                 try await ReviewReminderStore.save(next, profile: profile, engine: model.engine)
                 reload()
+                editing = nil
             }
         }
         .onAppear { reload() }
@@ -373,9 +374,8 @@ struct ReminderDiagnostic: Identifiable {
 private struct ReviewReminderForm: View {
     @ObservedObject var model: StudyModel
     let isNew: Bool
-    /// nil deletes the reminder.
+    /// nil deletes the reminder. Saving also closes this page, see `NoteTypeEditorView`.
     let save: (ReviewReminderConfiguration?) async throws -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var config: ReviewReminderConfiguration
     @State private var busy = false
     @State private var error: String?
@@ -483,7 +483,7 @@ private struct ReviewReminderForm: View {
         busy = true
         Task {
             defer { busy = false }
-            do { try await save(value); dismiss() }
+            do { try await save(value) }
             catch {
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("--uitest-reminders") {

@@ -17,6 +17,11 @@ import UIKit
         record()
         NSLog("keys.trace performed=%@%@ from=%@", String(action.modifiers.rawValue), "+" + String(action.key.character), source)
     }
+    /// Only keys held with Control: what is typed stays out of the log.
+    static func pressed(_ key: UIKey) {
+        guard UITestIsolation.namespace() != nil, key.modifierFlags.contains(.control) else { return }
+        NSLog("keys.trace pressed=%ld modifiers=%ld", key.keyCode.rawValue, key.modifierFlags.rawValue >> 16)
+    }
     private static func name(_ responder: UIResponder) -> String { String(NSStringFromClass(type(of: responder)).suffix(70)) }
     private static func keys(_ responder: UIResponder) -> String {
         (responder.keyCommands ?? []).prefix(40).map { String($0.modifierFlags.rawValue >> 16) + "+" + ($0.input ?? "") }.joined(separator: " ")

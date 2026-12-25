@@ -77,6 +77,41 @@ import Foundation
         precondition(restoredGamepad.action(for: .a) == .none)
         precondition(restoredGamepad.action(for: .leftTrigger) == .user9)
         precondition(restoredGamepad.action(for: .rightShoulder) == .replay)
+        precondition(restoredGamepad.action(for: .a, revealed: true) == .none && restoredGamepad.action(for: .leftTrigger, revealed: true) == .user9, "Without its own action the answer side follows the question")
+        gamepad.answer = [ReviewGamepadButton.a.rawValue: .good, ReviewGamepadButton.leftStickUp.rawValue: .easy]
+        let sidedPad = ReviewGamepadConfiguration.load(try JSONEncoder().encode(gamepad))
+        precondition(sidedPad.action(for: .a, revealed: false) == .none && sidedPad.action(for: .a, revealed: true) == .good)
+        precondition(sidedPad.action(for: .leftStickUp, revealed: false) == .none && sidedPad.action(for: .leftStickUp, revealed: true) == .easy)
+        precondition(Set(ReviewGamepadButton.allCases.map(\.title)).count == ReviewGamepadButton.allCases.count)
+        var stick = StickPress()
+        precondition([0.2, 0.7, 1, 0.5, 0.9, 0.2, 0.65].map { stick.pushed($0) } == [false, true, false, false, false, false, true])
+        // An added key may cover one side only; the fixed key keeps the other.
+        typealias Keys = SidedAction<String, ReviewGestureAction>
+        let sides = Keys.collect([("added", "1", .question, .hint, true), ("fixed", "1", .both, .again, false), ("space", " ", .both, .flipOrGood, false), ("late", " ", .answer, .easy, true)])
+        precondition(sides.map(\.shortcut) == ["1", " "] && sides[0].action(revealed: false) == .hint && sides[0].action(revealed: true) == .again)
+        precondition(sides[1].action(revealed: false) == .flipOrGood && sides[1].action(revealed: true) == .flipOrGood)
+        let half = Keys.collect([("added", "k", .answer, .mark, true)])
+        precondition(half[0].action(revealed: false) == nil && half[0].action(revealed: true) == .mark)
+        var sidedKey = function; sidedKey.side = .answer
+        keyboard.custom = [sidedKey]
+        let restoredSide = ReviewKeyboardConfiguration.load(try JSONEncoder().encode(keyboard)).custom?.first?.side
+        precondition(restoredSide == .answer)
+        var gestures = ReviewTouchConfiguration()
+        gestures.question[ReviewCardGesture.doubleTap.rawValue] = .undo
+        precondition(!gestures.uses(.doubleTap) && gestures.action(for: .doubleTap, revealed: false) == .none, "Off until touch actions are switched on")
+        gestures.enabled = true
+        let restoredGestures = ReviewTouchConfiguration.load(try JSONEncoder().encode(gestures))
+        precondition(restoredGestures.uses(.doubleTap) && !restoredGestures.uses(.shake))
+        precondition(restoredGestures.action(for: .doubleTap, revealed: false) == .undo && restoredGestures.action(for: .doubleTap, revealed: true) == .none)
+        var shaking = ShakeRecognizer()
+        func feed(_ strength: Double, from start: Double, seconds: Double) -> Int {
+            stride(from: start, to: start + seconds, by: 1.0 / 16).filter { shaking.shaken(metersPerSecondSquared: strength, at: $0) }.count
+        }
+        precondition(feed(9.8, from: 0, seconds: 5) == 0, "Lying still")
+        precondition(feed(25, from: 5, seconds: 0.2) == 0, "One knock")
+        precondition(feed(9.8, from: 5.2, seconds: 2) == 0)
+        precondition(feed(25, from: 8, seconds: 0.7) == 1, "One shake counts once")
+        precondition(feed(9.8, from: 8.7, seconds: 2) == 0 && feed(25, from: 11, seconds: 0.5) == 1)
         var touch = ReviewTouchConfiguration()
         touch.question["0"] = .showAnswer
         touch.answer["8"] = .good

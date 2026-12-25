@@ -5,6 +5,13 @@ struct ShortcutNote: Equatable {
     let fields: [String]
     let tags: [String]
 }
+struct ShortcutCard: Equatable {
+    let id: String
+    let noteID: String
+    let question: String
+    let answer: String
+}
+enum ShortcutCardChoice: String, CaseIterable { case again, hard, good, easy, bury, suspend }
 extension Engine {
     /// Adds without touching the editor's pinned field values.
     func addShortcutNote(typeID: String?, deckID: String?, fields: [String], tags: [String]) throws -> String {
@@ -40,5 +47,74 @@ extension Engine {
             let note = try call("NotesService.GetNote", ["nid": id])
             return ShortcutNote(id: id, fields: note["fields"] as? [String] ?? [], tags: note["tags"] as? [String] ?? [])
         }
+    }
+    /// Selects a deck for a while. Returns the deck to go back to, if that is another one.
+    func selectTemporarily(_ id: String) throws -> String? {
+        let current = try call("DecksService.GetCurrentDeck")["id"] as? String
+        guard current != id else { return nil }
+        // The engine would silently use the default deck instead of a missing one.
+        _ = try call("DecksService.GetDeck", ["did": id])
+        _ = try call("DecksService.SetCurrentDeck", ["did": id])
+        return current
+    }
+    /// Fields are replaced in order; the ones after them and unnamed tags stay.
+    func updateShortcutNote(_ id: String, fields: [String]?, tags: [String]?) throws -> ShortcutNote {
+        var note = try call("NotesService.GetNote", ["nid": id])
+        var contents = note["fields"] as? [String] ?? []
+        if let fields {
+            guard fields.count <= contents.count else {
+                throw EngineError(message: AppText.localized("フィールドの数が多すぎます。このノートタイプのフィールドは\(String(contents.count))個です。"))
+            }
+            contents.replaceSubrange(0..<fields.count, with: fields)
+        }
+        note["fields"] = contents
+        if let tags { note["tags"] = tags }
+        guard try call("NotesService.NoteFieldsCheck", note)["state"] as? String != "EMPTY" else {
+            throw EngineError(message: AppText.localized("最初のフィールドが空です。"))
+        }
+        _ = try call("NotesService.UpdateNotes", ["notes": [note]])
+        return ShortcutNote(id: id, fields: contents, tags: note["tags"] as? [String] ?? [])
+    }
+    /// The card studying this deck would show next. The selected deck stays as it was.
+    func nextShortcutCard(deckID: String?) throws -> ShortcutCard? {
+        let previous = try deckID.flatMap { try selectTemporarily($0) }
+        defer { if let previous { _ = try? call("DecksService.SetCurrentDeck", ["did": previous]) } }
+        let queue = try call("SchedulerService.GetQueuedCards", ["fetchLimit": 1])
+        guard let id = ((queue["cards"] as? [[String: Any]])?.first?["card"] as? [String: Any])?["id"] as? String else { return nil }
+        return try shortcutCard(id)
+    }
+    /// Both sides as plain text, the answer without the repeated question.
+    func shortcutCard(_ id: String) throws -> ShortcutCard {
+        let card = try call("CardsService.GetCard", ["cid": id])
+        let rendered = try call("CardRenderingService.RenderExistingCard", ["cardId": id])
+        func plain(_ key: String) throws -> String {
+            var html = (rendered[key] as? [[String: Any]] ?? []).map {
+                $0["text"] as? String ?? ($0["replacement"] as? [String: Any])?["currentText"] as? String ?? ""
+            }.joined()
+            if let line = html.range(of: #"<hr[^>]*\bid=["']?answer["']?[^>]*>"#, options: [.regularExpression, .caseInsensitive]) { html = String(html[line.upperBound...]) }
+            html = try call("CardRenderingService.StripAvTags", ["val": html])["val"] as? String ?? ""
+            return try call("CardRenderingService.HtmlToTextLine", ["text": html, "preserveMediaFilenames": false])["val"] as? String ?? ""
+        }
+        return ShortcutCard(id: id, noteID: card["noteId"] as? String ?? "0", question: try plain("questionNodes"), answer: try plain("answerNodes"))
+    }
+    func answerShortcutCard(_ id: String, _ choice: ShortcutCardChoice, seconds: Int) throws {
+        if choice == .bury || choice == .suspend {
+            _ = try call("SchedulerService.BuryOrSuspendCards", ["cardIds": [id], "mode": choice == .suspend ? "SUSPEND" : "BURY_USER"])
+            return
+        }
+        let states = try call("SchedulerService.GetSchedulingStates", ["cid": id])
+        guard let current = states["current"], let next = states[choice.rawValue], let rating = ShortcutCardChoice.allCases.firstIndex(of: choice) else {
+            throw EngineError(message: AppText.localized("学習状態を取得できません。"))
+        }
+        _ = try call("SchedulerService.AnswerCard", ["cardId": id, "currentState": current, "newState": next, "rating": rating,
+            "answeredAtMillis": String(Int64(Date().timeIntervalSince1970 * 1000)), "millisecondsTaken": max(0, seconds) * 1000])
+    }
+    /// Returns the name under which fields can refer to the file.
+    func addShortcutMedia(name: String, data: Data) throws -> String {
+        guard !data.isEmpty else { throw EngineError(message: AppText.localized("ファイルが空です。")) }
+        guard let stored = try call("MediaService.AddMediaFile", ["desiredName": name, "data": data.base64EncodedString()])["val"] as? String else {
+            throw EngineError(message: AppText.localized("メディアを追加できませんでした。"))
+        }
+        return stored
     }
 }

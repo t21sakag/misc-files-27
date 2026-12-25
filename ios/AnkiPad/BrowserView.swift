@@ -259,7 +259,7 @@ struct BrowserView: View {
         Menu {
             Button(AppText.localized("ブラウザーの設定")) { browserOptions = true }.accessibilityIdentifier("browser-options-open")
             Toggle(AppText.localized("ノート表示"), isOn: $config.notesMode).onChange(of: config.notesMode) { _, next in
-                mutateOpening { config = try await model.engine.browserConfiguration(notesMode: next); updateSelection([]); revision += 1 }
+                mutateOpening { config = try await model.browserConfiguration(notesMode: next); updateSelection([]); revision += 1 }
             }
             Button(AppText.localized("表示する列")) { columnPicker = true }
             Menu(AppText.localized("並べ替え")) { sortOptions }
@@ -395,12 +395,15 @@ struct BrowserView: View {
             .sheet(isPresented: $fieldSearch) { BrowserFieldSearchView(model: model, currentRequest: effectiveSearchRequest) { entry, _ in try commitSearch(entry) } }
             .sheet(isPresented: $browserOptions, onDismiss: {
                 mutateOpening {
-                    let saved = try await model.engine.browserConfiguration()
+                    let saved = try await model.browserConfiguration()
                     if saved.notesMode != config.notesMode { updateSelection([]) }
                     config = saved; revision += 1
                 }
             }) { BrowserOptionsView(model: model) }
-            .sheet(isPresented: $columnPicker) { BrowserColumnPicker(columns: columns, config: config) { config.columns = $0; saveConfig() } }
+            .sheet(isPresented: $columnPicker) { BrowserColumnPicker(columns: columns, config: config, sample: { [engine = model.engine, columns, config, first = ids.first] in
+                guard let first else { return [:] }
+                return try await engine.browserColumnSamples(first, columns: columns.map(\.id), config: config)
+            }) { config.columns = $0; saveConfig() } }
             .sheet(isPresented: $movePrompt) {
                 DeckSelectionView(model: model, currentID: nil, engine: model.engine, profileID: openingProfileID) { deck in
                     if let deck { performCards { try await model.engine.moveCards($0, deck: deck) } }
@@ -535,7 +538,7 @@ struct BrowserView: View {
     }
     private func initialize() async {
         do {
-            config = try await model.engine.browserConfiguration()
+            config = try await model.browserConfiguration()
             columns = try await model.engine.browserColumns()
             tags = try await model.engine.call("TagsService.AllTags")["vals"] as? [String] ?? []
             types = try await model.engine.noteTypes()
@@ -666,7 +669,10 @@ struct BrowserView: View {
     }
     private func columnLabel(_ key: String) -> String { columns.first(where: { $0.id == key }).map { config.notesMode ? $0.noteLabel : $0.cardLabel } ?? key }
     private func quoted(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
-    private func saveConfig() { mutateOpening { try await model.engine.saveBrowserConfiguration(config); revision += 1 } }
+    private func saveConfig() {
+        model.setBrowserColumns(config.columns, notesMode: config.notesMode)
+        mutateOpening { try await model.engine.saveBrowserConfiguration(config); revision += 1 }
+    }
     private func traceSelection(_ phase: String, incoming: Int = -1) {
         #if DEBUG
         guard UITestIsolation.namespace() != nil else { return }
@@ -860,30 +866,44 @@ struct BrowserView: View {
 
 enum BrowserPendingLeave { case open(EditorRequest), close }
 
+extension StudyModel {
+    private func browserColumnsKey(_ notesMode: Bool) -> String { profilePreferenceKey(notesMode ? "browserNoteColumns" : "browserCardColumns") }
+    func setBrowserColumns(_ columns: [String], notesMode: Bool) { UserDefaults.standard.set(columns, forKey: browserColumnsKey(notesMode)) }
+    /// Without a choice on this device, the browser starts with the collection's columns.
+    func browserConfiguration(notesMode: Bool? = nil) async throws -> BrowserConfiguration {
+        var config = try await engine.browserConfiguration(notesMode: notesMode)
+        if let columns = UserDefaults.standard.stringArray(forKey: browserColumnsKey(config.notesMode)), !columns.isEmpty { config.columns = columns }
+        return config
+    }
+}
 struct BrowserColumnPicker: View {
     let columns: [BrowserColumn]
     let notesMode: Bool
+    let sample: () async throws -> [String: String]
     let save: ([String]) -> Void
     private let original: [String]
     @State private var chosen: [String]
+    @State private var samples: [String: String] = [:]
     @State private var confirmingDiscard = false
     @Environment(\.dismiss) private var dismiss
-    init(columns: [BrowserColumn], config: BrowserConfiguration, save: @escaping ([String]) -> Void) {
-        self.columns = columns; notesMode = config.notesMode; self.save = save; original = config.columns
+    init(columns: [BrowserColumn], config: BrowserConfiguration, sample: @escaping () async throws -> [String: String], save: @escaping ([String]) -> Void) {
+        self.columns = columns; notesMode = config.notesMode; self.sample = sample; self.save = save; original = config.columns
         _chosen = State(initialValue: config.columns)
     }
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(chosen, id: \.self) { key in Text(label(key)) }
+                    ForEach(chosen, id: \.self) { key in row(key) }
                         .onMove { chosen.move(fromOffsets: $0, toOffset: $1) }
                         .onDelete { chosen.remove(atOffsets: $0) }
                 } header: { Text(AppText.localized("表示する列")) } footer: {
                     if chosen.isEmpty { Text(AppText.localized("列を1つ以上選んでください。")) }
                 }
                 Section(AppText.localized("追加できる列")) {
-                    ForEach(columns.filter { !chosen.contains($0.id) }) { column in Button(label(column.id)) { chosen.append(column.id) } }
+                    ForEach(columns.filter { !chosen.contains($0.id) }) { column in
+                        Button { chosen.append(column.id) } label: { row(column.id) }.accessibilityLabel(label(column.id)).accessibilityValue(samples[column.id] ?? "")
+                    }
                 }
             }.studyThemeSurface().navigationTitle(AppText.localized("ブラウザーの列"))
             .toolbar {
@@ -895,11 +915,19 @@ struct BrowserColumnPicker: View {
                     Button(AppText.localized("保存")) { save(chosen); dismiss() }.disabled(chosen.isEmpty).accessibilityIdentifier("browser-columns-save")
                 }
             }
+            // The columns stay usable without their samples.
+            .task { samples = (try? await sample()) ?? [:] }
             .interactiveDismissDisabled(chosen != original)
             .confirmationDialog(AppText.localized("変更を破棄しますか？"), isPresented: $confirmingDiscard, titleVisibility: .visible) {
                 Button(AppText.localized("破棄"), role: .destructive) { dismiss() }
                 Button(AppText.localized("キャンセル"), role: .cancel) {}
             }
+        }
+    }
+    @ViewBuilder private func row(_ key: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label(key))
+            if let sample = samples[key], !sample.isEmpty { Text(verbatim: sample).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
         }
     }
     private func label(_ key: String) -> String { columns.first(where: { $0.id == key }).map { notesMode ? $0.noteLabel : $0.cardLabel } ?? key }

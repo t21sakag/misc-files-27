@@ -24,6 +24,17 @@ actor Engine {
                 if let search = input["search"] as? String {
                     let notes = try await Engine().shortcutNotes(search: search, limit: input["limit"] as? Int ?? 20)
                     try emit(["done": true, "notes": notes.map { ["id": $0.id, "fields": $0.fields, "tags": $0.tags] as [String: Any] }])
+                } else if let id = input["update"] as? String {
+                    let note = try await Engine().updateShortcutNote(id, fields: input["fields"] as? [String], tags: input["tags"] as? [String])
+                    try emit(["done": true, "fields": note.fields, "tags": note.tags])
+                } else if input["next"] != nil {
+                    let card = try await Engine().nextShortcutCard(deckID: input["deck"] as? String)
+                    try emit(["done": true, "card": card.map { ["id": $0.id, "note": $0.noteID, "question": $0.question, "answer": $0.answer] } ?? NSNull()])
+                } else if let id = input["answer"] as? String {
+                    try await Engine().answerShortcutCard(id, ShortcutCardChoice(rawValue: input["choice"] as! String)!, seconds: input["seconds"] as? Int ?? 0)
+                    try emit(["done": true])
+                } else if let name = input["media"] as? String {
+                    try emit(["done": true, "name": try await Engine().addShortcutMedia(name: name, data: Data((input["content"] as! String).utf8))])
                 } else {
                     let id = try await Engine().addShortcutNote(typeID: input["type"] as? String, deckID: input["deck"] as? String,
                                                                 fields: input["fields"] as? [String] ?? [], tags: input["tags"] as? [String] ?? [])

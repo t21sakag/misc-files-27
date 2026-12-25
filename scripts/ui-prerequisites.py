@@ -8,6 +8,7 @@ import subprocess
 import time
 import zlib
 import zipfile
+from ui_fixtures import required
 
 def validate_package(package):
     assert 0 < package.stat().st_size <= 4*1024*1024, 'Missing/oversized package'
@@ -25,9 +26,8 @@ parser.add_argument('--field-package',type=Path,default=Path('ios/AnkiPadUITests
 parser.add_argument('--reset-package',type=Path,default=Path('ios/AnkiPadUITests/ReceivedFixtures/browser-forget.apkg'))
 args=parser.parse_args()
 selected=args.selections.read_text().splitlines()
-photo=not selected or any(line.endswith('/testPhotoShareSurvivesConfirmationCancelAndRelaunchBeforeSavingMedia') for line in selected)
-preview=not selected or any(line.endswith(('/testNotesPreviewUsesRepresentativesUntilMultipleRowsSelected', '/testBrowserSelectionOrderSurvivesDeselectionAndReselection')) for line in selected)
-fields=not selected or any('/BrowserFieldSearchFlowTests/' in line or '/BrowserSearchHistoryFlowTests/' in line or '/BrowserSearchFiltersFlowTests/' in line or '/BrowserSearchIdentityFlowTests/' in line for line in selected)
+needs=required(selected)
+photo,preview,fields=needs['photo'],needs['preview'],needs['fields']
 report={'photo_required':photo,'fixture_valid':False,'photo_host_installed':False,'preview_package_required':preview}
 args.output.parent.mkdir(parents=True,exist_ok=True)
 try:
@@ -49,8 +49,7 @@ try:
         assert all(isinstance(metadata.get(key),str) and 0<len(metadata[key])<=1024 and '\0' not in metadata[key] for key in ['front','back']), 'Invalid field names'
         assert metadata['front'] != metadata['back'], 'Repeated field names'
         report['field_manifest_valid']=True
-    reset = not selected or any('/BrowserForgetFlowTests/' in line for line in selected)
-    if reset:
+    if needs['reset']:
         report.update(reset_package_required=True, reset_package_valid=False, reset_manifest_valid=False)
         validate_package(args.reset_package)
         report['reset_package_valid'] = True

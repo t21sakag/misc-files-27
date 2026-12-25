@@ -3,6 +3,24 @@ import Foundation
 import SwiftUI
 #endif
 
+/// Taps on the whole card, whichever area they hit, and shaking the iPad. Upstream assigns nothing to them at first.
+enum ReviewCardGesture: String, CaseIterable, Identifiable {
+    case doubleTap, twoFingerTap, threeFingerTap, fourFingerTap, shake
+    var id: String { rawValue }
+    var fingers: Int {
+        switch self { case .doubleTap: 1; case .twoFingerTap: 2; case .threeFingerTap: 3; case .fourFingerTap: 4; case .shake: 0 }
+    }
+    var title: String {
+        switch self {
+        case .doubleTap: AppText.localized("ダブルタップ")
+        case .twoFingerTap: AppText.localized("2本指でタップ")
+        case .threeFingerTap: AppText.localized("3本指でタップ")
+        case .fourFingerTap: AppText.localized("4本指でタップ")
+        case .shake: AppText.localized("iPadを振る")
+        }
+    }
+}
+
 struct ReviewTouchConfiguration: Codable {
     var enabled = false
     var question: [String: ReviewGestureAction] = [:]
@@ -23,6 +41,11 @@ struct ReviewTouchConfiguration: Codable {
         let zone = diagonal ? (x > y ? (y > 1 - x ? 5 : 1) : (y > 1 - x ? 7 : 3)) : min(2, Int(y * 3)) * 3 + min(2, Int(x * 3))
         return (revealed ? answer : question)[String(zone)] ?? .none
     }
+    func action(for gesture: ReviewCardGesture, revealed: Bool) -> ReviewGestureAction {
+        enabled ? (revealed ? answer : question)[gesture.rawValue] ?? .none : .none
+    }
+    /// Whether the gesture does something on either side.
+    func uses(_ gesture: ReviewCardGesture) -> Bool { [false, true].contains { action(for: gesture, revealed: $0) != .none } }
     /// Apply a 4-zone layout (top/bottom/left/right) onto the 3×3 touch grid,
     /// leaving the center zone (4) untouched.
     mutating func applyFourZones(top: ReviewGestureAction, bottom: ReviewGestureAction,
@@ -40,6 +63,25 @@ struct ReviewTouchConfiguration: Codable {
         return value
     }
 }
+/// Tells shaking from other movement as upstream does (Seismic at medium sensitivity): most of the
+/// samples of the last half second must be well above gravity. One shake counts once.
+struct ShakeRecognizer {
+    /// Upstream found that a shorter pause counts one shake twice.
+    static let pause: TimeInterval = 0.8
+    private var samples: [(time: TimeInterval, strong: Bool)] = []
+    private var last = -TimeInterval.infinity
+    /// `metersPerSecondSquared` includes gravity.
+    mutating func shaken(metersPerSecondSquared: Double, at time: TimeInterval) -> Bool {
+        while samples.count >= 4, let first = samples.first, time - 0.5 > first.time { samples.removeFirst() }
+        samples.append((time, metersPerSecondSquared > 13))
+        guard let first = samples.first, time - first.time >= 0.25,
+              samples.filter(\.strong).count >= samples.count / 2 + samples.count / 4 else { return false }
+        samples = []
+        guard time - last >= Self.pause else { return false }
+        last = time
+        return true
+    }
+}
 #if os(iOS) || ANKIPAD_PARSE_UI
 struct ReviewTouchSettingsView: View {
     @Binding var configuration: ReviewTouchConfiguration
@@ -50,7 +92,7 @@ struct ReviewTouchSettingsView: View {
     @State private var fourRight: ReviewGestureAction = .none
     var body: some View {
         Form {
-            Toggle(AppText.localized("タッチ領域を使う"), isOn: $configuration.enabled).accessibilityIdentifier("touch-enabled")
+            Toggle(AppText.localized("タッチ操作を使う"), isOn: $configuration.enabled).accessibilityIdentifier("touch-enabled")
             Picker(AppText.localized("カードの面"), selection: $answer) { Text(AppText.localized("表面")).tag(false); Text(AppText.localized("裏面")).tag(true) }.pickerStyle(.segmented)
             Picker(AppText.localized("領域の分け方"), selection: $configuration.diagonal) {
                 Text(AppText.localized("3×3")).tag(false); Text(AppText.localized("対角線で4つ")).tag(true)
@@ -77,9 +119,14 @@ struct ReviewTouchSettingsView: View {
             }
             Section(AppText.localized("カードを3×3に分けた領域")) {
                 ForEach(0..<9, id: \.self) { zone in
-                    actionPicker([AppText.localized("上・左"), AppText.localized("上・中央"), AppText.localized("上・右"), AppText.localized("中央・左"), AppText.localized("中央"), AppText.localized("中央・右"), AppText.localized("下・左"), AppText.localized("下・中央"), AppText.localized("下・右")][zone], selection: zoneAction(zone), id: "touch-zone-\(zone)")
+                    actionPicker([AppText.localized("上・左"), AppText.localized("上・中央"), AppText.localized("上・右"), AppText.localized("中央・左"), AppText.localized("中央"), AppText.localized("中央・右"), AppText.localized("下・左"), AppText.localized("下・中央"), AppText.localized("下・右")][zone], selection: action(String(zone)), id: "touch-zone-\(zone)")
                 }
             }
+            }
+            Section(AppText.localized("カード全体の操作")) {
+                ForEach(ReviewCardGesture.allCases) { gesture in
+                    actionPicker(gesture.title, selection: action(gesture.rawValue), id: "touch-" + gesture.rawValue)
+                }
             }
             Section {
                 Text(AppText.localized("リンクや入力欄、ボタンのタップ、文字選択、手書き中は領域操作を行いません。3回タップと区別するため少し待ってから実行します。"))
@@ -95,11 +142,11 @@ struct ReviewTouchSettingsView: View {
         fourTop = zones["1"] ?? .none; fourBottom = zones["7"] ?? .none
         fourLeft = zones["3"] ?? .none; fourRight = zones["5"] ?? .none
     }
-    private func zoneAction(_ zone: Int) -> Binding<ReviewGestureAction> {
-        Binding(get: { (answer ? configuration.answer : configuration.question)[String(zone)] ?? .none },
-                set: { if answer { configuration.answer[String(zone)] = $0 } else { configuration.question[String(zone)] = $0 } })
+    private func action(_ input: String) -> Binding<ReviewGestureAction> {
+        Binding(get: { (answer ? configuration.answer : configuration.question)[input] ?? .none },
+                set: { if answer { configuration.answer[input] = $0 } else { configuration.question[input] = $0 } })
     }
-    private func zonePicker(_ title: String, zone: Int) -> some View { actionPicker(title, selection: zoneAction(zone), id: "touch-diagonal-\(zone)") }
+    private func zonePicker(_ title: String, zone: Int) -> some View { actionPicker(title, selection: action(String(zone)), id: "touch-diagonal-\(zone)") }
     private func actionPicker(_ title: String, selection: Binding<ReviewGestureAction>, id: String) -> some View {
         Picker(title, selection: selection) {
             ForEach(ReviewGestureAction.allCases) { action in Text(action.title).tag(action) }

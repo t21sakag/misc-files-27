@@ -4,15 +4,17 @@ const assert = require('node:assert/strict');
 const swift = fs.readFileSync('ios/AnkiPad/ReviewerWebView.swift', 'utf8');
 const source = swift.match(/static let reviewTapScript = #"""\n([\s\S]*?)\n\s*"""#/)[1];
 const listeners = {}, timers = new Map(), delivered = [];
-let nextTimer = 0, collapsed = true;
+let nextTimer = 0, collapsed = true, now = 0, hit = null, cleared = 0;
 class Element {
   constructor(interactive = false) { this.interactive = interactive; }
   matches() { return this.interactive; }
+  closest() { return this.interactive ? this : null; }
 }
 const context = {
   Element, innerWidth: 1000, innerHeight: 500,
-  document: {addEventListener(name, handler) { listeners[name] = handler; }},
-  getSelection: () => ({isCollapsed: collapsed}),
+  document: {addEventListener(name, handler) { listeners[name] = handler; }, elementFromPoint: () => hit},
+  performance: {now: () => now},
+  getSelection: () => ({isCollapsed: collapsed, removeAllRanges() { cleared += 1; collapsed = true; }}),
   clearTimeout: id => timers.delete(id),
   setTimeout: callback => { timers.set(++nextTimer, callback); return nextTimer; },
   window: {__ankiPadTapToken: 'first', webkit: {messageHandlers: {reviewTap: {postMessage: body => delivered.push(body)}}}},
@@ -37,4 +39,14 @@ click(); context.window.__ankiPadTapToken = 'second'; flush();
 assert.equal(delivered.length, 1);
 click(); click({detail:2}); click({detail:3}); flush();
 assert.equal(delivered.length, 1);
+// Whole-card gestures: never on a control; a double tap silences the single taps it consists of.
+const gesture = context.window.__ankiPadCardGesture;
+hit = new Element(true); assert.equal(gesture(0.5, 0.5, false), false); assert.equal(gesture(0.5, 0.5, true), false);
+hit = new Element(); assert.equal(gesture(0.5, 0.5, false), true);
+collapsed = false; assert.equal(gesture(0.5, 0.5, false), false); assert.equal(gesture(0.5, 0.5, true), true);
+assert.equal(cleared, 1); assert.equal(collapsed, true);
+click(); now += 400; flush(); assert.equal(delivered.length, 1);
+now += 400; click(); now += 400; flush(); assert.equal(delivered.length, 2);
+click(); assert.equal(gesture(0.5, 0.5, true), true); flush(); assert.equal(delivered.length, 2);
+hit = null; assert.equal(gesture(0.5, 0.5, false), true);
 console.log('PASS: actual touch bridge filtering, selection, delayed cancellation and render token');

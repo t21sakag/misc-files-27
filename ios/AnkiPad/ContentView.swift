@@ -84,6 +84,7 @@ struct ContentView: View {
     @AppStorage("keepWhiteboard") private var keepWhiteboard = false
     @AppStorage("reviewKeyboardConfiguration") private var keyboardConfigurationData = Data()
     @AppStorage("reviewGamepadConfiguration") private var gamepadConfigurationData = Data()
+    @AppStorage("reviewTouchConfiguration") private var touchConfigurationData = Data()
     @AppStorage("reviewToolbarConfiguration") private var toolbarConfigurationData = Data()
     @AppStorage("answerButtonPosition") private var answerButtonPosition = "bottom"
     @AppStorage("answerButtonSize") private var answerButtonSize = 100
@@ -206,13 +207,19 @@ struct ContentView: View {
             }.accessibilityIdentifier("custom-review-toolbar")
         }
     }
+    private var listensForShakes: Bool {
+        model.selected != nil && model.card != nil && phase == .active && !model.reviewingInteractionBlocked
+            && ReviewTouchConfiguration.load(touchConfigurationData).uses(.shake)
+    }
     private var reviewGamepadCommands: some View {
         let configuration = ReviewGamepadConfiguration.load(gamepadConfigurationData)
         return ReviewGamepadInput(enabled: configuration.enabled && model.card != nil && !model.busy
             && !model.reviewingInteractionBlocked && model.schedulerReady && phase == .active) { button in
             guard !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady, phase == .active else { return }
-            performGesture(configuration.action(for: button))
-        }.frame(width: 0, height: 0).accessibilityHidden(true)
+            performGesture(configuration.action(for: button, revealed: model.revealed))
+        }
+        .background { ReviewShakeInput(enabled: listensForShakes) { if let card = model.card { performCardGesture(.shake, cardKey: card.mutationKey) } } }
+        .frame(width: 0, height: 0).accessibilityHidden(true)
     }
     /// Upstream also deletes a deck without asking with Shift+Delete, next to a pane which names it. There is no such pane here.
     private var deckKeyboardCommands: some View {
@@ -260,14 +267,15 @@ struct ContentView: View {
     private var reviewKeyboardCommands: some View {
         let configuration = ReviewKeyboardConfiguration.load(keyboardConfigurationData)
         return VStack {
-            ForEach(configuration.bindings) { binding in
-                Button(binding.action.title) {
+            ForEach(configuration.bindings, id: \.id) { binding in
+                let action = binding.action(revealed: model.revealed) ?? ReviewGestureAction.none
+                Button(action.title) {
                     // Answer keys belong to the answer side; Space and Return flip the card.
-                    if !model.revealed && [.again, .hard, .good, .easy].contains(binding.action) { return }
-                    performGesture(binding.action)
+                    if !model.revealed && [.again, .hard, .good, .easy].contains(action) { return }
+                    performGesture(action)
                 }
                     .keyboardShortcut(binding.shortcut)
-                    .disabled(binding.action == .none || model.card == nil || model.busy || model.reviewingInteractionBlocked || !model.schedulerReady
+                    .disabled(action == .none || model.card == nil || model.busy || model.reviewingInteractionBlocked || !model.schedulerReady
                         || (!model.revealed && model.card?.typing != nil && !binding.worksWhileTyping))
             }
         }.frame(width: 0, height: 0).clipped().opacity(0).accessibilityHidden(true)
@@ -978,6 +986,7 @@ struct ContentView: View {
     private var observedContent: some View {
         errorContent
         .onReceive(model.$decks) { decks in
+            guard model.profilesReady else { return }
             let engine = model.engine
             Task {
                 // The menu simply omits the command if this lookup fails.
@@ -1290,7 +1299,9 @@ struct ContentView: View {
                     guard !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
                           model.card?.mutationKey == card.mutationKey, Date() >= tapSuppressedUntil else { return }
                     performGesture(action)
-                }, openSpeechVoices: { model.openSpeechVoicePicker() })
+                }, gestureBound: { ReviewTouchConfiguration.load().uses($0) },
+                gestureHandler: { performCardGesture($0, cardKey: card.mutationKey) },
+                openSpeechVoices: { model.openSpeechVoicePicker() })
                 if whiteboard {
                     WhiteboardCanvas(drawing: $drawing, pencilOnly: whiteboardPreferences.stylusOnly, eraser: eraser,
                                      penColor: whiteboardPreferences.penColor(dark: colorScheme == .dark).map(UIColor.init(whiteboardRGBA:)),
@@ -1445,6 +1456,19 @@ private extension ContentView {
     private func toggleWhiteboardToolPicker() {
         whiteboardToolPicker.toggle()
         updateWhiteboard { $0.toolPickerVisible = whiteboardToolPicker }
+    }
+    private func performCardGesture(_ gesture: ReviewCardGesture, cardKey: String) {
+        Task {
+            // With the controls hidden, a third tap brings them back instead.
+            if gesture == .doubleTap, model.effectiveReviewDisplayMode.isFullscreen { try? await Task.sleep(for: .milliseconds(350)) }
+            let action = ReviewTouchConfiguration.load().action(for: gesture, revealed: model.revealed)
+            #if DEBUG
+            lastReviewTap = gesture.rawValue + " action=\(action.rawValue)"
+            #endif
+            guard gesture == .shake || !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
+                  model.card?.mutationKey == cardKey, Date() >= tapSuppressedUntil else { return }
+            performGesture(action)
+        }
     }
     /// With "Apple Pencil only", fingers keep working on the card below.
     private var whiteboardTakesTouches: Bool { whiteboard && !whiteboardPreferences.stylusOnly }

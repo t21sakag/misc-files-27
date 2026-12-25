@@ -5,9 +5,22 @@ import SwiftUI
 
 enum ReviewGamepadButton: String, CaseIterable, Identifiable {
     case a, b, x, y, up, down, left, right, leftShoulder, rightShoulder, leftTrigger, rightTrigger
+    case menu, options, leftStick, rightStick
+    case leftStickUp, leftStickDown, leftStickLeft, leftStickRight, rightStickUp, rightStickDown, rightStickLeft, rightStickRight
     var id: String { rawValue }
+    private var added: String? {
+        switch self {
+        case .menu: AppText.localized("メニュー（START）"); case .options: AppText.localized("オプション（SELECT）")
+        case .leftStick: AppText.localized("左スティックを押す"); case .rightStick: AppText.localized("右スティックを押す")
+        case .leftStickUp: AppText.localized("左スティック 上"); case .leftStickDown: AppText.localized("左スティック 下")
+        case .leftStickLeft: AppText.localized("左スティック 左"); case .leftStickRight: AppText.localized("左スティック 右")
+        case .rightStickUp: AppText.localized("右スティック 上"); case .rightStickDown: AppText.localized("右スティック 下")
+        case .rightStickLeft: AppText.localized("右スティック 左"); case .rightStickRight: AppText.localized("右スティック 右")
+        default: nil
+        }
+    }
     var title: String {
-        ["a": AppText.localized("A / 下"), "b": AppText.localized("B / 右"), "x": AppText.localized("X / 左"), "y": AppText.localized("Y / 上"), "up": AppText.localized("方向キー 上"), "down": AppText.localized("方向キー 下"),
+        added ?? ["a": AppText.localized("A / 下"), "b": AppText.localized("B / 右"), "x": AppText.localized("X / 左"), "y": AppText.localized("Y / 上"), "up": AppText.localized("方向キー 上"), "down": AppText.localized("方向キー 下"),
          "left": AppText.localized("方向キー 左"), "right": AppText.localized("方向キー 右"), "leftShoulder": "L1", "rightShoulder": "R1", "leftTrigger": "L2", "rightTrigger": "R2"][rawValue] ?? rawValue
     }
     var defaultAction: ReviewGestureAction {
@@ -19,13 +32,25 @@ enum ReviewGamepadButton: String, CaseIterable, Identifiable {
         }
     }
 }
+/// A stick counts as pressed once per push, as upstream; it must come back before it counts again.
+struct StickPress {
+    private var held = false
+    mutating func pushed(_ value: Float) -> Bool {
+        if held { held = value > 0.3; return false }
+        held = value >= 0.6
+        return held
+    }
+}
 struct ReviewGamepadConfiguration: Codable {
     var enabled = false
     var actions: [String: ReviewGestureAction] = [:]
     /// Optional so that configurations saved by earlier builds still decode.
     var preview: [String: PreviewAction]?
     private var layout: Int? = 2
+    /// Buttons which do something else while the answer is shown.
+    var answer: [String: ReviewGestureAction]?
     func action(for button: ReviewGamepadButton) -> ReviewGestureAction { actions[button.rawValue] ?? button.defaultAction }
+    func action(for button: ReviewGamepadButton, revealed: Bool) -> ReviewGestureAction { (revealed ? answer?[button.rawValue] : nil) ?? action(for: button) }
     /// As upstream, only the pad's left and right are assigned at first.
     func previewAction(for button: ReviewGamepadButton) -> PreviewAction {
         preview?[button.rawValue] ?? (button == .left ? .previousCard : button == .right ? .nextCard : .none)
@@ -54,6 +79,18 @@ struct ReviewGamepadSettingsView: View {
                     }
                 }
             }
+            Section {
+                ForEach(ReviewGamepadButton.allCases) { button in
+                    Picker(button.title, selection: Binding(get: { configuration.answer?[button.rawValue] }, set: { action in
+                        var answer = configuration.answer ?? [:]
+                        answer[button.rawValue] = action
+                        configuration.answer = answer.isEmpty ? nil : answer
+                    })) {
+                        Text(AppText.localized("表面と同じ")).tag(ReviewGestureAction?.none)
+                        ForEach(ReviewGestureAction.allCases) { action in Text(action.title).tag(ReviewGestureAction?.some(action)) }
+                    }.accessibilityIdentifier("gamepad-answer-" + button.rawValue)
+                }
+            } header: { Text(AppText.localized("裏面だけの割り当て")) }
             Section(AppText.localized("プレビューのボタン割り当て")) {
                 ForEach(ReviewGamepadButton.allCases) { button in
                     Picker(button.title, selection: Binding(get: { configuration.previewAction(for: button) }, set: { configuration.preview = (configuration.preview ?? [:]).merging([button.rawValue: $0]) { $1 } })) {

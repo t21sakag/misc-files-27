@@ -51,6 +51,46 @@ with tempfile.TemporaryDirectory() as directory:
         assert [note['fields'][0] for note in limited['notes']] == ['later'], limited
         nothing, _ = operate({'search': 'tag:missing', 'limit': 20}); assert nothing == {'done': True, 'notes': []}, nothing
         broken, _ = operate({'search': '(', 'limit': 20}); assert not broken['done'], broken
-        print('PASS: shortcut notes are added, refused before any write, undoable, and found newest first')
+        # Updating keeps whatever was not named.
+        engine.call('NotesService.UpdateNotes', {'notes': [dict(engine.call('NotesService.GetNote', {'nid': second['id']}), tags=['keep'])]})
+        changed, _ = operate({'update': second['id'], 'fields': ['<b>new</b> front']})
+        assert changed['done'] and changed['fields'] == ['<b>new</b> front', 'x'] and changed['tags'] == ['keep'], changed
+        assert engine.call('NotesService.GetNote', {'nid': second['id']})['fields'] == ['<b>new</b> front', 'x']
+        changed, _ = operate({'update': second['id'], 'tags': ['one', 'two']})
+        stored = engine.call('NotesService.GetNote', {'nid': second['id']})
+        assert stored['fields'] == ['<b>new</b> front', 'x'] and sorted(stored['tags']) == ['one', 'two'], stored
+        for refused in [{'fields': ['']}, {'fields': ['1', '2', '3']}]:
+            result, methods = operate(dict(refused, update=second['id']))
+            assert not result['done'] and 'NotesService.UpdateNotes' not in methods, result
+        assert not operate({'update': '12345', 'tags': ['x']})[0]['done']
+        # The next card of another deck, without selecting that deck.
+        engine.call('SchedulerService.EmptyFilteredDeck', {'did': filtered_id})
+        engine.call('DecksService.SetCurrentDeck', {'did': '1'})
+        def current(): return engine.call('DecksService.GetCurrentDeck')['id']
+        nothing, _ = operate({'next': True}); assert nothing == {'done': True, 'card': None}, nothing
+        card = operate({'next': True, 'deck': deck})[0]['card']
+        assert current() == '1' and card['note'] in (first['id'], second['id']), card
+        operate({'answer': card['id'], 'choice': 'easy', 'seconds': 7})
+        answered = engine.call('CardsService.GetCard', {'cid': card['id']})
+        assert answered['reps'] == 1 and answered['ctype'] == 2 and answered['deckId'] == deck, answered
+        review = engine.call('StatsService.CardStats', {'cid': card['id']})['revlog'][0]
+        assert round(review['takenSecs']) == 7 and review['buttonChosen'] == 4, review
+        other = operate({'next': True, 'deck': deck})[0]['card']
+        assert other['id'] != card['id']
+        texts = {c['note']: (c['question'], c['answer']) for c in (card, other)}
+        assert texts[second['id']] == ('new front', 'x') and texts[first['id']][0] == 'front only', texts
+        operate({'answer': other['id'], 'choice': 'bury'})
+        assert engine.call('CardsService.GetCard', {'cid': other['id']})['queue'] == -3
+        assert operate({'next': True, 'deck': deck})[0]['card'] is None and current() == '1'
+        operate({'answer': other['id'], 'choice': 'suspend'})
+        assert engine.call('CardsService.GetCard', {'cid': other['id']})['queue'] == -1
+        assert not operate({'next': True, 'deck': '12345'})[0]['done'] and current() == '1'
+        assert not operate({'answer': '12345', 'choice': 'good'})[0]['done']
+        media, _ = operate({'media': 'shortcut sound.mp3', 'content': 'abc'})
+        assert media['done'] and media['name'].endswith('.mp3'), media
+        again, _ = operate({'media': 'shortcut sound.mp3', 'content': 'other'})
+        assert again['name'] != media['name'], again
+        assert not operate({'media': 'empty.mp3', 'content': ''})[0]['done']
+        print('PASS: shortcut notes are added, updated, refused before any write, undoable, and found newest first; cards are read, answered, buried and suspended without changing the selected deck; media is stored')
     finally:
         child.kill(); engine.close()

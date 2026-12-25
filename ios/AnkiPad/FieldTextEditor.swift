@@ -46,6 +46,10 @@ final class FieldTextView: UITextView {
         (super.keyCommands ?? []) + (markedTextRange == nil ? shortcuts.map { $0.priorityCommand(#selector(performShortcut(_:))) } : [])
     }
     @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.run(from: "field") }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if markedTextRange == nil, let action = KeyboardAction.pressed(presses, in: shortcuts) { action.run(from: "field press") }
+        else { super.pressesBegan(presses, with: event) }
+    }
     /// Set only when everything on the pasteboard is a picture, a sound or a film.
     private var pasteboardMedia: [(NSItemProvider, String)]? {
         let providers = UIPasteboard.general.itemProviders
