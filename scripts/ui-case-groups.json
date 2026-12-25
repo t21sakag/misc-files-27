@@ -278,7 +278,8 @@
     "testDeckListAndBrowserKeys",
     "testLetterKeysStayTextWhileTyping",
     "testNoteAndCardEditorKeys",
-    "testCardEditorKeysReachNewCardsNameAndStyling"
+    "testCardEditorKeysReachNewCardsNameAndStyling",
+    "testControlReturnSavesFromTheVisualEditor"
   ],
   "SystemEntryFlowTests": [
     "testPastedPictureIsStoredAndTypingContinuesAfterIt",

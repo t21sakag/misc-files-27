@@ -82,6 +82,22 @@ final class KeyboardShortcutFlowTests: TypographyTestSupport {
         capture("Note saved with the keyboard", in: app)
     }
 
+    func testControlReturnSavesFromTheVisualEditor() {
+        let app = application()
+        app.typeKey("a", modifierFlags: [])
+        guard waitForTestControl(app.collectionViews.matching(identifier: "note-form"), in: app, keyboard: .keep, purpose: .observation) != nil else { return }
+        tapTestControl(app.buttons.matching(identifier: "note-editor-options"), in: app)
+        tapTestMenuAction(titles: ["ビジュアル編集"], in: app)
+        let roots = app.descendants(matching: .other).children(matching: .webView).matching(identifier: "note-field-0-web")
+        guard let visual = waitForTestControl(roots, in: app, purpose: .observation),
+              let field = tapTestControl(visual.textViews.matching(NSPredicate(format: "label == %@", "note-field-0")), in: app) else { return }
+        field.typeText("visual")
+        requireTestCondition("The page receives the text", in: app) { field.value as? String == "visual" }
+        app.typeKey(.return, modifierFlags: .control)
+        _ = waitForTestControl(app.staticTexts.matching(identifier: "note-added"), in: app, purpose: .observation)
+        capture("Note saved from the visual editor with the keyboard", in: app)
+    }
+
     func testCardEditorKeysReachNewCardsNameAndStyling() {
         let app = application()
         app.typeKey("a", modifierFlags: [])

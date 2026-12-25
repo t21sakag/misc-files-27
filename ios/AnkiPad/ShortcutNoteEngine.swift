@@ -109,6 +109,50 @@ extension Engine {
         _ = try call("SchedulerService.AnswerCard", ["cardId": id, "currentState": current, "newState": next, "rating": rating,
             "answeredAtMillis": String(Int64(Date().timeIntervalSince1970 * 1000)), "millisecondsTaken": max(0, seconds) * 1000])
     }
+    /// Every pair of templates makes one card for a note. Without templates the first field asks for the second.
+    func createShortcutNoteType(name rawName: String, fields rawFields: [String], fronts: [String], backs: [String], css: String?) throws -> NamedID {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fields = rawFields.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard !name.isEmpty else { throw EngineError(message: AppText.localized("ノートタイプの名前を入力してください。")) }
+        guard !fields.isEmpty, !fields.contains("") else { throw EngineError(message: AppText.localized("フィールドの名前を入力してください。")) }
+        var known = Set<String>()
+        for field in fields where !known.insert(field.lowercased()).inserted {
+            throw EngineError(message: AppText.localized("フィールド「\(String(field))」が重複しています。"))
+        }
+        guard fronts.count == backs.count else { throw EngineError(message: AppText.localized("表面と裏面のテンプレートは同じ数だけ指定してください。")) }
+        // The engine would silently rename the new type.
+        let used = try call("NotetypesService.GetNotetypeNames")["entries"] as? [[String: Any]] ?? []
+        guard !used.contains(where: { ($0["name"] as? String)?.lowercased() == name.lowercased() }) else {
+            throw EngineError(message: AppText.localized("同じ名前のノートタイプがあります。別の名前を入力してください。"))
+        }
+        guard let encoded = try call("NotetypesService.GetStockNotetypeLegacy", ["kind": "KIND_BASIC"])["json"] as? String, let data = Data(base64Encoded: encoded),
+              var type = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let field = (type["flds"] as? [[String: Any]])?.first, let card = (type["tmpls"] as? [[String: Any]])?.first else {
+            throw EngineError(message: AppText.localized("ノートタイプを作成できませんでした。"))
+        }
+        func copy(_ original: [String: Any], _ position: Int, _ changes: [String: Any]) -> [String: Any] {
+            var value = original.merging(changes) { $1 }
+            value["ord"] = position
+            // The identifier belongs to one field or template only.
+            value["id"] = nil
+            return value
+        }
+        let sides = fronts.isEmpty
+            ? [("{{" + fields[0] + "}}", "{{FrontSide}}\n\n<hr id=answer>\n\n{{" + (fields.count > 1 ? fields[1] : fields[0]) + "}}")]
+            : Array(zip(fronts, backs))
+        type["id"] = 0; type["name"] = name
+        type["flds"] = fields.enumerated().map { copy(field, $0.offset, ["name": $0.element]) }
+        type["tmpls"] = sides.enumerated().map { side in
+            let number = side.offset + 1
+            return copy(card, side.offset, ["name": AppText.localized("カード \(number)"), "qfmt": side.element.0, "afmt": side.element.1])
+        }
+        if let css { type["css"] = css }
+        let json = try JSONSerialization.data(withJSONObject: type).base64EncodedString()
+        guard let id = try call("NotetypesService.AddNotetypeLegacy", ["json": json])["id"] as? String else {
+            throw EngineError(message: AppText.localized("ノートタイプを作成できませんでした。"))
+        }
+        return NamedID(id: id, name: name)
+    }
     /// Returns the name under which fields can refer to the file.
     func addShortcutMedia(name: String, data: Data) throws -> String {
         guard !data.isEmpty else { throw EngineError(message: AppText.localized("ファイルが空です。")) }

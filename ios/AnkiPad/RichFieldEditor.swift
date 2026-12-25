@@ -77,6 +77,18 @@ private final class ShortcutWebView: WKWebView {
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         action == #selector(performShortcut(_:)) || super.canPerformAction(action, withSender: sender)
     }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        leaveControlReturn(to: shortcuts)
+    }
+    /// WebKit prepares its text input a moment after the page reports the cursor.
+    func editingBegan() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self else { return }
+            leaveControlReturn(to: shortcuts)
+        }
+    }
 }
 private struct RichFieldWebView: UIViewRepresentable {
     @Binding var text: String
@@ -112,7 +124,7 @@ private struct RichFieldWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(MediaHandler(root: media), forURLScheme: "ankimedia")
         configuration.userContentController.add(context.coordinator, name: "fieldChanged")
-        configuration.userContentController.addUserScript(WKUserScript(source: "window.reportField=()=>window.webkit.messageHandlers.fieldChanged.postMessage(document.getElementById('field').innerHTML);document.addEventListener('input',window.reportField);", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        configuration.userContentController.addUserScript(WKUserScript(source: "window.reportField=()=>window.webkit.messageHandlers.fieldChanged.postMessage(document.getElementById('field').innerHTML);document.addEventListener('input',window.reportField);document.addEventListener('focusin',()=>window.webkit.messageHandlers.fieldChanged.postMessage(true));", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         if receiveMedia != nil {
             configuration.userContentController.addUserScript(WKUserScript(source: Self.mediaScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
@@ -184,7 +196,7 @@ private struct RichFieldWebView: UIViewRepresentable {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame else { return }
             if let file = message.body as? [String: String] { receive(file); return }
-            guard let html = message.body as? String else { return }
+            guard let html = message.body as? String else { (message.webView as? ShortcutWebView)?.editingBegan(); return }
             value = html
             text.wrappedValue = html
         }

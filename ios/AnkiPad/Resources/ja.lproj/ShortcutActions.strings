@@ -37,3 +37,11 @@
 "Add media file" = "メディアを追加";
 "Stores an image or a sound and returns the name to use in a field." = "画像や音声を保存し、フィールドで使う名前を返します。";
 "File" = "ファイル";
+"Create deck" = "デッキを作成";
+"Creates a deck. Write Parent::Child for a deck inside another one." = "デッキを作成します。別のデッキの中に作る時は「親::子」と書きます。";
+"Create note type" = "ノートタイプを作成";
+"Creates a note type with these fields. Without templates, the first field asks for the second." = "指定したフィールドを持つノートタイプを作成します。テンプレートを指定しなければ、1つ目のフィールドが問題、2つ目が解答になります。";
+"Field names in order" = "フィールドの名前（順番どおり）";
+"Front templates in order" = "表面のテンプレート（順番どおり）";
+"Back templates in order" = "裏面のテンプレート（順番どおり）";
+"Styling (CSS)" = "スタイル（CSS）";

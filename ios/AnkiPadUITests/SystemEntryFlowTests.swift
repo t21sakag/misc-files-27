@@ -53,7 +53,8 @@ final class SystemEntryFlowTests: TypographyTestSupport {
         guard let field = tapTestControl(visual.textViews.matching(NSPredicate(format: "label == %@", "note-field-0")), in: app) else { return }
         field.typeText("before")
         pasteFromMenu(behindTextIn: field, app: app)
-        requireTestCondition("The page shows the picture", in: app) { visual.images.count == 1 }
+        // WebKit marks a picture inside the text with this character.
+        requireTestCondition("The page shows the picture behind the text", in: app) { (field.value as? String)?.hasPrefix("before\u{FFFC}") == true }
         capture("Pasted picture in the visual editor", in: app)
         switchEditor()
         let source = app.textViews.matching(identifier: "note-field-0")

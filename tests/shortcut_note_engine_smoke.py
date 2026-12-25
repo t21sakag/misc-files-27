@@ -91,6 +91,32 @@ with tempfile.TemporaryDirectory() as directory:
         again, _ = operate({'media': 'shortcut sound.mp3', 'content': 'other'})
         assert again['name'] != media['name'], again
         assert not operate({'media': 'empty.mp3', 'content': ''})[0]['done']
-        print('PASS: shortcut notes are added, updated, refused before any write, undoable, and found newest first; cards are read, answered, buried and suspended without changing the selected deck; media is stored')
+        # A new deck and a new note type can be used at once by the other actions.
+        nested, _ = operate({'newDeck': 'Made::Inside'})
+        assert engine.call('DecksService.GetDeck', {'did': nested['id']})['name'] == 'Made::Inside', nested
+        for name in ['Made::Inside', 'Made', '  ']:
+            result, methods = operate({'newDeck': name})
+            assert not result['done'] and 'DecksService.AddDeck' not in methods, (name, result)
+        plain, _ = operate({'newType': ' Words ', 'fields': ['Word', 'Meaning', 'Hint']})
+        assert plain['done'] and plain['name'] == 'Words', plain
+        stored = engine.call('NotetypesService.GetNotetype', {'ntid': plain['id']})
+        assert [f['name'] for f in stored['fields']] == ['Word', 'Meaning', 'Hint'] and len(stored['templates']) == 1, stored
+        assert [f.get('ord', {}).get('val', 0) if isinstance(f.get('ord'), dict) else f.get('ord', 0) for f in stored['fields']] == [0, 1, 2], stored['fields']
+        ids = [f['config'].get('id') for f in stored['fields'] if f['config'].get('id')]
+        assert len(ids) == len(set(ids)), ids
+        note, _ = operate({'type': plain['id'], 'deck': nested['id'], 'fields': ['cat', 'animal']})
+        card = operate({'next': True, 'deck': nested['id']})[0]['card']
+        assert (card['note'], card['question'], card['answer']) == (note['id'], 'cat', 'animal'), card
+        both, _ = operate({'newType': 'Two ways', 'fields': ['A', 'B'], 'fronts': ['{{A}}', '{{B}}'], 'backs': ['{{B}}', '{{A}}'], 'css': '.card { color: red }'})
+        stored = engine.call('NotetypesService.GetNotetype', {'ntid': both['id']})
+        assert [t['config']['qFormat'] for t in stored['templates']] == ['{{A}}', '{{B}}'] and stored['config']['css'] == '.card { color: red }', stored
+        assert len({t['name'] for t in stored['templates']}) == 2, stored['templates']
+        for refused in [{'newType': 'words', 'fields': ['A']}, {'newType': '', 'fields': ['A']}, {'newType': 'X', 'fields': []}, {'newType': 'X', 'fields': ['A', ' a ']},
+                        {'newType': 'X', 'fields': ['A'], 'fronts': ['{{A}}'], 'backs': []}]:
+            result, methods = operate(refused)
+            assert not result['done'] and result['error'] and 'NotetypesService.AddNotetypeLegacy' not in methods, (refused, result, methods)
+        # The engine itself refuses a front without any field.
+        assert not operate({'newType': 'X', 'fields': ['A'], 'fronts': ['nothing'], 'backs': ['{{A}}']})[0]['done']
+        print('PASS: shortcut notes are added, updated, refused before any write, undoable, and found newest first; cards are read, answered, buried and suspended without changing the selected deck; media is stored; decks and note types are created once and refused under a used name')
     finally:
         child.kill(); engine.close()

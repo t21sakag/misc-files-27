@@ -22,6 +22,10 @@ import UIKit
         guard UITestIsolation.namespace() != nil, key.modifierFlags.contains(.control) else { return }
         NSLog("keys.trace pressed=%ld modifiers=%ld", key.keyCode.rawValue, key.modifierFlags.rawValue >> 16)
     }
+    static func clickTurnedOff(_ recognizer: UIGestureRecognizer, of view: UIView) {
+        guard UITestIsolation.namespace() != nil else { return }
+        NSLog("keys.trace click off=%@ of=%@", recognizer.name ?? "", name(view))
+    }
     private static func name(_ responder: UIResponder) -> String { String(NSStringFromClass(type(of: responder)).suffix(70)) }
     private static func keys(_ responder: UIResponder) -> String {
         (responder.keyCommands ?? []).prefix(40).map { String($0.modifierFlags.rawValue >> 16) + "+" + ($0.input ?? "") }.joined(separator: " ")
@@ -53,7 +57,7 @@ import UIKit
     private static var observer: NSObjectProtocol?
     static func prepare() {
         guard UITestIsolation.namespace() != nil, ProcessInfo.processInfo.environment["ANKIPAD_UI_TEST_COPY_PICTURE"] == "1",
-              let picture = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==") else { return }
+              let picture = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOklEQVR42u3OMQ0AAAgDsEmZfzVIwgXhaFIBzbSvREhISEhISEhISEhISEhISEhISEhISEhISEjozgJp1ZCIk6+mLwAAAABJRU5ErkJggg==") else { return }
         observer = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 guard let current = observer else { return }

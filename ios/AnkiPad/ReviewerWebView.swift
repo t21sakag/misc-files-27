@@ -204,6 +204,9 @@ struct ReviewerWebView: UIViewRepresentable {
         context.coordinator.lastBaseURL = baseURL
         context.coordinator.webContentRecoveryCount = 0
         if canReveal {
+            // Upstream shows the whole answer after a zoomed question.
+            let scroll = view.scrollView
+            if scroll.zoomScale > scroll.minimumZoomScale * 1.01 { scroll.setZoomScale(scroll.minimumZoomScale, animated: false) }
             view.evaluateJavaScript("window.ankiPadRevealAnswer?.() === true") { [weak view, weak coordinator = context.coordinator] result, _ in
                 guard let view, let coordinator, coordinator.loaded == key else { return }
                 if result as? Bool == true { coordinator.deliverScriptEvent(view) }
@@ -318,8 +321,10 @@ struct ReviewerWebView: UIViewRepresentable {
     (()=>{
       let pending,quietUntil=0;
       const controls='a,button,input,select,textarea,label,summary,[contenteditable],[role="button"],[role="tab"],[role="switch"],[data-study-layout-control],audio,video,iframe,canvas';
+      // The visible part of the page; a zoomed card shows only a part.
+      const shown=()=>window.visualViewport??{offsetLeft:0,offsetTop:0,width:innerWidth,height:innerHeight};
       window.__ankiPadCardGesture=(x,y,twice)=>{
-        const target=document.elementFromPoint(x*innerWidth,y*innerHeight);
+        const area=shown(),target=document.elementFromPoint(area.offsetLeft+x*area.width,area.offsetTop+y*area.height);
         if(target?.closest(controls)||!twice&&!(getSelection()?.isCollapsed??true))return false;
         if(twice){clearTimeout(pending);quietUntil=performance.now()+700;getSelection()?.removeAllRanges();}
         return true;
@@ -331,7 +336,7 @@ struct ReviewerWebView: UIViewRepresentable {
         if(!event.isTrusted||event.defaultPrevented||event.detail!==1||event.button!==0)return;
         if(event.composedPath().some(node=>node instanceof Element&&node.matches(controls)))return;
         if(!getSelection()?.isCollapsed)return;
-        const x=event.clientX/innerWidth,y=event.clientY/innerHeight,token=window.__ankiPadTapToken;
+        const area=shown(),x=(event.clientX-area.offsetLeft)/area.width,y=(event.clientY-area.offsetTop)/area.height,token=window.__ankiPadTapToken;
         pending=setTimeout(()=>{
           if(!getSelection()?.isCollapsed||token!==window.__ankiPadTapToken||performance.now()<quietUntil)return;
           window.webkit.messageHandlers.reviewTap.postMessage({x,y,token});
@@ -355,6 +360,9 @@ struct ReviewerWebView: UIViewRepresentable {
             let point = recognizer.location(in: webView)
             let place = "\(point.x / webView.bounds.width),\(point.y / webView.bounds.height),\(gesture == .doubleTap)"
             webView.evaluateJavaScript("window.__ankiPadCardGesture?.(\(place))??false") { [weak self] result, _ in
+                #if DEBUG
+                if UITestIsolation.namespace() != nil { NSLog("card.gesture.trace %@ accepted=%d", gesture.rawValue, result as? Bool == true ? 1 : 0) }
+                #endif
                 if result as? Bool == true { self?.gestureHandler?(gesture) }
             }
         }
@@ -395,6 +403,12 @@ struct ReviewerWebView: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
             gestureRecognizer === reviewPan || otherGestureRecognizer === reviewPan
                 || [gestureRecognizer, otherGestureRecognizer].contains { $0.name.flatMap(ReviewCardGesture.init(rawValue:)) != nil }
+        }
+        /// WebKit zooms the card on a double tap (51856719058). An action chosen for that gesture replaces the zoom, as upstream.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer.name == ReviewCardGesture.doubleTap.rawValue, let other = otherGestureRecognizer as? UITapGestureRecognizer,
+                  other.numberOfTapsRequired == 2, other.numberOfTouchesRequired == 1 else { return false }
+            return gestureHandler != nil && gestureBound(.doubleTap)
         }
         let dialogs = CardScriptDialogs()
         var cardAPI: ((String, [String: Any]) async throws -> String)?

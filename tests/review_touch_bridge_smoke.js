@@ -49,4 +49,11 @@ click(); now += 400; flush(); assert.equal(delivered.length, 1);
 now += 400; click(); now += 400; flush(); assert.equal(delivered.length, 2);
 click(); assert.equal(gesture(0.5, 0.5, true), true); flush(); assert.equal(delivered.length, 2);
 hit = null; assert.equal(gesture(0.5, 0.5, false), true);
+// A zoomed card: the point belongs to the part which is on screen.
+let asked = null;
+context.document.elementFromPoint = (x, y) => { asked = [x, y]; return null; };
+context.window.visualViewport = {offsetLeft: 200, offsetTop: 100, width: 500, height: 250};
+gesture(0.5, 0.2, true); assert.deepEqual(asked, [450, 150]);
+now += 800; click({clientX: 325, clientY: 300}); now += 400; flush();
+assert.equal(delivered.at(-1).x, 0.25); assert.equal(delivered.at(-1).y, 0.8);
 console.log('PASS: actual touch bridge filtering, selection, delayed cancellation and render token');

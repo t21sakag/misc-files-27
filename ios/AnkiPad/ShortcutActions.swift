@@ -132,6 +132,46 @@ struct ListDecksAction: AppIntent {
     }
 }
 
+struct CreateDeckAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Create deck", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Creates a deck. Write Parent::Child for a deck inside another one.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Name", table: "ShortcutActions")) var name: String
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<CollectionDeckEntity> {
+        let model = StudyModel.shared
+        let wanted = name
+        let created = try await model.performShortcut { engine, profile in
+            let id = try await engine.createDeckForSelection(wanted)
+            let decks = try await engine.decks()
+            model.decks = decks
+            guard let deck = decks.first(where: { $0.id == id }) else { throw EngineError(message: AppText.localized("作成したデッキを確認できませんでした。")) }
+            return CollectionDeckEntity(deck, profileID: profile)
+        }
+        return .result(value: created)
+    }
+}
+
+struct CreateNoteTypeAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Create note type", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Creates a note type with these fields. Without templates, the first field asks for the second.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Name", table: "ShortcutActions")) var name: String
+    @Parameter(title: LocalizedStringResource("Field names in order", table: "ShortcutActions")) var fields: [String]
+    @Parameter(title: LocalizedStringResource("Front templates in order", table: "ShortcutActions")) var fronts: [String]?
+    @Parameter(title: LocalizedStringResource("Back templates in order", table: "ShortcutActions")) var backs: [String]?
+    @Parameter(title: LocalizedStringResource("Styling (CSS)", table: "ShortcutActions")) var css: String?
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<CollectionNoteTypeEntity> {
+        let (wanted, names, questions, answers, styling) = (name, fields, fronts ?? [], backs ?? [], css)
+        let created = try await StudyModel.shared.performShortcut { engine, profile in
+            let type = try await engine.createShortcutNoteType(name: wanted, fields: names, fronts: questions, backs: answers, css: styling)
+            return CollectionNoteTypeEntity(id: WidgetDeckReference(profileID: profile, deckID: type.id).identifier, name: type.name)
+        }
+        return .result(value: created)
+    }
+}
+
 struct FindNotesAction: AppIntent {
     static var title: LocalizedStringResource = LocalizedStringResource("Find notes", table: "ShortcutActions")
     static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Searches as the card browser does and returns the newest notes first.", table: "ShortcutActions"))

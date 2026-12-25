@@ -24,16 +24,19 @@ final class CardGestureFlowTests: TypographyTestSupport {
         tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         waitForTestControl(app.buttons.matching(identifier: "reveal"), in: app)
         waitForTestControl(app.webViews.staticTexts.matching(identifier: "AnkiDroid API metadata verified"), in: app, purpose: .observation)
-        // The middle of this card is empty.
-        guard let web = waitForTestCardWebView(in: app) else { return }
+        // Beside this line the card is empty. In its middle WebKit gave the tap to a button next to it (51856719058).
+        let lines = app.webViews.staticTexts.matching(identifier: "MathJax typeset verified")
+        guard let web = waitForTestCardWebView(in: app), let line = waitForTestControl(lines, in: app, purpose: .observation) else { return }
+        let frame = line.frame
         app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
-            .withOffset(CGVector(dx: web.frame.midX - app.frame.minX, dy: web.frame.midY - app.frame.minY)).doubleTap()
+            .withOffset(CGVector(dx: web.frame.minX + web.frame.width * 0.92 - app.frame.minX, dy: frame.midY - app.frame.minY)).doubleTap()
         guard waitForTestControl(app.collectionViews.matching(identifier: "note-form"), in: app, purpose: .observation) != nil else { return }
         capture("Editor after a double tap", in: app)
         tapTestControl(app.buttons.matching(identifier: "note-close"), in: app)
         waitForTestControl(app.buttons.matching(identifier: "reveal"), in: app)
-        guard let card = waitForTestCardWebView(in: app) else { return }
-        card.twoFingerTap()
+        guard let text = waitForTestControl(lines, in: app, purpose: .observation) else { return }
+        XCTAssertEqual(text.frame.width, frame.width, accuracy: 1, "A double tap with an action of its own must not zoom the card")
+        text.twoFingerTap()
         waitForTestControl(app.buttons.matching(identifier: "answer-2"), in: app)
         capture("Answer after a tap with two fingers", in: app)
     }

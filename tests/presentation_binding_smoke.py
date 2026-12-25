@@ -3,6 +3,9 @@
 
 SwiftUI calls the binding a second time once an alert or sheet is gone. Writing
 an already empty @Published value there publishes from within a view update.
+
+A page opened by navigationDestination which reads the dismiss environment value
+is drawn again and again while it opens; once for 222 seconds (51843890248).
 """
 from pathlib import Path
 import re
@@ -19,4 +22,42 @@ assert unguarded('set: { if !$0 { model.noteDeletion = nil } }') == ['noteDeleti
 assert not unguarded('set: { if !$0, model.noteDeletion != nil { model.noteDeletion = nil } }')
 found = {path.name: names for path in sorted((ROOT / 'ios/AnkiPad').glob('*.swift')) if (names := unguarded(path.read_text(encoding='utf-8')))}
 assert not found, found
-print('PASS: presentation bindings leave an already cleared model value alone')
+
+
+def block(source, start):
+    """The text between the braces which open at or after `start`."""
+    first = source.index('{', start)
+    depth = 0
+    for position in range(first, len(source)):
+        depth += {'{': 1, '}': -1}.get(source[position], 0)
+        if depth == 0:
+            return source[first:position + 1]
+    raise ValueError('Unbalanced braces')
+
+
+def dismissing_pages(sources):
+    """Views named directly in a destination, or in a function of the same file which it calls."""
+    bodies = {}
+    for source in sources.values():
+        for match in re.finditer(r'struct (\w+)(?:<[^>]*>)?: (?:\w+, )*View\b', source):
+            bodies[match.group(1)] = block(source, match.end())
+    found = []
+    for name, source in sources.items():
+        for match in re.finditer(r'\.navigationDestination\(', source):
+            text = block(source, match.end())
+            for call in set(re.findall(r'\b([a-z]\w+)\(', text)):
+                helper = re.search(r'func ' + call + r'\(', source)
+                if helper: text += block(source, helper.end())
+            found += [name + ': ' + view for view in sorted(set(re.findall(r'\b([A-Z]\w+)\(', text)))
+                      if r'@Environment(\.dismiss)' in bodies.get(view, '')]
+    return found
+
+
+page = 'struct Page: View { @Environment(\\.dismiss) private var dismiss\n var body: some View { Text("") } }'
+opener = 'struct Root: View { var body: some View { List {}.navigationDestination(for: Int.self) { index in %s } } }'
+assert dismissing_pages({'a': opener % 'Page()', 'b': page}) == ['a: Page']
+assert dismissing_pages({'a': opener % 'editor(index)' + ' extension Root { func editor(_ i: Int) -> some View { Page() } }', 'b': page}) == ['a: Page']
+assert not dismissing_pages({'a': opener % 'Page()', 'b': page.replace('@Environment(\\.dismiss) private var dismiss', '')})
+pages = dismissing_pages({path.name: path.read_text(encoding='utf-8') for path in sorted((ROOT / 'ios/AnkiPad').glob('*.swift'))})
+assert not pages, pages
+print('PASS: presentation bindings leave an already cleared model value alone; pages of a navigation path do not read dismiss')

@@ -37,3 +37,11 @@
 "Add media file" = "Add media file";
 "Stores an image or a sound and returns the name to use in a field." = "Stores an image or a sound and returns the name to use in a field.";
 "File" = "File";
+"Create deck" = "Create deck";
+"Creates a deck. Write Parent::Child for a deck inside another one." = "Creates a deck. Write Parent::Child for a deck inside another one.";
+"Create note type" = "Create note type";
+"Creates a note type with these fields. Without templates, the first field asks for the second." = "Creates a note type with these fields. Without templates, the first field asks for the second.";
+"Field names in order" = "Field names in order";
+"Front templates in order" = "Front templates in order";
+"Back templates in order" = "Back templates in order";
+"Styling (CSS)" = "Styling (CSS)";

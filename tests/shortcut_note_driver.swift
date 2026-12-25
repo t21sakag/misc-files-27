@@ -1,6 +1,7 @@
 import Foundation
 
 struct EngineError: Error { let message: String; var kind: Int? = nil }
+struct NamedID { let id: String; let name: String }
 enum AppText { static func localized(_ text: String) -> String { text } }
 func emit(_ value: [String: Any]) throws {
     FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: value))
@@ -33,6 +34,12 @@ actor Engine {
                 } else if let id = input["answer"] as? String {
                     try await Engine().answerShortcutCard(id, ShortcutCardChoice(rawValue: input["choice"] as! String)!, seconds: input["seconds"] as? Int ?? 0)
                     try emit(["done": true])
+                } else if let name = input["newDeck"] as? String {
+                    try emit(["done": true, "id": try await Engine().createDeckForSelection(name)])
+                } else if let name = input["newType"] as? String {
+                    let type = try await Engine().createShortcutNoteType(name: name, fields: input["fields"] as? [String] ?? [], fronts: input["fronts"] as? [String] ?? [],
+                                                                         backs: input["backs"] as? [String] ?? [], css: input["css"] as? String)
+                    try emit(["done": true, "id": type.id, "name": type.name])
                 } else if let name = input["media"] as? String {
                     try emit(["done": true, "name": try await Engine().addShortcutMedia(name: name, data: Data((input["content"] as! String).utf8))])
                 } else {

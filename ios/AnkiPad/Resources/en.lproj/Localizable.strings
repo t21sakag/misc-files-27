@@ -1266,3 +1266,4 @@
 "ファイルが空です。" = "The file is empty.";
 "メディアを追加できませんでした。" = "The media file could not be added.";
 "コレクションを準備しています。" = "The collection is being prepared.";
+"表面と裏面のテンプレートは同じ数だけ指定してください。" = "Give the same number of front and back templates.";

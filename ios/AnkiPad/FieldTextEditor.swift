@@ -12,7 +12,12 @@ import UniformTypeIdentifiers
     private struct Weak { weak var view: FieldTextView? }
     func appeared(_ view: FieldTextView) {
         views[view.field] = Weak(view: view)
-        if awaited == view.field { focus(view.field) }
+        guard awaited == view.field else { return }
+        // The list adds the field while it draws itself. The cursor's field is published, which must wait until that is over (51856691844).
+        Task { [weak self, weak view] in
+            guard let self, let view, awaited == view.field else { return }
+            focus(view.field)
+        }
     }
     /// A field which is not on screen yet receives the cursor as soon as it appears.
     func focus(_ field: Int) {
@@ -46,10 +51,20 @@ final class FieldTextView: UITextView {
         (super.keyCommands ?? []) + (markedTextRange == nil ? shortcuts.map { $0.priorityCommand(#selector(performShortcut(_:))) } : [])
     }
     @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.run(from: "field") }
-    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if markedTextRange == nil, let action = KeyboardAction.pressed(presses, in: shortcuts) { action.run(from: "field press") }
-        else { super.pressesBegan(presses, with: event) }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        leaveControlReturn(to: shortcuts)
     }
+    @discardableResult override func becomeFirstResponder() -> Bool {
+        defer { leaveControlReturn(to: shortcuts) }
+        return super.becomeFirstResponder()
+    }
+    #if DEBUG
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if let key = presses.compactMap(\.key).first { KeyCommandTrace.pressed(key) }
+        super.pressesBegan(presses, with: event)
+    }
+    #endif
     /// Set only when everything on the pasteboard is a picture, a sound or a film.
     private var pasteboardMedia: [(NSItemProvider, String)]? {
         let providers = UIPasteboard.general.itemProviders

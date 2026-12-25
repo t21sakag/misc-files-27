@@ -49,7 +49,7 @@ build/local-swift/field-formatting-smoke
 
 if [ -n "${ANKIPAD_ENGINE:-}" ]; then
   python3 tests/occlusion_fields_engine_smoke.py "$ANKIPAD_ENGINE" build/occlusion-fields.json
-  "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/ShortcutNoteEngine.swift tests/shortcut_note_driver.swift -o build/local-swift/shortcut-note-driver
+  "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/ShortcutNoteEngine.swift ios/AnkiPad/DeckSelectionEngine.swift tests/shortcut_note_driver.swift -o build/local-swift/shortcut-note-driver
   python3 tests/shortcut_note_engine_smoke.py "$ANKIPAD_ENGINE" build/local-swift/shortcut-note-driver
   "$ankipad_swiftc" -swift-version 5 -parse-as-library ios/AnkiPad/OcclusionFields.swift tests/occlusion_fields_smoke.swift -o build/local-swift/occlusion-fields-smoke
   build/local-swift/occlusion-fields-smoke build/occlusion-fields.json
