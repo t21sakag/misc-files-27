@@ -63,6 +63,22 @@ final class KeyCommandHostView: UIView {
     override var canBecomeFirstResponder: Bool { true }
     override var keyCommands: [UIKeyCommand]? { shortcuts.map { $0.priorityCommand(#selector(performShortcut(_:))) } }
     @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.run(from: "page") }
+    @discardableResult override func becomeFirstResponder() -> Bool {
+        defer { if isFirstResponder { KeyboardClick.turnOff(for: self, shortcuts: shortcuts) } }
+        return super.becomeFirstResponder()
+    }
+    @discardableResult override func resignFirstResponder() -> Bool {
+        KeyboardClick.restore(after: self)
+        return super.resignFirstResponder()
+    }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        KeyboardClick.pressed(presses, in: self, shortcuts: shortcuts)
+        super.pressesBegan(presses, with: event)
+    }
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { KeyboardClick.restore(after: self) }
+    }
     override func didMoveToWindow() {
         super.didMoveToWindow()
         waiting?.cancel()
@@ -91,17 +107,47 @@ extension UIView {
         for child in subviews { if let found = child.firstResponderView { return found } }
         return nil
     }
-    /// iPadOS clicks with Control-Return: a recognizer of the text opens its menu before any command runs, and the key is gone
-    /// (51843890248, 51856691844). On a screen which uses that key the click is off; taps and long presses still open the menu.
-    func leaveControlReturn(to shortcuts: [KeyboardAction]) {
-        guard shortcuts.contains(where: { $0.key == .return && $0.modifiers == .control }) else { return }
-        for recognizer in gestureRecognizers ?? [] where recognizer.isEnabled && recognizer.name?.contains("keyPressClickDriver") == true {
+}
+
+/// iPadOS clicks with Control-Return: recognizers of the text and of the views around it hear the key before any command runs,
+/// and it is gone (51843890248, 51856691844, 51867405280). While the cursor is on a screen which uses that key the click is off;
+/// taps and long presses still open the menu. Other screens get it back, because some of those views are shared with them.
+@MainActor enum KeyboardClick {
+    private static weak var owner: UIView?
+    private static var off: [UIGestureRecognizer] = []
+    /// Call again when the view changes: UIKit adds these recognizers late.
+    static func turnOff(for view: UIView, shortcuts: [KeyboardAction]) {
+        guard view.window != nil, shortcuts.contains(where: { $0.key == .return && $0.modifiers == .control }) else { restore(after: view); return }
+        var found = drivers(inside: view)
+        var parent = view.superview
+        while let current = parent { found += drivers(of: current); parent = current.superview }
+        for recognizer in off where !found.contains(recognizer) { recognizer.isEnabled = true }
+        off = found.filter { $0.isEnabled || off.contains($0) }
+        owner = view
+        for recognizer in off where recognizer.isEnabled {
             recognizer.isEnabled = false
             #if DEBUG
-            KeyCommandTrace.clickTurnedOff(recognizer, of: self)
+            KeyCommandTrace.clickTurnedOff(recognizer)
             #endif
         }
-        for child in subviews { child.leaveControlReturn(to: shortcuts) }
+    }
+    /// Control goes down before Return. Whatever UIKit turned on since the last layout is off again by then.
+    static func pressed(_ presses: Set<UIPress>, in view: UIView, shortcuts: [KeyboardAction]) {
+        #if DEBUG
+        presses.forEach { KeyCommandTrace.pressed($0, by: "view") }
+        #endif
+        if presses.contains(where: { $0.key?.modifierFlags.contains(.control) == true }) { turnOff(for: view, shortcuts: shortcuts) }
+    }
+    static func restore(after view: UIView) {
+        guard owner === view || owner == nil else { return }
+        for recognizer in off { recognizer.isEnabled = true }
+        off = []; owner = nil
+    }
+    private static func drivers(of view: UIView) -> [UIGestureRecognizer] {
+        (view.gestureRecognizers ?? []).filter { $0.name?.contains("keyPressClickDriver") == true }
+    }
+    private static func drivers(inside view: UIView) -> [UIGestureRecognizer] {
+        drivers(of: view) + view.subviews.flatMap(drivers(inside:))
     }
 }
 struct KeyCommandHost: UIViewRepresentable {

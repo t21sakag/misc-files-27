@@ -159,6 +159,8 @@ struct StudyCongratsInfo: Equatable {
     @Published var timedReminder = false
     @Published var noteDeletion: NoteDeletionRequest?
     @Published var cardToast: String?
+    /// A page which explains the message, offered together with it.
+    @Published var cardToastHelp: URL?
     /// The rating just given. Shown apart from toasts because it must never
     /// take a tap meant for the next card.
     @Published var answerFeedback: String?
@@ -694,14 +696,17 @@ struct StudyCongratsInfo: Equatable {
         }
     }
     func stopCardAudioForRecognition() { cancelSpeechPlayback(); cardSpeech.stop() }
-    func showCardToast(_ text: String, short: Bool) {
+    func showCardToast(_ text: String, short: Bool, help: URL? = nil) {
         toastTask?.cancel()
         cardToast = text
+        cardToastHelp = help
         UIAccessibility.post(notification: .announcement, argument: text)
         toastTask = Task {
-            do { try await Task.sleep(nanoseconds: short ? 2_000_000_000 : 3_500_000_000) }
+            // A link needs time to be reached.
+            do { try await Task.sleep(nanoseconds: help != nil ? 12_000_000_000 : short ? 2_000_000_000 : 3_500_000_000) }
             catch { return }
             cardToast = nil
+            cardToastHelp = nil
         }
     }
     func reloadAfterCardAPIMutation() async throws {

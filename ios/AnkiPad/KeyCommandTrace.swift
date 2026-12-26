@@ -1,5 +1,6 @@
 #if DEBUG
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// Tells in the log of a UI test which object hears the keyboard and which one ran a shortcut.
 /// Only class names and keys, no text of the user.
@@ -18,13 +19,29 @@ import UIKit
         NSLog("keys.trace performed=%@%@ from=%@", String(action.modifiers.rawValue), "+" + String(action.key.character), source)
     }
     /// Only keys held with Control: what is typed stays out of the log.
-    static func pressed(_ key: UIKey) {
-        guard UITestIsolation.namespace() != nil, key.modifierFlags.contains(.control) else { return }
-        NSLog("keys.trace pressed=%ld modifiers=%ld", key.keyCode.rawValue, key.modifierFlags.rawValue >> 16)
+    static func pressed(_ press: UIPress, by listener: String) {
+        guard UITestIsolation.namespace() != nil, let key = press.key, key.modifierFlags.contains(.control) else { return }
+        NSLog("keys.trace pressed=%ld modifiers=%ld by=%@ type=%ld", key.keyCode.rawValue, key.modifierFlags.rawValue >> 16, listener, press.type.rawValue)
     }
-    static func clickTurnedOff(_ recognizer: UIGestureRecognizer, of view: UIView) {
+    /// Tells which recognizers share a key, once UIKit has handed it to all of them.
+    static func shared(_ press: UIPress) {
+        pressed(press, by: "window")
+        guard let key = press.key, key.modifierFlags.contains(.control) else { return }
+        let code = key.keyCode.rawValue
+        DispatchQueue.main.async {
+            for recognizer in press.gestureRecognizers ?? [] {
+                NSLog("keys.trace key=%ld recognizer=%@ named=%@ of=%@ state=%ld", code, String(NSStringFromClass(type(of: recognizer)).suffix(70)),
+                      recognizer.name ?? "", recognizer.view.map(name) ?? "none", recognizer.state.rawValue)
+            }
+        }
+    }
+    static func clickTurnedOff(_ recognizer: UIGestureRecognizer) {
         guard UITestIsolation.namespace() != nil else { return }
-        NSLog("keys.trace click off=%@ of=%@", recognizer.name ?? "", name(view))
+        NSLog("keys.trace click off=%@ of=%@", recognizer.name ?? "", recognizer.view.map(name) ?? "none")
+    }
+    static func pageReturned(from old: CGFloat, to new: CGFloat) {
+        guard UITestIsolation.namespace() != nil else { return }
+        NSLog("field.scroll from=%.0f to=%.0f", old, new)
     }
     private static func name(_ responder: UIResponder) -> String { String(NSStringFromClass(type(of: responder)).suffix(70)) }
     private static func keys(_ responder: UIResponder) -> String {
@@ -39,6 +56,7 @@ import UIKit
     private static func record() {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         guard let window = windows.first(where: \.isKeyWindow) else { return }
+        if window.gestureRecognizers?.contains(where: { $0 is KeyWitness }) != true { window.addGestureRecognizer(KeyWitness(target: nil, action: nil)) }
         let first = window.firstResponderView
         var lines = ["first=" + (first.map(name) ?? "none")]
         for responder in sequence(first: first ?? front(window), next: { $0.next }) {
@@ -48,6 +66,14 @@ import UIKit
         guard lines != last else { return }
         last = lines
         for (index, line) in lines.enumerated() { NSLog("keys.trace %d %@", index, line) }
+    }
+}
+
+/// Sees every key which reaches the window and takes none.
+private final class KeyWitness: UIGestureRecognizer {
+    override func shouldReceive(_ event: UIEvent) -> Bool {
+        for press in (event as? UIPressesEvent)?.allPresses ?? [] where press.phase == .began { KeyCommandTrace.shared(press) }
+        return false
     }
 }
 

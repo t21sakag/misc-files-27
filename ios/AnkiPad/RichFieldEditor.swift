@@ -77,16 +77,27 @@ private final class ShortcutWebView: WKWebView {
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         action == #selector(performShortcut(_:)) || super.canPerformAction(action, withSender: sender)
     }
+    private var editing = false
     override func layoutSubviews() {
         super.layoutSubviews()
-        leaveControlReturn(to: shortcuts)
+        if editing { KeyboardClick.turnOff(for: self, shortcuts: shortcuts) }
     }
-    /// WebKit prepares its text input a moment after the page reports the cursor.
-    func editingBegan() {
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if editing { KeyboardClick.pressed(presses, in: self, shortcuts: shortcuts) }
+        super.pressesBegan(presses, with: event)
+    }
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { cursorMoved(inside: false) }
+    }
+    /// The page tells when its text has the cursor. WebKit prepares its text input a moment later.
+    func cursorMoved(inside: Bool) {
+        editing = inside
+        guard inside else { KeyboardClick.restore(after: self); return }
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
-            guard let self else { return }
-            leaveControlReturn(to: shortcuts)
+            guard let self, editing else { return }
+            KeyboardClick.turnOff(for: self, shortcuts: shortcuts)
         }
     }
 }
@@ -124,7 +135,7 @@ private struct RichFieldWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(MediaHandler(root: media), forURLScheme: "ankimedia")
         configuration.userContentController.add(context.coordinator, name: "fieldChanged")
-        configuration.userContentController.addUserScript(WKUserScript(source: "window.reportField=()=>window.webkit.messageHandlers.fieldChanged.postMessage(document.getElementById('field').innerHTML);document.addEventListener('input',window.reportField);document.addEventListener('focusin',()=>window.webkit.messageHandlers.fieldChanged.postMessage(true));", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        configuration.userContentController.addUserScript(WKUserScript(source: "window.reportField=()=>window.webkit.messageHandlers.fieldChanged.postMessage(document.getElementById('field').innerHTML);document.addEventListener('input',window.reportField);for(const [name,inside] of [['focusin',true],['focusout',false]])document.addEventListener(name,()=>window.webkit.messageHandlers.fieldChanged.postMessage(inside));", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         if receiveMedia != nil {
             configuration.userContentController.addUserScript(WKUserScript(source: Self.mediaScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
@@ -136,6 +147,8 @@ private struct RichFieldWebView: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
+        view.scrollView.delegate = context.coordinator
+        context.coordinator.followKeyboard()
         context.coordinator.value = text
         context.coordinator.label = label
         context.coordinator.fontName = fontName
@@ -167,7 +180,7 @@ private struct RichFieldWebView: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "fieldChanged")
         view.stopLoading()
     }
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UIScrollViewDelegate {
         var text: Binding<String>
         var value = ""
         var label = ""
@@ -193,10 +206,39 @@ private struct RichFieldWebView: UIViewRepresentable {
             view.evaluateJavaScript("(()=>{const [html,label,font,size,rtl,capitalize]=\(args);const field=document.getElementById('field');if(field.innerHTML!==html)field.innerHTML=html;field.setAttribute('aria-label',label);field.setAttribute('autocapitalize',capitalize?'sentences':'off');field.style.fontFamily=font;field.style.fontSize=size+'px';field.dir=rtl?'rtl':'ltr';})();", completionHandler: nil)
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { apply(webView) }
+        /// The keyboard's last place on the screen.
+        private var keyboard = CGRect.zero
+        func followKeyboard() {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoved(_:)), name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+        }
+        @objc private func keyboardMoved(_ notification: Notification) {
+            keyboard = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect ?? .zero
+            // The sheet moves together with the keyboard.
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                if let scroll = self?.commands?.webView?.scrollView { self?.keepTextInView(scroll) }
+            }
+        }
+        func scrollViewDidScroll(_ scrollView: UIScrollView) { keepTextInView(scrollView) }
+        /// WebKit makes room for a keyboard which is about to cover the page. When the sheet moves up instead,
+        /// the page stayed scrolled and hid the text which had been typed (51867405280).
+        private func keepTextInView(_ scroll: UIScrollView) {
+            guard !scroll.isTracking, !scroll.isDecelerating, let page = scroll.superview, let screen = page.window?.screen else { return }
+            let covered = keyboard.isEmpty ? 0 : max(0, page.bounds.maxY - page.convert(keyboard, from: screen.coordinateSpace).minY)
+            let end = max(0, scroll.contentSize.height - scroll.bounds.height + min(covered, page.bounds.height))
+            guard scroll.contentOffset.y > end + 1 else { return }
+            #if DEBUG
+            KeyCommandTrace.pageReturned(from: scroll.contentOffset.y, to: end)
+            #endif
+            scroll.contentOffset.y = end
+        }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame else { return }
             if let file = message.body as? [String: String] { receive(file); return }
-            guard let html = message.body as? String else { (message.webView as? ShortcutWebView)?.editingBegan(); return }
+            guard let html = message.body as? String else {
+                if let inside = message.body as? Bool { (message.webView as? ShortcutWebView)?.cursorMoved(inside: inside) }
+                return
+            }
             value = html
             text.wrappedValue = html
         }

@@ -278,19 +278,19 @@ suites = {
     'form-scroll': ['testNoteCanBeCreatedAndFoundInBrowser', 'testReviewVoicePanelClosesWithoutChangingCard', 'testRequestedOneWaySyncPresentsSafeDirectionChoice'],
     'occlusion-copy': ['testImageOcclusionMaskCopyPersistsAndDiscardPreservesSavedMasks'],
     'automatic-core': ['testAutomaticSyncRunsAtStartupAndForeground', 'testAutomaticSyncPushesChangesInBackground', 'testAutomaticSyncCanBeDisabledPersistently'],
-    'keyboard-shortcuts': ['testDeckListAndBrowserKeys', 'testLetterKeysStayTextWhileTyping', 'testNoteAndCardEditorKeys', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testControlReturnSavesFromTheVisualEditor'],
+    'keyboard-shortcuts': ['testDeckListAndBrowserKeys', 'testLetterKeysStayTextWhileTyping', 'testNoteAndCardEditorKeys', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testControlReturnSavesFromBothEditors'],
     'entry-points': ['testPastedPictureIsStoredAndTypingContinuesAfterIt', 'testPictureInTheVisualEditorIsStored', 'testPullingTheDeckListStartsASync', 'testHomeScreenMenuOpensTheBrowserAndTheEditor'],
     'recovery-and-panes': ['testDamagedCollectionIsRestoredFromItsBackup', 'testDividerChangesTheWidthAndKeepsIt', 'testNoteCanBeCreatedAndFoundInBrowser'],
     'field-input': ['testNoteAndCardEditorKeys', 'testPastedPictureIsStoredAndTypingContinuesAfterIt', 'testPictureInTheVisualEditorIsStored'],
     'entry-recovery': ['testHomeScreenMenuOpensTheBrowserAndTheEditor', 'testDamagedCollectionIsRestoredFromItsBackup', 'testBackupIsSuggestedOnceAndLeadsToTheExport'],
-    'editor-keys': ['testNoteAndCardEditorKeys', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testControlReturnSavesFromTheVisualEditor'],
+    'editor-keys': ['testNoteAndCardEditorKeys', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testControlReturnSavesFromBothEditors'],
     'picture-and-home': ['testPastedPictureIsStoredAndTypingContinuesAfterIt', 'testPictureInTheVisualEditorIsStored', 'testHomeScreenMenuOpensTheBrowserAndTheEditor'],
     'regression-library': ['testNoteTypesCanBeCreatedAndRenamed', 'testDeckOptionsUseBundledInterface', 'testStatisticsUseRealBundledInterface', 'testStoredBackupRestoresAndPreservesCurrentCollection', 'testStoredBackupCanBeSharedToFiles', 'testHierarchicalTagsCollapseRenameMoveAndRemoveWithoutDeletingNote'],
     # Together these take longer than one run may (51856709837).
     'regression-browser': ['testFlagNameCancelEmptySaveAndRelaunchKeepNumericSearch', 'testBrowserPreviewAllResultsAndContextStartKeepBothCards', 'testCommittedSearchHistoryReuseCancelAndRelaunch'],
     'regression-browser-search': ['testNamedFieldTextSearchCancelExactAndLiteralStar', 'testSavedSearchManagementDeletesOnlySelectedCaseSensitiveNameAfterRelaunch', 'testNativeDeckSwitchAfterTypingText', 'testCardResetCancelOptionsPersistAndUndoLeavesSiblingReviewed'],
-    # Control-Return in both editors, a pasted picture, and gestures of the whole card.
-    'input-repair': ['testNoteAndCardEditorKeys', 'testControlReturnSavesFromTheVisualEditor', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testPictureInTheVisualEditorIsStored', 'testDoubleTapAndTwoFingerTapRunTheirActions'],
+    # iPadOS uses Control-Return as a click (51856691844, 51867405280).
+    'input-repair': ['testControlReturnSavesFromBothEditors'],
     'regression-settings': ['testReminderNativeSchedulePersistsReplacesAndCancels', 'testNetworkSyncSettingsSurviveRelaunchAndCancelDoesNotSave', 'testImageOnlyZoomAndVerticalCenterSurviveRelaunch', 'testMotionSettingPersistsCancelsAndControlsNativePresentation', 'testLanguageSavesOnRelaunchAndKeepsNoteTextWithTranslatedKeys', 'testDarkAndBlackThemesReachAccountProfilesEditorAndMaintenance'],
     # Card gestures, a timebox, and every page which its opener now closes.
     'gestures-and-pages': ['testDoubleTapAndTwoFingerTapRunTheirActions', 'testTimeboxReportsRealElapsedMinuteAndCanContinueOrFinish', 'testAddingCardTemplateStatesCardCountAndPersists', 'testTemplatePreviewBesideTheEditorFollowsChanges', 'testFieldIsInsertedAtTheCursorOfTheTemplate', 'testEditingSecondReminderLeavesFirstUnchanged', 'testDeletingSecondReminderKeepsFirstScheduled'],

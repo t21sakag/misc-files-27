@@ -53,18 +53,24 @@ final class FieldTextView: UITextView {
     @objc private func performShortcut(_ command: UIKeyCommand) { shortcuts.first { $0.matches(command) }?.run(from: "field") }
     override func layoutSubviews() {
         super.layoutSubviews()
-        leaveControlReturn(to: shortcuts)
+        if isFirstResponder { KeyboardClick.turnOff(for: self, shortcuts: shortcuts) }
     }
     @discardableResult override func becomeFirstResponder() -> Bool {
-        defer { leaveControlReturn(to: shortcuts) }
+        defer { if isFirstResponder { KeyboardClick.turnOff(for: self, shortcuts: shortcuts) } }
         return super.becomeFirstResponder()
     }
-    #if DEBUG
+    @discardableResult override func resignFirstResponder() -> Bool {
+        KeyboardClick.restore(after: self)
+        return super.resignFirstResponder()
+    }
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil { KeyboardClick.restore(after: self) }
+    }
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if let key = presses.compactMap(\.key).first { KeyCommandTrace.pressed(key) }
+        KeyboardClick.pressed(presses, in: self, shortcuts: shortcuts)
         super.pressesBegan(presses, with: event)
     }
-    #endif
     /// Set only when everything on the pasteboard is a picture, a sound or a film.
     private var pasteboardMedia: [(NSItemProvider, String)]? {
         let providers = UIPasteboard.general.itemProviders

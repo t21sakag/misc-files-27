@@ -55,6 +55,8 @@ extension Engine {
     }
 }
 extension StudyModel {
+    /// Upstream offers the same page with these messages.
+    private static let cardAPIHelp = URL(string: "https://github.com/ankidroid/Anki-Android/wiki")
     private func allowCollectionCardAPI() -> Bool {
         if UserDefaults.standard.bool(forKey: profilePreferenceKey("allowCollectionCardAPI")) { return true }
         if cardAPIDenials < 2 { showCardToast(AppText.localized("カードによる他のノートの読み取り・タグ変更は設定で許可されていません。"), short: false) }
@@ -72,7 +74,7 @@ extension StudyModel {
             // Upstream names the developer the card gives as its contact.
             let developer = String((request["developer"] as? String ?? "").prefix(100))
             let message = AppText.localized("このカードのスクリプトは無効なAnkiDroid APIバージョンまたは開発者名を指定しています。")
-            showCardToast(developer.isEmpty ? message : message + "\n" + AppText.localized("開発者の連絡先: \(String(developer))"), short: false)
+            showCardToast(developer.isEmpty ? message : message + "\n" + AppText.localized("開発者の連絡先: \(String(developer))"), short: false, help: Self.cardAPIHelp)
             return try result(-1, success: false)
         }
         let parameter = request["data"] as? String ?? (request["data"].map { String(describing: $0) } ?? "")
@@ -211,7 +213,7 @@ extension StudyModel {
             let metadata = try await engine.ankiDroidCardMetadata(current.id)
             if metadata[endpoint] == nil {
                 let developer = String((request["developer"] as? String ?? "").prefix(100))
-                showCardToast(AppText.localized("このカードはAnkiPadにない機能を使っています。") + "\n" + AppText.localized("開発者の連絡先: \(String(developer))"), short: false)
+                showCardToast(AppText.localized("このカードはAnkiPadにない機能を使っています。") + "\n" + AppText.localized("開発者の連絡先: \(String(developer))"), short: false, help: Self.cardAPIHelp)
             }
             guard let value = metadata[endpoint] else { return try result("AnkiPad has not implemented this AnkiDroid API endpoint: " + endpoint, success: false) }
             return try result(value)

@@ -177,8 +177,14 @@ struct ContentView: View {
     /// While studying, this belongs above the card and never over the answer buttons.
     @ViewBuilder private var cardToast: some View {
         if let toast = model.cardToast {
-            Text(toast).multilineTextAlignment(.center).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)).padding()
-                .accessibilityIdentifier("card-script-toast").onTapGesture { model.cardToast = nil }
+            VStack(spacing: 8) {
+                Text(toast).multilineTextAlignment(.center).accessibilityIdentifier("card-script-toast")
+                if let help = model.cardToastHelp {
+                    Link(AppText.localized("説明を見る"), destination: help).accessibilityIdentifier("card-script-toast-help")
+                }
+            }
+            .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)).padding()
+            .onTapGesture { model.cardToast = nil }
         }
     }
     private var toolbarConfiguration: ReviewToolbarConfiguration { ReviewToolbarConfiguration.load(toolbarConfigurationData) }
@@ -1281,7 +1287,7 @@ struct ContentView: View {
                 cardAPI: { try await model.ankiDroidCardAPI($0, request: $1, cardID: card.id, mutationKey: card.mutationKey) },
                 cardScriptEvents: model.cardScriptEvents,
                 scriptEventDelivered: { id in model.cardScriptEvents.removeAll { $0.id == id } },
-                scriptEventError: { model.cardToast = $0 },
+                scriptEventError: { model.cardToastHelp = nil; model.cardToast = $0 },
                 scriptDialogChanged: { model.cardDialogPresented = $0 },
                 swipeHandler: { x, y in
                     // Read at the gesture: stored values that the body never shows are not kept up to date.

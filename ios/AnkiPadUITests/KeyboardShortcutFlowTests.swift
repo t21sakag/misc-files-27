@@ -77,25 +77,52 @@ final class KeyboardShortcutFlowTests: TypographyTestSupport {
             app.collectionViews.matching(identifier: "template-form").count == 0
                 && front.count == 1 && front.element.value as? String == text && back.count == 1 && back.element.value as? String == "reverse"
         }
-        app.typeKey(.return, modifierFlags: .control)
-        _ = waitForTestControl(app.staticTexts.matching(identifier: "note-added"), in: app, purpose: .observation)
-        capture("Note saved with the keyboard", in: app)
     }
 
-    func testControlReturnSavesFromTheVisualEditor() {
+    /// iPadOS uses this key as a click. It has to reach the text field, the page of the visual editor and a form without a cursor.
+    func testControlReturnSavesFromBothEditors() {
         let app = application()
         app.typeKey("a", modifierFlags: [])
-        guard waitForTestControl(app.collectionViews.matching(identifier: "note-form"), in: app, keyboard: .keep, purpose: .observation) != nil else { return }
+        let form = app.collectionViews.matching(identifier: "note-form")
+        let front = app.textViews.matching(identifier: "note-field-0")
+        guard waitForTestControl(form, in: app, keyboard: .keep, purpose: .observation) != nil,
+              typeInEmptyTestField(front, text: "plain", in: app, form: form.element) != nil else { return }
+        app.typeKey("b", modifierFlags: .control)
+        guard requireTestCondition("Control-B arrives first, for comparison", in: app, condition: {
+            front.count == 1 && front.element.value as? String == "plain<b></b>"
+        }) else { return }
+        app.typeKey(.return, modifierFlags: .control)
+        guard requireTestCondition("Control-Return saves the note and empties the text field", in: app, condition: {
+            front.count == 1 && (front.element.value as? String ?? "").isEmpty
+        }) else { return }
         tapTestControl(app.buttons.matching(identifier: "note-editor-options"), in: app)
         tapTestMenuAction(titles: ["ビジュアル編集"], in: app)
         let roots = app.descendants(matching: .other).children(matching: .webView).matching(identifier: "note-field-0-web")
-        guard let visual = waitForTestControl(roots, in: app, purpose: .observation),
-              let field = tapTestControl(visual.textViews.matching(NSPredicate(format: "label == %@", "note-field-0")), in: app) else { return }
-        field.typeText("visual")
-        requireTestCondition("The page receives the text", in: app) { field.value as? String == "visual" }
+        guard let visual = waitForTestControl(roots, in: app, purpose: .observation) else { return }
+        let fields = visual.textViews.matching(NSPredicate(format: "label == %@", "note-field-0"))
+        func text() -> String? { fields.count == 1 ? (fields.element.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : nil }
+        for word in ["visual", "again"] {
+            guard let field = tapTestControl(fields, in: app, keyboard: word == "visual" ? .dismiss : .keep) else { return }
+            field.typeText(word)
+            guard requireTestCondition("The page receives the text", in: app, condition: { text() == word }) else { return }
+            if word == "again" {
+                // The saved note's key folded the keyboard on the screen. Its return must not push the text out of the field.
+                let typed = visual.staticTexts.matching(NSPredicate(format: "label == %@", word))
+                requireTestCondition("The keyboard is back and the text is still inside its field", in: app) {
+                    app.keys.count > 0 && app.keys.firstMatch.isHittable && typed.count == 1 && visual.frame.contains(typed.element.frame)
+                }
+                capture("Text in the visual editor after the keyboard returned", in: app)
+            }
+            app.typeKey(.return, modifierFlags: .control)
+            guard requireTestCondition("Control-Return saves the note and empties the page", in: app, condition: { text() == "" }) else { return }
+        }
+        guard tapTestControl(app.buttons.matching(identifier: "note-close"), in: app) != nil else { return }
+        requireTestCondition("Everything is saved, so the form closes without a question", in: app) { form.count == 0 }
+        app.typeKey("a", modifierFlags: [])
+        guard waitForTestControl(form, in: app, keyboard: .keep, purpose: .observation) != nil else { return }
         app.typeKey(.return, modifierFlags: .control)
-        _ = waitForTestControl(app.staticTexts.matching(identifier: "note-added"), in: app, purpose: .observation)
-        capture("Note saved from the visual editor with the keyboard", in: app)
+        requireTestCondition("Without a cursor the key asks for the empty first field", in: app) { app.alerts.count == 1 }
+        capture("Control-Return on an empty note", in: app)
     }
 
     func testCardEditorKeysReachNewCardsNameAndStyling() {

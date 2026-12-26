@@ -213,6 +213,8 @@ struct AppAboutView: View {
                     .accessibilityIdentifier("about-help")
                 NavigationLink(AppText.localized("AnkiDroidを支援")) { AppSupportView() }
                     .accessibilityIdentifier("about-support")
+                Link(AppText.localized("AnkiDroidの変更履歴"), destination: URL(string: "https://docs.ankidroid.org/changelog.html")!)
+                    .accessibilityIdentifier("about-ankidroid-changelog")
                 NavigationLink(AppText.localized("ライセンスとソース")) { OpenSourceLicensesView() }
                     .accessibilityIdentifier("about-licenses")
             }

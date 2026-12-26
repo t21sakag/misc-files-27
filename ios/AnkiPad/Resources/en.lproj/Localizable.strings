@@ -1267,3 +1267,5 @@
 "メディアを追加できませんでした。" = "The media file could not be added.";
 "コレクションを準備しています。" = "The collection is being prepared.";
 "表面と裏面のテンプレートは同じ数だけ指定してください。" = "Give the same number of front and back templates.";
+"説明を見る" = "View Help";
+"AnkiDroidの変更履歴" = "AnkiDroid Changelog";
