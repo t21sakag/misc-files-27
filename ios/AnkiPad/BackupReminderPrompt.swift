@@ -26,7 +26,7 @@ struct BackupReminderPrompt: ViewModifier {
     @State private var disabling = false
     func body(content: Content) -> some View {
         content
-            .alert(AppText.localized("コレクションをバックアップしましょう"), isPresented: $model.backupReminderDue) {
+            .alert(AppText.localized("コレクションをバックアップしましょう"), isPresented: $model.backupReminderDue.changesOnly) {
                 Button(model.account == nil ? AppText.localized("書き出す") : AppText.localized("同期")) {
                     model.backupReminder.postpone(from: Date(), dismissed: false)
                     if model.account == nil { export() } else { model.synchronize() }

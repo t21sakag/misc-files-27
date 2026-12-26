@@ -7,9 +7,9 @@ final class ConditionalReminderFlowTests: ReminderFlowTestSupport {
         app.launch()
         openReminderSettings(in: app)
         setReminderSwitch("reminder-enabled", enabled: true, in: app)
-        requireTestCondition("New reminders need one due card", in: app) {
-            app.steppers.matching(identifier: "reminder-minimum-due").element.value as? String == "1"
-        }
+        let minimum = app.steppers.matching(identifier: "reminder-minimum-due")
+        guard waitForTestControl(minimum, in: app, form: app.collectionViews["reminder-form"], purpose: .observation) != nil else { return }
+        requireTestCondition("New reminders need one due card", in: app) { minimum.count == 1 && minimum.element.value as? String == "1" }
         saveReminderSettings(in: app, closeSettings: true)
         app.terminate(); app.launchArguments = ["--uitest-reminders"]; app.launch()
         openReminderSettings(in: app)

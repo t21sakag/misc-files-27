@@ -17,8 +17,9 @@ final class NoteRecordingFlowTests: StudyFlowTestSupport {
         tapTestControl(app.buttons.matching(identifier: "note-record-start"), in: app)
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = system.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "許可", "OK"]))
-        if allow.element.waitForExistence(timeout: 8) {
-            tapTestControl(allow, in: system, keyboard: .keep)
+        if allow.firstMatch.waitForExistence(timeout: 8) {
+            // iPadOS wraps each button of its dialogs in another one with the same name.
+            tapTestAlertAction(titles: ["Allow", "許可", "OK"], in: system.alerts, application: system)
         }
         let durations = app.staticTexts.matching(identifier: "note-record-duration")
         guard let duration = waitForTestControl(durations, in: app, purpose: .observation) else { return }

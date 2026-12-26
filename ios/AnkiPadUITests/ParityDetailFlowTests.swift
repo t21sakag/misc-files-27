@@ -135,13 +135,19 @@ final class ParityDetailFlowTests: StudyFlowTestSupport {
         tapTestControl(app.navigationBars["タッチ領域の割り当て"].buttons.matching(back), in: app)
         waitForTestControl(app.navigationBars.matching(identifier: "設定"), in: app, purpose: .observation)
         tapTestControl(app.buttons.matching(identifier: "settings-save"), in: app)
-        tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
-        waitForTestControl(app.buttons.matching(identifier: "reveal"), in: app)
-        waitForTestControl(app.webViews.staticTexts.matching(identifier: "AnkiDroid API metadata verified"), in: app, purpose: .observation)
-        // The lower left corner square of the 3×3 grid belongs to the bottom area here.
-        guard let web = waitForTestCardWebView(in: app) else { return }
-        tapScreenFrame(web, in: app, normalizedOffset: CGVector(dx: 0.25, dy: 0.92))
-        waitForTestControl(app.buttons.matching(identifier: "answer-2"), in: app)
+        let decks = app.buttons.matching(NSPredicate(format: "label == %@", "デッキ"))
+        // The first tap on a card which has just appeared was sometimes lost, so one card proves little (51890546732).
+        for opening in 1...6 {
+            tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
+            waitForTestControl(app.buttons.matching(identifier: "reveal"), in: app)
+            waitForTestControl(app.webViews.staticTexts.matching(identifier: "AnkiDroid API metadata verified"), in: app, purpose: .observation)
+            // The lower left corner square of the 3×3 grid belongs to the bottom area here.
+            guard let web = waitForTestCardWebView(in: app) else { return }
+            print("Blank card tap: opening \(opening)")
+            tapScreenFrame(web, in: app, normalizedOffset: CGVector(dx: 0.25, dy: 0.92))
+            guard waitForTestControl(app.buttons.matching(identifier: "answer-2"), in: app) != nil else { return }
+            tapTestControl(decks, in: app)
+        }
         XCTAssertEqual(app.alerts.count, 0)
     }
 }

@@ -3,12 +3,43 @@ import SwiftUI
 /// Room for an editor and a preview next to each other.
 enum SidePreview { static let minimumWidth: CGFloat = 680 }
 
+/// Divides the width it is given. A pane whose width came from the measured width of both kept a sheet laying itself out
+/// for ever while it opened (51890546732), so nothing measured takes part here.
+private struct PaneLayout: Layout {
+    var share: Double
+    static var layoutProperties: LayoutProperties {
+        var properties = LayoutProperties()
+        // Makes the divider a vertical line.
+        properties.stackOrientation = .horizontal
+        return properties
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let first = subviews.first else { return .zero }
+        guard subviews.count == 3 else { return first.sizeThatFits(proposal) }
+        return CGSize(width: proposal.width ?? SidePreview.minimumWidth, height: proposal.height ?? first.sizeThatFits(proposal).height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+            return
+        }
+        let line = subviews[1].sizeThatFits(ProposedViewSize(width: nil, height: bounds.height)).width
+        let widths = PaneShare.widths(share, total: bounds.width, divider: line)
+        var x = bounds.minX
+        for (view, width) in zip(subviews, [CGFloat(widths.first), line, CGFloat(widths.second)]) {
+            view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width
+        }
+    }
+}
+
 /// Two panes with a divider which can be dragged. The first one stays in place when the second one appears.
 struct ResizablePanes<First: View, Second: View>: View {
     private let shown: Bool
     private let first: First
     private let second: Second
     @AppStorage private var share: Double
+    /// Only for moving the divider and for its spoken value.
     @State private var width: CGFloat = 0
     /// Only while the divider is moving.
     @State private var moving: Double?
@@ -20,11 +51,12 @@ struct ResizablePanes<First: View, Second: View>: View {
     }
     private var current: Double { PaneShare.clamped(moving ?? share, width: width) }
     var body: some View {
-        HStack(spacing: 0) {
-            first.frame(width: shown && width > 0 ? width * CGFloat(current) : nil)
+        PaneLayout(share: moving ?? share) {
+            first
             if shown {
                 divider.zIndex(1)
-                second.frame(maxWidth: .infinity, maxHeight: .infinity)
+                // One pane even while its content has not been loaded.
+                ZStack { second }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -52,10 +84,10 @@ struct SidePreviewLayout<Editor: View, Preview: View>: View {
     let storageKey: String
     @ViewBuilder let editor: Editor
     @ViewBuilder let preview: Preview
-    @State private var width: CGFloat = 0
+    @State private var hasRoom = false
     var body: some View {
-        ResizablePanes(shown: shown && width >= SidePreview.minimumWidth, storageKey: storageKey) { editor } second: { preview }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        ResizablePanes(shown: shown && hasRoom, storageKey: storageKey) { editor } second: { preview }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= SidePreview.minimumWidth } action: { hasRoom = $0 }
     }
 }
 

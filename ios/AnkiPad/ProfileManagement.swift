@@ -82,6 +82,8 @@ extension StudyModel {
         ReviewSpeechPreferences.remove(profileID: profile.id)
         SyncActivityStore().clear(profileID: profile.id)
         // The signed-in AnkiWeb browser session must not outlive its profile.
+        // Removing a store does not start WebKit by itself, and without that it ends the application (51890546732).
+        _ = WKWebsiteDataStore.default()
         try? await WKWebsiteDataStore.remove(forIdentifier: SharedDeckPolicy.websiteDataID(profileID: profile.id))
         for key in ["lastSync", "lastBrowserSearch", "browserLastDeck", "browserCardColumns", "browserNoteColumns", "allowCollectionCardAPI", "automaticSync", "syncMediaPending", "syncCleanStamp", "lastCustomSyncEndpoint"] {
             UserDefaults.standard.removeObject(forKey: profilePreferenceKey(key, profileID: profile.id))

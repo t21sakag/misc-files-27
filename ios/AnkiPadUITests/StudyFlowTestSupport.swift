@@ -325,8 +325,14 @@ class StudyFlowTestSupport: XCTestCase {
     @discardableResult
     func tapTestMenuAction(titles: [String], in app: XCUIApplication) -> XCUIElement? {
         let actions = menuActions(titles: titles, in: app)
-        guard requireTestCondition("One native menu action for \(titles)", in: app, condition: { actions.count == 1 }) else { return nil }
-        if !actions.element.isHittable {
+        // XCTest fails instead of answering when it is asked to hit a row which has no place on the screen yet (51890546732).
+        func visible(_ row: XCUIElement) -> Bool {
+            let frame = row.frame
+            return !frame.isEmpty && app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) && row.isHittable
+        }
+        guard requireTestCondition("One native menu action for \(titles)", in: app,
+                                   condition: { actions.count == 1 && !actions.element.frame.isEmpty }) else { return nil }
+        if !visible(actions.element) {
             let containers = app.collectionViews.allElementsBoundByIndex.filter {
                 $0.children(matching: .cell).children(matching: .button)
                     .matching(NSPredicate(format: "label MATCHES %@", ControlLabelMatch.pattern(titles))).count == 1
@@ -341,21 +347,19 @@ class StudyFlowTestSupport: XCTestCase {
                     controlFailure(actions, in: app, reason: "Menu action changed during scrolling")
                     return nil
                 }
-                if actions.element.isHittable { break }
+                if visible(actions.element) { break }
                 // Menu CollectionView frames can extend below the clipped
                 // popover. Derive the gesture from actual visible rows.
-                let visible = menu.children(matching: .cell).children(matching: .button)
-                    .allElementsBoundByIndex.filter { $0.isHittable }.map(\.frame)
-                    .filter { app.frame.contains(CGPoint(x: $0.midX, y: $0.midY)) }
-                    .sorted { $0.midY < $1.midY }
-                guard visible.count >= 4 else {
+                let rows = menu.children(matching: .cell).children(matching: .button)
+                    .allElementsBoundByIndex.filter(visible).map(\.frame).sorted { $0.midY < $1.midY }
+                guard rows.count >= 4 else {
                     controlFailure(actions, in: app, reason: "Menu has no unambiguous visible scrolling area")
                     return nil
                 }
                 // AX can call a partially clipped edge row hittable even
                 // when its centre falls outside the popover. Stay one row
                 // inside both edges for the entire scrolling gesture.
-                let top = visible[1], bottom = visible[visible.count - 2]
+                let top = rows[1], bottom = rows[rows.count - 2]
                 let scrollDown = actions.element.frame.midY > bottom.midY
                 let start = scrollDown ? bottom : top
                 let end = scrollDown ? top : bottom
@@ -804,12 +808,16 @@ class StudyFlowTestSupport: XCTestCase {
         return false
     }
 
+    /// Drags start in the margin of a form. The divider beside a narrow pane covers the first 12 points of it (51890546732).
+    private func formDragEdge(_ viewport: CGRect) -> CGFloat { viewport.width < 400 ? 16 / max(viewport.width, 32) : 0.02 }
+
     /// Resolve form controls via bulk-snapshot query count and bound index
     /// rather than first-match traversal, avoiding lazy node-by-node AX
     /// faulting across SwiftUI Forms under load.
     func revealFormControl(matching query: XCUIElementQuery, in form: XCUIElement,
                            topInset: CGFloat = 150, bottomInset: CGFloat = 80, maximumAttempts: Int = 40, searchUpward: Bool = true) {
         if !form.exists { XCTAssertTrue(form.waitForExistence(timeout: 20)) }
+        var last = CGRect.zero, unmoved = 0
         for attempt in 0..<maximumAttempts {
             let viewport = form.frame
             let lower = viewport.maxY - bottomInset, upper = viewport.minY + topInset
@@ -832,14 +840,19 @@ class StudyFlowTestSupport: XCTestCase {
                 ? (upward ? frame.midY - lower : upper - frame.midY)
                 : (upward ? frame.maxY - lower : upper - frame.minY)
             let distance = located ? min(far, max(0.1, delta / viewport.height + 0.03)) : far
+            // A known row which stays where it is after several drags is not reached by more of them.
+            unmoved = located && frame == last ? unmoved + 1 : 0
+            last = located ? frame : .zero
+            if unmoved == 4 { break }
             let start: CGFloat = upward ? 0.75 : 0.25
-            form.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: start))
-                .press(forDuration: 0.1, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: start + (upward ? -distance : distance))), withVelocity: .slow, thenHoldForDuration: 0.2)
+            let edge = formDragEdge(viewport)
+            form.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: start))
+                .press(forDuration: 0.1, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: start + (upward ? -distance : distance))), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         // A visible control that never becomes hittable has another cause than scrolling.
-        let last = query.count == 1 ? query.element(boundBy: 0) : nil
+        let control = query.count == 1 ? query.element(boundBy: 0) : nil
         let evidence = "Form control did not become fully visible; searchUpward=\(searchUpward); viewport=\(form.frame)"
-            + "; frame=\(last?.frame ?? .zero); hittable=\(last?.isHittable == true)\n"
+            + "; frame=\(control?.frame ?? .zero); hittable=\(control?.isHittable == true)\n"
             + query.debugDescription + "\n" + form.debugDescription
         XCTContext.runActivity(named: "Form reveal terminal state") { activity in
             let hierarchy = XCTAttachment(string: evidence)
@@ -854,6 +867,7 @@ class StudyFlowTestSupport: XCTestCase {
     func revealFormControl(_ item: XCUIElement, in form: XCUIElement,
                            topInset: CGFloat = 150, bottomInset: CGFloat = 80, maximumAttempts: Int = 40, searchUpward: Bool = true) {
         XCTAssertTrue(form.waitForExistence(timeout: 20))
+        var last = CGRect.zero, unmoved = 0
         for attempt in 0..<maximumAttempts {
             let viewport = form.frame
             let lower = viewport.maxY - bottomInset, upper = viewport.minY + topInset
@@ -878,9 +892,14 @@ class StudyFlowTestSupport: XCTestCase {
                 ? (upward ? frame.midY - lower : upper - frame.midY)
                 : (upward ? frame.maxY - lower : upper - frame.minY)
             let distance = located ? min(far, max(0.1, delta / viewport.height + 0.03)) : far
+            // A known row which stays where it is after several drags is not reached by more of them.
+            unmoved = located && frame == last ? unmoved + 1 : 0
+            last = located ? frame : .zero
+            if unmoved == 4 { break }
             let start: CGFloat = upward ? 0.75 : 0.25
-            form.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: start))
-                .press(forDuration: 0.1, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: start + (upward ? -distance : distance))), withVelocity: .slow, thenHoldForDuration: 0.2)
+            let edge = formDragEdge(viewport)
+            form.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: start))
+                .press(forDuration: 0.1, thenDragTo: form.coordinate(withNormalizedOffset: CGVector(dx: edge, dy: start + (upward ? -distance : distance))), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         let evidence = "Form control did not become fully visible; searchUpward=\(searchUpward)\n"
             + item.debugDescription + "\n" + form.debugDescription

@@ -87,8 +87,8 @@ struct NoteEditorView: View {
     }
     /// Read once, because changing the size of an open sheet would load the note again.
     @State private var opensWide = UserDefaults.standard.bool(forKey: "noteEditorInlinePreview")
-    @State private var editorWidth: CGFloat = 0
-    private var previewsBeside: Bool { inlinePreview && editorWidth >= SidePreview.minimumWidth }
+    @State private var hasRoomBeside = false
+    private var previewsBeside: Bool { inlinePreview && hasRoomBeside }
     var body: some View { sizedContent }
     @ViewBuilder private var sizedContent: some View {
         if opensWide { navigationStack.presentationSizing(.page) } else { navigationStack }
@@ -399,7 +399,7 @@ struct NoteEditorView: View {
                 InlineNotePreview(model: model, document: saveReadyDocument(document), editedOrdinal: editedOrdinal)
             }
         }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { editorWidth = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= SidePreview.minimumWidth } action: { hasRoomBeside = $0 }
             .disabled(busy || model.busy)
             .safeAreaInset(edge: .top) {
                 VStack {
