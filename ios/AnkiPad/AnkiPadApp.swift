@@ -99,7 +99,9 @@ struct StudyCongratsInfo: Equatable {
     @Published var profilesReady = false
     /// Why the collection cannot be opened, while its recovery screen is shown.
     @Published var openProblem: String?
-    @Published var backupReminderDue = false
+    @Published var backupReminderDue = false {
+        didSet { tracePresentationMutation("backupReminderDue", previous: String(oldValue), current: String(backupReminderDue)) }
+    }
     var checkedBackupReminder: String?
     @Published var showingProfiles = false {
         didSet { tracePresentationMutation("showingProfiles", previous: String(oldValue), current: String(showingProfiles)) }

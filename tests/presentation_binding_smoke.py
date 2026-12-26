@@ -6,6 +6,9 @@ an already empty @Published value there publishes from within a view update.
 
 A page opened by navigationDestination which reads the dismiss environment value
 is drawn again and again while it opens; once for 222 seconds (51843890248).
+
+A button of an alert which opens something else clears the alert's value itself.
+Otherwise SwiftUI clears it while it already draws what the button opened (51925144013).
 """
 from pathlib import Path
 import re
@@ -40,6 +43,28 @@ def block(source, start):
     raise ValueError('Unbalanced braces')
 
 
+def lingering_actions(source):
+    """Alerts on a published value with a button that acts, but leaves clearing the value to SwiftUI."""
+    found = []
+    for match in re.finditer(r'\.(?:alert|confirmationDialog)\([^\n]*?isPresented: \$model\.(\w+)\.changesOnly\)', source):
+        buttons = block(source, match.end())
+        for button in re.finditer(r'\bButton\(', buttons):
+            depth, end = 1, button.end()
+            while depth:
+                depth += {'(': 1, ')': -1}.get(buttons[end], 0)
+                end += 1
+            if 'role: .cancel' not in buttons[button.end():end] and f'model.{match.group(1)} = false' not in block(buttons, end):
+                found.append(match.group(1))
+    return found
+
+
+prompt = '.alert(title("a"), isPresented: $model.due.changesOnly) { Button(on ? title("b") : title("c")) { %s } ; Button(title("d"), role: .cancel) {} }'
+assert lingering_actions(prompt % 'open()') == ['due']
+assert not lingering_actions(prompt % 'model.due = false; open()')
+found = {path.name: names for path in sorted((ROOT / 'ios/AnkiPad').glob('*.swift')) if (names := lingering_actions(path.read_text(encoding='utf-8')))}
+assert not found, found
+
+
 def dismissing_pages(sources):
     """Views named directly in a destination, or in a function of the same file which it calls."""
     bodies = {}
@@ -65,4 +90,4 @@ assert dismissing_pages({'a': opener % 'editor(index)' + ' extension Root { func
 assert not dismissing_pages({'a': opener % 'Page()', 'b': page.replace('@Environment(\\.dismiss) private var dismiss', '')})
 pages = dismissing_pages({path.name: path.read_text(encoding='utf-8') for path in sorted((ROOT / 'ios/AnkiPad').glob('*.swift'))})
 assert not pages, pages
-print('PASS: presentation bindings leave an already cleared model value alone; pages of a navigation path do not read dismiss')
+print('PASS: presentation bindings leave an already cleared model value alone; buttons clear it before they open something; pages of a navigation path do not read dismiss')

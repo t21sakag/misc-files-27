@@ -89,8 +89,6 @@ struct ReviewerWebView: UIViewRepresentable {
         #if DEBUG
         if UITestIsolation.namespace() != nil {
             configuration.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "templateCaptureStatus")
-            configuration.userContentController.add(context.coordinator, name: "reviewTapTrace")
-            configuration.userContentController.addUserScript(WKUserScript(source: Self.reviewTapTrace, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         #endif
         configuration.userContentController.addUserScript(WKUserScript(source: Self.schedulerBridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -259,7 +257,6 @@ struct ReviewerWebView: UIViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "droidAPI", contentWorld: .page)
         #if DEBUG
         view.configuration.userContentController.removeScriptMessageHandler(forName: "templateCaptureStatus", contentWorld: .page)
-        view.configuration.userContentController.removeScriptMessageHandler(forName: "reviewTapTrace")
         #endif
         coordinator.dialogs.cancel()
         coordinator.timeout?.cancel()
@@ -347,21 +344,6 @@ struct ReviewerWebView: UIViewRepresentable {
       });
     })();
     """#
-    #if DEBUG
-    /// Two of three taps beside a line of text did nothing and left no trace (51784841377, 51890546732). This tells how far one gets.
-    /// It only listens to what the page listens to anyway: other listeners change what WebKit makes of a tap.
-    static let reviewTapTrace = #"""
-    (()=>{
-      const report=event=>{
-        const target=event.target;
-        window.webkit.messageHandlers.reviewTapTrace.postMessage([event.type,Math.round(event.clientX)+','+Math.round(event.clientY),
-          'target='+(target?.id||target?.nodeName),'detail='+event.detail,'button='+event.button,'trusted='+event.isTrusted,'prevented='+event.defaultPrevented,
-          'selected='+!(getSelection()?.isCollapsed??true),'token='+window.__ankiPadTapToken].join(' '));
-      };
-      for(const type of ['pointerdown','pointerup','pointercancel','click'])document.addEventListener(type,report,true);
-    })();
-    """#
-    #endif
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UIGestureRecognizerDelegate {
         weak var webView: WKWebView?
         var scheduling: StudyCard?
@@ -576,13 +558,6 @@ struct ReviewerWebView: UIViewRepresentable {
         var onTyped: ((String) -> Void)?
         var reveal: (() -> Void)?
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            #if DEBUG
-            if message.name == "reviewTapTrace", UITestIsolation.namespace() != nil {
-                NSLog("card.tap.trace %@ expected=%@", message.body as? String ?? "", tapToken)
-                return
-            }
-            if message.name == "reviewTap", UITestIsolation.namespace() != nil { NSLog("card.tap.trace delivered %@", String(describing: message.body)) }
-            #endif
             if message.name == "reviewTap" {
                 guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
                       body["token"] as? String == tapToken, let x = body["x"] as? Double, let y = body["y"] as? Double,

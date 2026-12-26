@@ -40,6 +40,7 @@ final class CollectionRecoveryFlowTests: TypographyTestSupport {
         try addNote(front: "Worth keeping", in: app)
         app.terminate()
         app.launchEnvironment["ANKIPAD_UI_TEST_BACKUP_REMINDER"] = "1"
+        app.launchArguments += ["--uitest-presentation-trace"]
         app.launch()
         guard waitForTestControl(app.alerts, in: app, keyboard: .keep, purpose: .observation) != nil else { return }
         capture("Backup reminder", in: app)

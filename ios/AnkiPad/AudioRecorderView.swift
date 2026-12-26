@@ -272,6 +272,25 @@ struct ReviewVoiceBar: View {
     @ObservedObject var recorder: NoteAudioRecorder
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
+        // With a recording, the controls are wider than an upright iPad. The way out must not scroll away with them.
+        HStack(spacing: 0) {
+            controls
+            Button(AppText.localized("録音バーを閉じる"), systemImage: "xmark.circle") { model.closeReviewVoice() }
+                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                .accessibilityIdentifier("voice-close").padding(.trailing, 8)
+        }
+        .buttonStyle(.borderless)
+        .background(.bar)
+        .disabled(model.busy)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { model.stopCardAudioForRecognition(); recorder.finish() }
+            else if phase == .active { model.prepareVoiceSpeechContexts() }
+        }
+        .alert(AppText.localized("録音できませんでした"), isPresented: Binding(get: { recorder.error != nil }, set: { if !$0 { recorder.error = nil } })) {
+            Button(AppText.localized("閉じる"), role: .cancel) { recorder.error = nil }
+        } message: { Text(recorder.error ?? "") }
+    }
+    private var controls: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 16) {
                 Image(systemName: recorder.recording ? "waveform" : "mic")
@@ -300,20 +319,9 @@ struct ReviewVoiceBar: View {
                     Button(AppText.localized("カードの音声を再生"), systemImage: "speaker.wave.2") { model.playReviewVoiceReference() }
                         .labelStyle(.iconOnly).disabled(!model.reviewVoiceHasReference).accessibilityIdentifier("voice-reference")
                 }
-                Button(AppText.localized("録音バーを閉じる"), systemImage: "xmark.circle") { model.closeReviewVoice() }
-                    .labelStyle(.iconOnly).accessibilityIdentifier("voice-close")
-            }.buttonStyle(.borderless).frame(minHeight: 44).padding(.horizontal)
+            }.frame(minHeight: 44).padding(.horizontal)
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .background(.bar)
-        .disabled(model.busy)
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background { model.stopCardAudioForRecognition(); recorder.finish() }
-            else if phase == .active { model.prepareVoiceSpeechContexts() }
-        }
-        .alert(AppText.localized("録音できませんでした"), isPresented: Binding(get: { recorder.error != nil }, set: { if !$0 { recorder.error = nil } })) {
-            Button(AppText.localized("閉じる"), role: .cancel) { recorder.error = nil }
-        } message: { Text(recorder.error ?? "") }
     }
 }
 

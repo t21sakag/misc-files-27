@@ -28,10 +28,12 @@ struct BackupReminderPrompt: ViewModifier {
         content
             .alert(AppText.localized("コレクションをバックアップしましょう"), isPresented: $model.backupReminderDue.changesOnly) {
                 Button(model.account == nil ? AppText.localized("書き出す") : AppText.localized("同期")) {
+                    // Left to SwiftUI, the alert would clear this while the page opened below is already being drawn (51925144013).
+                    model.backupReminderDue = false
                     model.backupReminder.postpone(from: Date(), dismissed: false)
                     if model.account == nil { export() } else { model.synchronize() }
                 }
-                if model.backupReminder.canDisable { Button(AppText.localized("今後は表示しない"), role: .destructive) { disabling = true } }
+                if model.backupReminder.canDisable { Button(AppText.localized("今後は表示しない"), role: .destructive) { model.backupReminderDue = false; disabling = true } }
                 Button(AppText.localized("あとで"), role: .cancel) { model.backupReminder.postpone(from: Date(), dismissed: true) }
             } message: { Text(AppText.localized("しばらくバックアップしていません。データを失わないように、今のうちに保存してください。")) }
             .alert(AppText.localized("今後は表示しませんか？"), isPresented: $disabling) {

@@ -58,6 +58,17 @@ class StudyFlowTestSupport: XCTestCase {
             .withOffset(CGVector(dx: point.x - origin.x, dy: point.y - origin.y)).tap()
     }
 
+    /// Taps the card itself, not a control on it. The notice which the fixture card shows for its first
+    /// twelve seconds lies above the lower part of the card. It takes a tap there and closes (51925144013).
+    @discardableResult
+    func tapTestCard(in app: XCUIApplication, normalizedOffset: CGVector) -> Bool {
+        let notice = app.staticTexts.matching(identifier: "card-script-toast")
+        guard requireTestCondition("No notice covers the card", in: app, condition: { notice.count == 0 }),
+              let web = waitForTestCardWebView(in: app) else { return false }
+        tapScreenFrame(web, in: app, normalizedOffset: normalizedOffset)
+        return true
+    }
+
     /// Perform a controlled horizontal drag across the card WebView so high-load
     /// simulator scheduling cannot compress the gesture below minimumDistance.
     func swipeTestCardHorizontal(in app: XCUIApplication, left: Bool = true) {
@@ -616,9 +627,8 @@ class StudyFlowTestSupport: XCTestCase {
             }
         }
         if alreadySatisfied?() == true { return nil }
-        guard query.count == 1 else {
-            controlFailure(query, in: app, reason: "Control query is ambiguous; scope its container/type explicitly"); return nil
-        }
+        // While one page replaces another, the single match just seen can be gone again (51925144013).
+        // The wait below asks for exactly one match each time, and fails when that does not last.
         let element = query.element(boundBy: 0)
         let actionable: () -> Bool = {
             if alreadySatisfied?() == true { return true }
@@ -637,7 +647,8 @@ class StudyFlowTestSupport: XCTestCase {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in actionable() }, object: nil)
             let readinessResult = XCTWaiter.wait(for: [ready], timeout: max(timeout, 30))
             guard readinessResult == .completed || actionable() else {
-                controlFailure(query, in: app, reason: "Control did not become actionable"); return nil
+                controlFailure(query, in: app, reason: query.count == 1 ? "Control did not become actionable"
+                    : "Control query is ambiguous; scope its container/type explicitly"); return nil
             }
         }
         if alreadySatisfied?() == true { return nil }

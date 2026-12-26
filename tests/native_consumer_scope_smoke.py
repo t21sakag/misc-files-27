@@ -163,6 +163,15 @@ expected['native-typography'] = {
     'CardAppearanceFlowTests/testImageOnlyZoomAndVerticalCenterSurviveRelaunch',
     'TypingFocusFlowTests/testTypedAnswerAutoFocusCanBeDisabledAndManualInputStillWorks',
 }
+expected['native-notices-and-voice'] = {
+    'AudioFlowTests/testReviewRecordingReferenceComparisonAndTemporaryCleanup',
+    'CollectionRecoveryFlowTests/testBackupIsSuggestedOnceAndLeadsToTheExport',
+    'LibraryFlowTests/testZZSharedDeckCanBeDownloadedAndImported',
+    'ParityDetailFlowTests/testDiagonalTouchAreaRevealsAnswer',
+    'ReviewerFlowTests/testReviewVoicePanelClosesWithoutChangingCard',
+    'SpeechFlowTests/testAutomaticSpeechChoiceAndNestedReferencePickerCanCancelAndResume',
+    'ControlFlowTests/testCustomToolbarAndTouchAssignmentPersistAndPerformNativeActions',
+}
 expected['native-full-remainder'] = {
     'AudioFlowTests/testReviewRecordingReferenceComparisonAndTemporaryCleanup',
     'BrowserSplitEditorFlowTests/testUnsavedSplitEditorChangeAsksBeforeOpeningAnotherNote',

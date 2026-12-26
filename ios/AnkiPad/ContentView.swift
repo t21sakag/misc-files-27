@@ -748,8 +748,8 @@ struct ContentView: View {
     private var syncDialogContent: some View {
         deckDialogContent
         .alert(AppText.localized("従量課金の回線です"), isPresented: $model.meteredSyncPrompt.changesOnly) {
-            Button(AppText.localized("続ける")) { model.synchronize(allowMeteredThisTime: true) }.accessibilityIdentifier("metered-sync-continue")
-            Button(AppText.localized("今後は確認しない")) { model.allowMeteredSyncAlways() }
+            Button(AppText.localized("続ける")) { model.meteredSyncPrompt = false; model.synchronize(allowMeteredThisTime: true) }.accessibilityIdentifier("metered-sync-continue")
+            Button(AppText.localized("今後は確認しない")) { model.meteredSyncPrompt = false; model.allowMeteredSyncAlways() }
             Button(AppText.localized("キャンセル"), role: .cancel) {}
         } message: { Text(AppText.localized("モバイル回線などで同期すると、データ通信量がかかる場合があります。")) }
         .confirmationDialog(AppText.localized("同期するデータを選択"), isPresented: Binding(get: { model.chooseFullSync && !model.busy && phase == .active }, set: {
