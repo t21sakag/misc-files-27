@@ -43,6 +43,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         let menu = app.buttons.matching(identifier: "reviewer-menu")
         let edit = app.buttons.matching(identifier: "review-edit-note")
         waitForTestControl(good, in: app)
+        guard waitForTestCardNoticeToClose(in: app) else { return }
         tapTestControl(menu, in: app)
         tapTestMenuAction(titles: ["自動進行"], in: app)
         if edit.count == 0 { tapTestControl(menu, in: app) }
@@ -179,6 +180,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         waitForStrokes(0)
         XCTAssertTrue(reveal.exists, "Undoing strokes must not leave the question side")
 
+        guard waitForTestCardNoticeToClose(in: app) else { return }
         let menu = app.buttons["reviewer-menu"]
         menu.tap()
         let visibility = app.buttons["whiteboard-visibility"].firstMatch
@@ -195,6 +197,7 @@ final class ReviewerFlowTests: StudyFlowTestSupport {
         tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         XCTAssertTrue(reveal.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertFalse(board.exists, "Hidden whiteboard must stay hidden for this deck after relaunch")
+        guard waitForTestCardNoticeToClose(in: app) else { return }
         menu.tap()
         XCTAssertTrue(visibility.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(visibility.label, "手書きを表示", "The deck must remember that its whiteboard is enabled")

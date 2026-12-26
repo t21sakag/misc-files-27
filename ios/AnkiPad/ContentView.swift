@@ -747,7 +747,7 @@ struct ContentView: View {
     }
     private var syncDialogContent: some View {
         deckDialogContent
-        .alert(AppText.localized("従量課金の回線です"), isPresented: $model.meteredSyncPrompt.changesOnly) {
+        .alert(AppText.localized("従量課金の回線です"), isPresented: Binding(get: { model.meteredSyncPrompt }, set: { if model.meteredSyncPrompt != $0 { model.meteredSyncPrompt = $0 } })) {
             Button(AppText.localized("続ける")) { model.meteredSyncPrompt = false; model.synchronize(allowMeteredThisTime: true) }.accessibilityIdentifier("metered-sync-continue")
             Button(AppText.localized("今後は確認しない")) { model.meteredSyncPrompt = false; model.allowMeteredSyncAlways() }
             Button(AppText.localized("キャンセル"), role: .cancel) {}
@@ -1036,7 +1036,7 @@ struct ContentView: View {
             Button(AppText.localized("削除"), role: .destructive) { model.deleteNote(request) }.accessibilityIdentifier("review-delete-confirm")
             Button(AppText.localized("キャンセル"), role: .cancel) {}
         } message: { Text(AppText.localized("このノートとすべてのカードを削除します。") + ($0.question.isEmpty ? "" : "\n" + $0.question)) }
-        .alert(AppText.localized("自動進行"), isPresented: $model.timedReminder.changesOnly) { Button(AppText.localized("閉じる"), role: .cancel) {} } message: { Text(AppText.localized("カードの表示時間が終了しました。解答または評価を選んでください。")) }
+        .alert(AppText.localized("自動進行"), isPresented: Binding(get: { model.timedReminder }, set: { if model.timedReminder != $0 { model.timedReminder = $0 } })) { Button(AppText.localized("閉じる"), role: .cancel) {} } message: { Text(AppText.localized("カードの表示時間が終了しました。解答または評価を選んでください。")) }
     }
     private var localCollectionPresentationActive: Bool {
         model.openProblem != nil || model.backupReminderDue || importing || addingOcclusion || addingTextNote || showingSharedInbox || customStudy != nil || filteredDeck != nil || deckDescription != nil

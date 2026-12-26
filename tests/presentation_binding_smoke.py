@@ -9,14 +9,18 @@ is drawn again and again while it opens; once for 222 seconds (51843890248).
 
 A button of an alert which opens something else clears the alert's value itself.
 Otherwise SwiftUI clears it while it already draws what the button opened (51925144013).
+
+The comparison before a write has to read the model. A $model binding answers with the
+value drawn last while a view is updated, so a comparison with it lets the write through (51936137804).
 """
 from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
 UNGUARDED = re.compile(r'set: \{ if !\$0 \{ model\.(\w+) = (?:nil|\[\]|false) \} \}')
-# An alert bound straight to a published value is written twice as well (51890546732).
-DIRECT = re.compile(r'\.(?:alert|confirmationDialog)\([^\n]*?isPresented: \$model\.(\w+)(?!\w)(?!\.changesOnly)')
+# An alert bound straight to a published value is written twice as well (51890546732), also through a helper on that binding.
+DIRECT = re.compile(r'\.(?:alert|confirmationDialog)\([^\n]*?isPresented: \$model\.(\w+)')
+LIVE = r'Binding\(get: \{ model\.(\w+) \}, set: \{ if model\.\1 != \$0 \{ model\.\1 = \$0 \} \}\)'
 
 
 def unguarded(source):
@@ -26,7 +30,9 @@ def unguarded(source):
 assert unguarded('set: { if !$0 { model.noteDeletion = nil } }') == ['noteDeletion']
 assert not unguarded('set: { if !$0, model.noteDeletion != nil { model.noteDeletion = nil } }')
 assert unguarded('.alert(title("a"), isPresented: $model.due) {') == ['due']
-assert not unguarded('.alert(title("a"), isPresented: $model.due.changesOnly) {')
+assert unguarded('.alert(title("a"), isPresented: $model.due.changesOnly) {') == ['due']
+live = 'Binding(get: { model.due }, set: { if model.due != $0 { model.due = $0 } })'
+assert not unguarded('.alert(title("a"), isPresented: ' + live + ') {')
 assert not unguarded('.sheet(isPresented: $model.showing) {')
 found = {path.name: names for path in sorted((ROOT / 'ios/AnkiPad').glob('*.swift')) if (names := unguarded(path.read_text(encoding='utf-8')))}
 assert not found, found
@@ -46,7 +52,7 @@ def block(source, start):
 def lingering_actions(source):
     """Alerts on a published value with a button that acts, but leaves clearing the value to SwiftUI."""
     found = []
-    for match in re.finditer(r'\.(?:alert|confirmationDialog)\([^\n]*?isPresented: \$model\.(\w+)\.changesOnly\)', source):
+    for match in re.finditer(r'\.(?:alert|confirmationDialog)\([^\n]*?isPresented: ' + LIVE + r'\)', source):
         buttons = block(source, match.end())
         for button in re.finditer(r'\bButton\(', buttons):
             depth, end = 1, button.end()
@@ -58,11 +64,14 @@ def lingering_actions(source):
     return found
 
 
-prompt = '.alert(title("a"), isPresented: $model.due.changesOnly) { Button(on ? title("b") : title("c")) { %s } ; Button(title("d"), role: .cancel) {} }'
+prompt = '.alert(title("a"), isPresented: ' + live + ') { Button(on ? title("b") : title("c")) { %s } ; Button(title("d"), role: .cancel) {} }'
 assert lingering_actions(prompt % 'open()') == ['due']
 assert not lingering_actions(prompt % 'model.due = false; open()')
-found = {path.name: names for path in sorted((ROOT / 'ios/AnkiPad').glob('*.swift')) if (names := lingering_actions(path.read_text(encoding='utf-8')))}
+sources = {path.name: path.read_text(encoding='utf-8') for path in sorted((ROOT / 'ios/AnkiPad').glob('*.swift'))}
+found = {name: names for name, source in sources.items() if (names := lingering_actions(source))}
 assert not found, found
+prompts = sorted(name for source in sources.values() for name in re.findall(r'\.alert\([^\n]*?isPresented: ' + LIVE, source))
+assert prompts == ['backupReminderDue', 'meteredSyncPrompt', 'timedReminder'], prompts
 
 
 def dismissing_pages(sources):

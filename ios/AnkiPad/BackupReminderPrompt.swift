@@ -26,9 +26,11 @@ struct BackupReminderPrompt: ViewModifier {
     @State private var disabling = false
     func body(content: Content) -> some View {
         content
-            .alert(AppText.localized("コレクションをバックアップしましょう"), isPresented: $model.backupReminderDue.changesOnly) {
+            .alert(AppText.localized("コレクションをバックアップしましょう"), isPresented: Binding(get: { model.backupReminderDue }, set: { if model.backupReminderDue != $0 { model.backupReminderDue = $0 } })) {
                 Button(model.account == nil ? AppText.localized("書き出す") : AppText.localized("同期")) {
                     // Left to SwiftUI, the alert would clear this while the page opened below is already being drawn (51925144013).
+                    // It still writes once more there. The binding above asks the model whether that changes anything: a $model
+                    // binding answers with the value drawn last while a view is updated, so it wrote and published again (51936137804).
                     model.backupReminderDue = false
                     model.backupReminder.postpone(from: Date(), dismissed: false)
                     if model.account == nil { export() } else { model.synchronize() }

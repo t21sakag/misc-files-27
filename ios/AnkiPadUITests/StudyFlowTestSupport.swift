@@ -58,13 +58,19 @@ class StudyFlowTestSupport: XCTestCase {
             .withOffset(CGVector(dx: point.x - origin.x, dy: point.y - origin.y)).tap()
     }
 
-    /// Taps the card itself, not a control on it. The notice which the fixture card shows for its first
-    /// twelve seconds lies above the lower part of the card. It takes a tap there and closes (51925144013).
+    /// The fixture card shows a notice for its first twelve seconds. It lies above the lower part of the card and takes
+    /// a tap there (51925144013). When it goes, the rows of an open menu are rebuilt, and XCTest fails instead of
+    /// answering when the row it was asked about is gone by then (51890546732, 51936137804).
+    @discardableResult
+    func waitForTestCardNoticeToClose(in app: XCUIApplication) -> Bool {
+        let notice = app.staticTexts.matching(identifier: "card-script-toast")
+        return requireTestCondition("The card's notice has closed", in: app) { notice.count == 0 }
+    }
+
+    /// Taps the card itself, not a control on it.
     @discardableResult
     func tapTestCard(in app: XCUIApplication, normalizedOffset: CGVector) -> Bool {
-        let notice = app.staticTexts.matching(identifier: "card-script-toast")
-        guard requireTestCondition("No notice covers the card", in: app, condition: { notice.count == 0 }),
-              let web = waitForTestCardWebView(in: app) else { return false }
+        guard waitForTestCardNoticeToClose(in: app), let web = waitForTestCardWebView(in: app) else { return false }
         tapScreenFrame(web, in: app, normalizedOffset: normalizedOffset)
         return true
     }
@@ -336,12 +342,12 @@ class StudyFlowTestSupport: XCTestCase {
     @discardableResult
     func tapTestMenuAction(titles: [String], in app: XCUIApplication) -> XCUIElement? {
         let actions = menuActions(titles: titles, in: app)
-        // XCTest fails instead of answering when it is asked to hit a row which has no place on the screen yet (51890546732).
         func visible(_ row: XCUIElement) -> Bool {
             let frame = row.frame
             return !frame.isEmpty && app.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) && row.isHittable
         }
-        guard requireTestCondition("One native menu action for \(titles)", in: app,
+        guard waitForTestCardNoticeToClose(in: app),
+              requireTestCondition("One native menu action for \(titles)", in: app,
                                    condition: { actions.count == 1 && !actions.element.frame.isEmpty }) else { return nil }
         if !visible(actions.element) {
             let containers = app.collectionViews.allElementsBoundByIndex.filter {

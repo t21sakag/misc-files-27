@@ -163,6 +163,13 @@ expected['native-typography'] = {
     'CardAppearanceFlowTests/testImageOnlyZoomAndVerticalCenterSurviveRelaunch',
     'TypingFocusFlowTests/testTypedAnswerAutoFocusCanBeDisabledAndManualInputStillWorks',
 }
+expected['native-card-notices'] = {
+    'CollectionRecoveryFlowTests/testBackupIsSuggestedOnceAndLeadsToTheExport',
+    'ControlFlowTests/testCustomToolbarAndTouchAssignmentPersistAndPerformNativeActions',
+    'CardAPIFlowTests/testAnkiDroidCardJavaScriptReadsNativeMetadata',
+    'ReviewerFlowTests/testAutoAdvancePausesWhileEditing',
+    'ReviewerFlowTests/testWhiteboardUndoesStrokesAndKeepsPerDeckVisibility',
+}
 expected['native-notices-and-voice'] = {
     'AudioFlowTests/testReviewRecordingReferenceComparisonAndTemporaryCleanup',
     'CollectionRecoveryFlowTests/testBackupIsSuggestedOnceAndLeadsToTheExport',
