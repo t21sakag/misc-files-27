@@ -118,7 +118,7 @@
   "ShareExtensionFlowTests/testSafariSharePersistsUntilExplicitNoteSaveAndDoesNotReopenAfterCancel": 306.671,
   "SidePreviewFlowTests/testFieldIsInsertedAtTheCursorOfTheTemplate": 168.388,
   "SidePreviewFlowTests/testTemplatePreviewBesideTheEditorFollowsChanges": 92.227,
-  "SpeechFlowTests/testAutomaticSpeechChoiceAndNestedReferencePickerCanCancelAndResume": 325.61,
+  "SpeechFlowTests/testAutomaticSpeechChoiceAndNestedReferencePickerCanCancelAndResume": 3900,
   "SpeechFlowTests/testInstalledVoiceSelectionPersistsAndQuestionAnswerChoicesAreSeparate": 403.437,
   "SpeechFlowTests/testNativeSpeechSynthesisQueueCompletes": 3.428,
   "StudyFlowTests/testAnkiWebLoginAndTokenSurviveRelaunch": 101.316,

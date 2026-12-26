@@ -163,6 +163,15 @@ expected['native-typography'] = {
     'CardAppearanceFlowTests/testImageOnlyZoomAndVerticalCenterSurviveRelaunch',
     'TypingFocusFlowTests/testTypedAnswerAutoFocusCanBeDisabledAndManualInputStillWorks',
 }
+expected['native-remaining-recheck'] = {
+    'WhiteboardFlowTests/testSeveralFingersScrollTheCardAndRunWhiteboardActions',
+    'WhiteboardFlowTests/testOneDragOfTheEraserIsUndoneAndRedoneAtOnce',
+    'StudyEntryFlowTests/testBrowserOpensAtTheStudiedCardAndUndoWaitsForAnAnswer',
+    'StudyEntryFlowTests/testOcclusionStartsFromTheNoteEditorAndTemplatesShowTheOpenedNote',
+    'StudyEntryFlowTests/testEachProfileKeepsItsOwnSettings',
+    'ReviewerFlowTests/testWhiteboardUndoesStrokesAndKeepsPerDeckVisibility',
+    'BrowserSplitEditorFlowTests/testUnsavedSplitEditorChangeAsksBeforeOpeningAnotherNote',
+}
 expected['native-remaining-gaps'] = {
     'WhiteboardFlowTests/testSeveralFingersScrollTheCardAndRunWhiteboardActions',
     'WhiteboardFlowTests/testOneDragOfTheEraserIsUndoneAndRedoneAtOnce',
@@ -170,6 +179,7 @@ expected['native-remaining-gaps'] = {
     'StudyEntryFlowTests/testStatisticsShowTheChosenDeck',
     'StudyEntryFlowTests/testCheckKeyAsksBeforeCheckingTheDatabase',
     'StudyEntryFlowTests/testOcclusionStartsFromTheNoteEditorAndTemplatesShowTheOpenedNote',
+    'StudyEntryFlowTests/testEachProfileKeepsItsOwnSettings',
     'ReviewerFlowTests/testWhiteboardUndoesStrokesAndKeepsPerDeckVisibility',
     'CardGestureFlowTests/testDoubleTapAndTwoFingerTapRunTheirActions',
     'ParityDetailFlowTests/testStudyActionMovesFromMenuToTopBar',

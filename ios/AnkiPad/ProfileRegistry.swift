@@ -102,3 +102,52 @@ final class ProfileRegistryStore {
     }
     private func failure(_ message: String) -> ProfileRegistryError { ProfileRegistryError(message: message) }
 }
+
+/// As upstream, every profile has its own settings. The screens read plain names, so the values of a
+/// profile are put away when another one is opened, and come back with it. The language stays shared:
+/// it changes with the next launch only, and iPadOS lets no application restart itself.
+enum ProfileSettings {
+    static let names = [
+        "answerButtonPosition", "answerButtonSize", "appearance", "autoFocusTypeInAnswer", "browserNoSorting", "browserSplitNoteEditor",
+        "capitalizeNoteEditor", "card_browser_show_media_filenames", "centerVertically", "closeAfterAdd", "dayTheme", "debugWebViewInspectable",
+        "doubleTapTimeout", "hideHardAndEasyButtons", "hideHomeIndicatorInReview", "hideSystemBarsInReview", "imageZoom", "isTruncated",
+        "keepScreenOn", "keepWhiteboard", "navigationDrawerSwipeAnywhere", "nightTheme", "noteEditorCustomButtons", "noteEditorFontSize",
+        "noteEditorInlinePreview", "noteEditorNewlineReplace", "noteEditorScrollToolbar", "noteEditorShowToolbar", "previewKeyboardConfiguration",
+        "relativeCardBrowserFontSize", "reviewDisplayMode", "reviewGamepadConfiguration", "reviewGestureConfiguration", "reviewKeyboardConfiguration",
+        "reviewToolbarConfiguration", "reviewTouchConfiguration", "reviewZoom", "reviewerFrameStyle", "reviewerToolbarPosition", "safeDisplay",
+        "showAnswerFeedback", "showBottomNavigationBar", "showCardAnswerButtonTime", "showDeckTitle", "showETA", "showLargeAnswerButtons",
+        "showReviewTopbar", "swipeReview", "syncAllowMetered", "syncFetchMedia", "syncIoTimeoutSecs", "syncShowStatusBadge", "templateSidePreview",
+        "visualNoteEditor", "whiteboardEraser", "whiteboardPencilOnly",
+    ]
+    private static let ownerKey = "profileSettingsOwner"
+    private static func storeKey(_ profileID: String) -> String { "profileSettings." + profileID }
+
+    /// Makes the settings of this profile the current ones. Returns whether they were exchanged.
+    /// Earlier versions had one set for everybody: the profiles that exist then each continue with a copy.
+    @discardableResult
+    static func adopt(_ profileID: String, existing: [String], defaults: UserDefaults = .standard) -> Bool {
+        // A value given for one launch belongs to no profile.
+        let given = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        let names = names.filter { given[$0] == nil }
+        func current() -> [String: Any] {
+            var values: [String: Any] = [:]
+            for name in names { if let value = defaults.object(forKey: name) { values[name] = value } }
+            return values
+        }
+        guard let owner = defaults.string(forKey: ownerKey) else {
+            for id in existing where id != profileID { defaults.set(current(), forKey: storeKey(id)) }
+            defaults.set(profileID, forKey: ownerKey)
+            return false
+        }
+        guard owner != profileID else { return false }
+        defaults.set(current(), forKey: storeKey(owner))
+        let next = defaults.dictionary(forKey: storeKey(profileID)) ?? [:]
+        for name in names {
+            if let value = next[name] { defaults.set(value, forKey: name) } else { defaults.removeObject(forKey: name) }
+        }
+        defaults.set(profileID, forKey: ownerKey)
+        defaults.removeObject(forKey: storeKey(profileID))
+        return true
+    }
+    static func remove(profileID: String, defaults: UserDefaults = .standard) { defaults.removeObject(forKey: storeKey(profileID)) }
+}

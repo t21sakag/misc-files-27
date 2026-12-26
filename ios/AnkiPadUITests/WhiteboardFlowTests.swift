@@ -4,7 +4,7 @@ import XCTest
 final class WhiteboardFlowTests: TypographyTestSupport {
     func testSeveralFingersScrollTheCardAndRunWhiteboardActions() {
         let app = makeApplication()
-        // The fixture card is longer than the screen at this size.
+        // The card fills the screen at its normal size, so it scrolls at this one.
         app.launchArguments += ["-reviewZoom", "<real>3</real>"]
         app.launch()
         tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
@@ -33,21 +33,23 @@ final class WhiteboardFlowTests: TypographyTestSupport {
         let lines = app.webViews.staticTexts.matching(identifier: "MathJax typeset verified")
         guard let text = waitForTestControl(lines, in: app, purpose: .observation) else { return }
         let before = text.frame.minY
+        XCTAssertLessThanOrEqual(text.frame.maxX, board.frame.maxX + 1, "An enlarged card wraps inside the screen")
         capture("Before scrolling with two fingers", in: app)
-        guard dragTwoFingers(in: app, from: CGPoint(x: board.frame.midX, y: board.frame.minY + board.frame.height * 0.75),
+        guard dragTwoFingers(from: CGPoint(x: board.frame.midX, y: board.frame.minY + board.frame.height * 0.75),
                              by: CGVector(dx: 0, dy: -200)),
               requireTestCondition("Two fingers scroll the card under the whiteboard", in: app, failureContext: { "y \(before) -> \(text.frame.minY)" },
                                    condition: { text.frame.minY < before - 100 }) else { return }
         capture("After scrolling with two fingers", in: app)
         XCTAssertEqual(strokes(in: app), 2, "Two moving fingers must not draw")
 
-        board.twoFingerTap()
+        let middle = CGPoint(x: board.frame.midX, y: board.frame.midY)
+        tapFingers(2, at: middle)
         guard waitForStrokes(1, in: app) else { return }
         XCTAssertTrue(app.buttons["reveal"].exists, "The whiteboard's action comes before the card's")
-        board.tap(withNumberOfTaps: 1, numberOfTouches: 3)
+        tapFingers(3, at: middle)
         guard waitForStrokes(0, in: app) else { return }
         // Without an action for the whiteboard, the card's own action runs.
-        board.tap(withNumberOfTaps: 1, numberOfTouches: 4)
+        tapFingers(4, at: middle)
         waitForTestControl(app.buttons.matching(identifier: "answer-2"), in: app)
         XCTAssertEqual(strokes(in: app), 0)
     }
@@ -73,6 +75,13 @@ final class WhiteboardFlowTests: TypographyTestSupport {
         tapTestMenuAction(titles: ["手書きをやり直す"], in: app)
         guard waitForStrokes(0, in: app) else { return }
         capture("The same drag done again", in: app)
+        // Opening a menu over the palette used to bring the keyboard up, on iPadOS 27.
+        tapTestControl(app.buttons.matching(identifier: "reviewer-menu"), in: app)
+        guard waitForTestControl(menuActions(titles: ["ペンの色・道具を隠す"], in: app), in: app, keyboard: .keep, purpose: .observation) != nil else { return }
+        let typing = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.keys.count > 0 && app.keys.firstMatch.isHittable }, object: nil)
+        typing.isInverted = true
+        XCTAssertEqual(XCTWaiter.wait(for: [typing], timeout: 5), .completed, "The whiteboard is not a place to type")
+        capture("A menu while drawing", in: app)
     }
 
     private func openWhiteboard(in app: XCUIApplication) -> XCUIElement? {

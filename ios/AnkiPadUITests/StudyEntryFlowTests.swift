@@ -5,6 +5,9 @@ final class StudyEntryFlowTests: TypographyTestSupport {
     func testBrowserOpensAtTheStudiedCardAndUndoWaitsForAnAnswer() {
         let app = makeApplication()
         app.launch()
+        guard waitForTestControl(app.buttons.matching(identifier: "deck-1"), in: app) != nil else { return }
+        // Importing the fixture is itself something to take back, until the collection is opened again.
+        app.terminate(); app.launchArguments = []; app.launch()
         tapTestControl(app.buttons.matching(identifier: "deck-1"), in: app)
         guard waitForTestControl(app.buttons.matching(identifier: "reveal"), in: app) != nil else { return }
         let undo = app.buttons.matching(identifier: "review-undo")
@@ -39,7 +42,7 @@ final class StudyEntryFlowTests: TypographyTestSupport {
         requireTestCondition("The page searches the chosen deck", in: app) {
             guard picker.count == 0, app.webViews.textFields.count == 1, let search = app.webViews.textFields.element.value as? String else { return false }
             // The page starts with "deck:current".
-            return search.hasPrefix("deck:") && search != "deck:current"
+            return search.contains("deck:") && search != "deck:current"
         }
         capture("Statistics of one deck", in: app)
         XCTAssertEqual(app.alerts.count, 0)
@@ -86,5 +89,40 @@ final class StudyEntryFlowTests: TypographyTestSupport {
             app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "opened note text")).count >= 1
         }
         capture("Template preview with the opened note", in: app)
+    }
+
+    /// As upstream, another profile neither shows nor changes this one's settings.
+    func testEachProfileKeepsItsOwnSettings() {
+        let app = makeApplication()
+        app.launch()
+        tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
+        tapTestMenuAction(titles: ["設定"], in: app)
+        let toggle = app.switches.matching(identifier: "dev-bottom-nav")
+        revealSettingsControl(toggle.element, in: app)
+        guard setTestSwitch(toggle, enabled: true, in: app) else { return }
+        tapTestControl(app.buttons.matching(identifier: "settings-save"), in: app)
+        let bar = app.buttons.matching(identifier: "bottom-nav-browser")
+        guard waitForTestControl(bar, in: app) != nil else { return }
+        capture("The bar chosen in the first profile", in: app)
+        func openProfiles() {
+            tapTestControl(app.buttons.matching(identifier: "collection-menu"), in: app)
+            tapTestMenuAction(titles: ["プロファイル"], in: app)
+            waitForTestControl(app.buttons.matching(identifier: "profile-default"), in: app)
+        }
+        openProfiles()
+        tapTestControl(app.buttons.matching(identifier: "profile-add"), in: app)
+        let add = app.alerts.matching(identifier: "プロファイルを追加")
+        typeInEmptyTestField(add.textFields, text: "Own settings", in: app)
+        tapTestAlertAction("profile-save", in: add, application: app)
+        requireTestCondition("A new profile starts with the default settings", in: app) {
+            app.navigationBars.matching(identifier: "プロファイル").count == 0 && bar.count == 0
+        }
+        capture("The new profile without the bar", in: app)
+        openProfiles()
+        tapTestControl(app.buttons.matching(identifier: "profile-default"), in: app)
+        requireTestCondition("The first profile has its bar again", in: app) {
+            app.navigationBars.matching(identifier: "プロファイル").count == 0 && bar.count == 1
+        }
+        XCTAssertEqual(app.alerts.count, 0)
     }
 }

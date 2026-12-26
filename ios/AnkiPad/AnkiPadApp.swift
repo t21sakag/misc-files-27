@@ -94,7 +94,14 @@ struct StudyCongratsInfo: Equatable {
         return ProfileRegistryStore()
     }()
     @Published var profileRegistry = ProfileRegistry.initial {
-        didSet { ProfileScope.profileID = profileRegistry.selectedID; widgetRefreshNeeded = true; scheduleWidgetRefresh() }
+        didSet {
+            ProfileScope.profileID = profileRegistry.selectedID
+            if ProfileSettings.adopt(profileRegistry.selectedID, existing: profileRegistry.profiles.map(\.id)) {
+                reviewDisplayMode = ReviewDisplayMode(rawValue: UserDefaults.standard.integer(forKey: "reviewDisplayMode")) ?? .buttonsAndMenu
+                showReviewTopbar = UserDefaults.standard.object(forKey: "showReviewTopbar") as? Bool ?? true
+            }
+            widgetRefreshNeeded = true; scheduleWidgetRefresh()
+        }
     }
     @Published var profilesReady = false
     /// Why the collection cannot be opened, while its recovery screen is shown.

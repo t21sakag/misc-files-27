@@ -1275,8 +1275,6 @@
 "ペンの色・道具" = "Pen color and tools";
 "「空きがあれば表示」は、幅の狭い画面ではメニューに入ります。手書き用の操作は、手書きボードが有効な時だけ表示されます。編集を押すと並べ替えられます。" = "Items shown when there is room move to the menu on narrow screens. Whiteboard actions appear only while the whiteboard is on. Tap Edit to change the order.";
 "前方削除" = "Forward Delete";
-"デッキ・ノート・メディア・バックアップ・AnkiWebアカウント・自動同期・読み上げ音声・学習リマインダー・全ノートのカードAPI・外部アプリ起動・カードの録音の許可・外部連携・独自同期サーバー証明書・共有デッキのログイン状態" = "Decks, notes, media, backups, AnkiWeb account, automatic sync, voices, reminders, permissions for cards (all notes, opening apps, recording), external integration, custom sync server certificate, and shared deck sign-in";
-"言語・テーマ・拡大率・評価ボタン・スワイプ/タッチ/操作バー/キーボード/ゲームパッド・画面端/全体スワイプ・枠スタイル・システムバー・画面消灯防止・編集と同期通信の設定" = "Language, theme, zoom, answer buttons, swipe/touch/toolbar/keyboard/gamepad, navigation swipes, frame style, system bars, keeping the screen on, and editing and sync network settings";
 "画像穴埋めのノートは、先に画像を選んで作ります。" = "An image occlusion note starts with choosing an image.";
 "画像を選ぶ" = "Choose Image";
 "時間がかかることがあります。続けますか？" = "This can take a while. Continue?";
@@ -1294,3 +1292,4 @@
 "学習を終えてから、もう一度実行してください。" = "Leave the study screen, then try again.";
 "裏面では別の操作にする" = "Use different actions for the answer";
 "裏面のスワイプ操作" = "Swipe actions for the answer";
+"デッキ・ノート・メディア・バックアップ・AnkiWebアカウント・テーマ・学習画面・操作の割り当て・編集・同期・学習リマインダーなど、言語以外のすべての設定。新しいプロファイルは初期設定で始まります。" = "Decks, notes, media, backups, the AnkiWeb account and every setting except the language: theme, study screen, assigned actions, editing, sync, reminders and others. A new profile starts with the default settings.";

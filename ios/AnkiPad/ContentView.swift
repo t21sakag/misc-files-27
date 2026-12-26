@@ -423,7 +423,9 @@ struct ContentView: View {
         case .undo: model.busy || !model.profilesReady || !undoesStroke && undoStatus.undo.isEmpty
         case .redo: model.busy || !redoesStroke && undoStatus.redo.isEmpty
         case .addNote, .previousCardInfo, .browse, .statistics: model.busy
-        case .eraser, .penColor, .whiteboardVisibility, .whiteboardStylusOnly: model.card == nil
+        case .penColor, .whiteboardVisibility, .whiteboardStylusOnly: model.card == nil
+        // As upstream, there must be something to erase.
+        case .eraser: model.card == nil || drawing.strokes.isEmpty && !eraser
         case .clearWhiteboard, .saveWhiteboard: model.card == nil || drawing.strokes.isEmpty
         case .replay, .whiteboard: model.card == nil
         default: model.busy || model.card == nil
@@ -478,12 +480,17 @@ struct ContentView: View {
                 Button(whiteboardToolPicker ? AppText.localized("ペンの色・道具を隠す") : AppText.localized("ペンの色・道具を表示")) { toggleWhiteboardToolPicker() }
                     .accessibilityIdentifier("whiteboard-pen-palette")
             }
-            Button(AppText.localized("手書きを取り消す")) { undoWhiteboardStroke() }
-                .disabled(!whiteboardHistory.canUndo)
-                .accessibilityIdentifier("whiteboard-undo")
-            Button(AppText.localized("手書きをやり直す")) { redoWhiteboardStroke() }
-                .disabled(!whiteboardHistory.canRedo)
-                .accessibilityIdentifier("whiteboard-redo")
+            // The general items take strokes first, so these would list the same command twice.
+            if toolbarConfiguration.placement(.undo) == .disabled {
+                Button(AppText.localized("手書きを取り消す")) { undoWhiteboardStroke() }
+                    .disabled(!whiteboardHistory.canUndo)
+                    .accessibilityIdentifier("whiteboard-undo")
+            }
+            if toolbarConfiguration.placement(.redo) == .disabled {
+                Button(AppText.localized("手書きをやり直す")) { redoWhiteboardStroke() }
+                    .disabled(!whiteboardHistory.canRedo)
+                    .accessibilityIdentifier("whiteboard-redo")
+            }
             Menu(AppText.localized("ブラシと太さ")) {
                 Button(AppText.localized("現在のペンをブラシに追加")) { addCurrentWhiteboardBrush() }
                     .accessibilityIdentifier("whiteboard-add-brush")
@@ -520,7 +527,7 @@ struct ContentView: View {
                     }
                 }.accessibilityIdentifier("whiteboard-brushes-delete-menu")
             }
-            if tools.contains(.eraser) { Toggle(AppText.localized("消しゴム"), isOn: $eraser) }
+            if tools.contains(.eraser) { Toggle(AppText.localized("消しゴム"), isOn: $eraser).disabled(drawing.strokes.isEmpty && !eraser) }
             if tools.contains(.whiteboardStylusOnly) {
                 Toggle(AppText.localized("Apple Pencilのみで描く"), isOn: Binding(get: { whiteboardPreferences.stylusOnly }, set: { value in updateWhiteboard { $0.stylusOnly = value } }))
                     .accessibilityIdentifier("whiteboard-stylus-only")
@@ -1660,7 +1667,7 @@ private extension ContentView {
         case .deleteNote: model.askToDeleteCurrentNote()
         case .whiteboard: updateWhiteboard { $0.toggleEnabled() }
         case .whiteboardVisibility: updateWhiteboard { $0.toggleVisible() }
-        case .eraser: if whiteboard { eraser.toggle() }
+        case .eraser: if whiteboard, eraser || !drawing.strokes.isEmpty { eraser.toggle() }
         case .whiteboardStylusOnly: updateWhiteboard { $0.stylusOnly.toggle() }
         case .undoWhiteboard: undoWhiteboardStroke()
         case .redoWhiteboard: redoWhiteboardStroke()

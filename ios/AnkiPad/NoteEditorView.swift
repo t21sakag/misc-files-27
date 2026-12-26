@@ -439,7 +439,8 @@ struct NoteEditorView: View {
             .sheet(isPresented: $choosingDeck) {
                 DeckSelectionView(model: model, currentID: document?.deckID, engine: engine, profileID: profileID) { id in
                     guard let id, document?.deckID != id else { return }
-                    document?.deckID = id; dirty = true
+                    document?.deckID = id
+                    if !request.isNew { dirty = true }
                 }
             }
             .sheet(isPresented: $choosingTags) {
@@ -604,7 +605,7 @@ struct NoteEditorView: View {
                 editing.forget()
                 await inspectType(type)
                 expandFields(replacement)
-                dirty = true
+                // As upstream, another type or deck alone is nothing to lose in a new note.
             } catch {
                 if typeLoadGeneration == generation {
                     typeID = document?.typeID ?? typeID

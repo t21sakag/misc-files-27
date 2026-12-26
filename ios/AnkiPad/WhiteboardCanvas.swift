@@ -10,6 +10,16 @@ final class PassthroughCanvasView: PKCanvasView {
            touches.allSatisfy({ $0.type != .pencil }) { return nil }
         return super.hitTest(point, with: event)
     }
+    /// The canvas has the focus for the palette, not for typing. Without a view of its own, iPadOS 27 brings
+    /// the keyboard up as soon as a menu opens over it.
+    private let noKeyboard = UIView(frame: .zero)
+    override var inputView: UIView? { noKeyboard }
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        inputAssistantItem.leadingBarButtonGroups = []
+        inputAssistantItem.trailingBarButtonGroups = []
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     /// The system's own gestures with three fingers give way to an action chosen for them.
     var usesThreeFingers = false
     override var editingInteractionConfiguration: UIEditingInteractionConfiguration {

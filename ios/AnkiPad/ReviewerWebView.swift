@@ -128,7 +128,6 @@ struct ReviewerWebView: UIViewRepresentable {
     }
     func updateUIView(_ view: WKWebView, context: Context) {
         applyInspectable(view)
-        view.pageZoom = reviewZoom
         context.coordinator.swipeHandler = swipeHandler
         context.coordinator.tapHandler = tapHandler
         context.coordinator.gestureBound = gestureBound
@@ -155,9 +154,9 @@ struct ReviewerWebView: UIViewRepresentable {
         let theme = StudyTheme.resolve(dark: dark, day: dayTheme, night: nightTheme)
         view.backgroundColor = theme.nativeBackground
         view.scrollView.backgroundColor = theme.nativeBackground
-        let presentationKey = "\(cardID)-\(css)-\(dark)-\(hideAudioButtons)-\(imageZoom)-\(centerVertically)-\(autoFocusTypeInAnswer)-\(theme.rawValue)-\(readingScale)-\(typing?.size ?? 0)-\(typing?.font ?? "")"
+        let presentationKey = "\(cardID)-\(css)-\(dark)-\(hideAudioButtons)-\(imageZoom)-\(reviewZoom)-\(centerVertically)-\(autoFocusTypeInAnswer)-\(theme.rawValue)-\(readingScale)-\(typing?.size ?? 0)-\(typing?.font ?? "")"
         let stableReveal = typing == nil ? revealHTML.flatMap { ReviewAnswerTransition.pendingHTML(question: html, answer: $0) } : nil
-        let key = "\(cardID)-\(answer)-\(html)-\(css)-\(dark)-\(hideAudioButtons)-\(imageZoom)-\(centerVertically)-\(autoFocusTypeInAnswer)-\(theme.rawValue)-\(readingScale)-\(typing?.size ?? 0)-\(typing?.font ?? "")"
+        let key = "\(cardID)-\(answer)-\(html)-\(css)-\(dark)-\(hideAudioButtons)-\(imageZoom)-\(reviewZoom)-\(centerVertically)-\(autoFocusTypeInAnswer)-\(theme.rawValue)-\(readingScale)-\(typing?.size ?? 0)-\(typing?.font ?? "")"
         guard context.coordinator.loaded != key else { context.coordinator.deliverScriptEvent(view); return }
         let canReveal = answer && context.coordinator.pendingAnswer == html
             && context.coordinator.presentationKey == presentationKey
@@ -186,7 +185,7 @@ struct ReviewerWebView: UIViewRepresentable {
         <base href="ankimedia://collection/">
         <link rel="stylesheet" href="ankibundle://backend/css/root-vars.css">
         <link rel="stylesheet" href="ankibundle://backend/css/reviewer_extras.css">
-        <style>:root{color-scheme:light dark}body{margin:24px;font-family:-apple-system;font-size:22px;line-height:1.5;overflow-wrap:anywhere}img{max-width:100%;height:auto}audio,video{max-width:100%}.cloze{font-weight:bold;color:#3478f6}.typeGood{background:#aaffaa;color:#000}.typeBad{background:#ffaaaa;color:#000}.typeMissed{background:#ccc;color:#000}\(StudyTheme.cardCSS)\(css)
+        <style>:root{color-scheme:light dark}body{margin:24px;font-family:-apple-system;font-size:22px;line-height:1.5;overflow-wrap:anywhere}img{max-width:100%;height:auto}audio,video{max-width:100%}.cloze{font-weight:bold;color:#3478f6}.typeGood{background:#aaffaa;color:#000}.typeBad{background:#ffaaaa;color:#000}.typeMissed{background:#ccc;color:#000}\(StudyTheme.cardCSS)\(reviewZoom == 1 ? "" : "body{zoom:\(reviewZoom)}")\(css)
         \(StudyTypography.cardReadingCSS(dynamicScale: Double(readingScale)))
         img{zoom:\(Double(min(300, max(50, imageZoom))) / 100)}
         body.vertically_centered{min-height:calc(100vh - 48px);display:flex;flex-direction:column;justify-content:center}
@@ -196,7 +195,7 @@ struct ReviewerWebView: UIViewRepresentable {
         <script src="ankibundle://backend/js/jquery.min.js"></script>
         <script src="ankibundle://backend/js/reviewer_extras_bundle.js"></script>
         \(math)
-        </head><body data-study-theme="\(theme.rawValue)" data-reading-scale="\(StudyTypography.readingScale(dynamicScale: Double(readingScale)))" class="card card\(ordinal + 1) \(centerVertically ? "vertically_centered" : "") \(theme.cardClasses)"><div id="qa">\(content)</div>
+        </head><body data-study-theme="\(theme.rawValue)" data-reading-scale="\(StudyTypography.readingScale(dynamicScale: Double(readingScale)))"\(reviewZoom == 1 ? "" : " data-card-zoom=\"\(reviewZoom)\"") class="card card\(ordinal + 1) \(centerVertically ? "vertically_centered" : "") \(theme.cardClasses)"><div id="qa">\(content)</div>
         <script>\(AdaptiveReviewLayout.script)</script>
         <script>if(window.MathJax?.startup?.promise){window.MathJax.startup.promise.then(()=>window.MathJax.typesetPromise()).catch(()=>{});}</script>
         </body></html>

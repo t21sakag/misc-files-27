@@ -28,7 +28,9 @@ cases = {
     'annotation': '<div id="question">Mask alignment</div><div id="annotation" style="position:relative;width:600px"><img id="picture" style="width:600px;height:450px"><div id="mask" style="position:absolute;left:60px;top:45px;width:120px;height:90px;background:gray"></div></div><hr><div id="response">マスクと画像</div>',
 }
 cases['stable'] = '<div id="badge" style="display:inline-block;font-size:12px;line-height:14px;background:#333;color:white;padding:1px 3px;border-radius:3px">label</div><div id="question">dispatch</div><br><div>The package is ready for dispatch.</div><div id="study-pending-answer" inert aria-hidden="true"><hr id="answer"><div id="response">発送する</div><br><div>荷物を発送する準備ができています。</div></div>'
+cases['zoomed'] = cases['short']
 cases['examples'] = cases['malformed'].replace('</div\n<div', '</div>\n<div')
+fonts = {}
 with tempfile.TemporaryDirectory(prefix='review-layout-') as temporary:
     base = Path(temporary)
     with socket.socket() as reservation:
@@ -86,6 +88,7 @@ with tempfile.TemporaryDirectory(prefix='review-layout-') as temporary:
                   badge:document.getElementById('badge')?getComputedStyle(document.getElementById('badge')).fontSize:null,
                   stable:beforeReveal?beforeReveal.node===q&&beforeReveal.font===getComputedStyle(q).fontSize&&Math.abs(beforeReveal.top-q.getBoundingClientRect().top)<1&&Math.abs(beforeReveal.left-q.getBoundingClientRect().left)<1&&document.getElementById('study-pending-answer').hasAttribute('data-revealed'):null,
                   width:document.documentElement.scrollWidth,viewport:innerWidth,events,allInside:qa.contains(q)&&qa.contains(a)&&(!document.getElementById('example')||qa.contains(document.getElementById('example'))),hookRuns:window.cardHookRuns,example:document.getElementById('example')?getComputedStyle(document.getElementById('example')).fontSize:null,translation:document.getElementById('translation')?getComputedStyle(document.getElementById('translation')).fontSize:null,sound:document.getElementById('sound')?.getBoundingClientRect().height,
+                  zoom:Number(getComputedStyle(document.body).zoom),scrolls:document.documentElement.scrollHeight>innerHeight+1,
                   input:document.getElementById('typeans')?.value,
                   imageHeight:picture?.getBoundingClientRect().height,
                   maskRatio:mask?mask.getBoundingClientRect().width/picture.getBoundingClientRect().width:null};
@@ -93,8 +96,8 @@ with tempfile.TemporaryDirectory(prefix='review-layout-') as temporary:
             },1200);
             """.replace('IMAGE_URL', json.dumps(image))
             page.write_text('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
-                            '<style>body{margin:24px;font-family:sans-serif;text-align:center}img{max-width:100%;height:auto}#result{display:none}</style>'
-                            '<body data-reading-scale="1.117647"><div id="qa">' + content + '</div>'
+                            '<style>body{margin:24px;font-family:sans-serif;text-align:center}img{max-width:100%;height:auto}#result{display:none}' + ('body{zoom:1.5}' if name == 'zoomed' else '') + '</style>'
+                            '<body data-reading-scale="1.117647"' + (' data-card-zoom="1.5"' if name == 'zoomed' else '') + '><div id="qa">' + content + '</div>'
                             '<script>' + script + '</script><pre id="result"></pre><script>' + observer + '</script>')
             command('POST', '/url', {'url': page.as_uri()})
             deadline = time.monotonic() + 8
@@ -112,9 +115,9 @@ with tempfile.TemporaryDirectory(prefix='review-layout-') as temporary:
                 assert result['stable'] and 12 <= float(result['badge'].removesuffix('px')) <= 23 and result['font'] > float(result['badge'].removesuffix('px')) * 2.5, result
             if name == 'long':
                 assert result['state'] == 'scroll' and result['height'] > result['available'], result
-            else:
+            elif name != 'zoomed':
                 assert result['state'] == 'fit' and result['height'] <= result['available'] + 1, (name, result)
-                assert result['width'] <= result['viewport'] + 1, result
+            assert result['width'] <= result['viewport'] + 1, (name, result)
             if name in ('malformed', 'examples'):
                 assert result['allInside'] and result['hookRuns'] == 1 and result['input'] == 'keep this answer', result
                 example = float(result['example'].removesuffix('px'))
@@ -123,6 +126,12 @@ with tempfile.TemporaryDirectory(prefix='review-layout-') as temporary:
                 assert 44 <= result['sound'] <= 48 and result['font'] <= 1180 / 12 + 1, result
             if name == 'short':
                 assert result['font'] > 48, result
+            if name == 'zoomed':
+                # The same fitted text, enlarged: it wraps inside the window and scrolls down.
+                assert result['zoom'] == 1.5 and result['font'] == fonts['short'] and result['scrolls'], (fonts, result)
+            else:
+                assert result['zoom'] == 1, result
+            fonts[name] = result['font']
             if name == 'media':
                 assert result['input'] == 'keep this answer' and result['imageHeight'] <= result['available'] * .55 + 1, result
             if name == 'annotation':

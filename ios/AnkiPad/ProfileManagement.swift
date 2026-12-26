@@ -80,6 +80,7 @@ extension StudyModel {
         ReviewReminderStore.delete(profileID: profile.id)
         ReviewSpeechPreferences.remove(profileID: profile.id)
         SyncActivityStore().clear(profileID: profile.id)
+        ProfileSettings.remove(profileID: profile.id)
         // The signed-in AnkiWeb browser session must not outlive its profile.
         // Removing a store does not start WebKit by itself, and without that it ends the application (51890546732).
         _ = WKWebsiteDataStore.default()

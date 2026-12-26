@@ -302,6 +302,7 @@
     "testBrowserOpensAtTheStudiedCardAndUndoWaitsForAnAnswer",
     "testStatisticsShowTheChosenDeck",
     "testCheckKeyAsksBeforeCheckingTheDatabase",
-    "testOcclusionStartsFromTheNoteEditorAndTemplatesShowTheOpenedNote"
+    "testOcclusionStartsFromTheNoteEditorAndTemplatesShowTheOpenedNote",
+    "testEachProfileKeepsItsOwnSettings"
   ]
 }

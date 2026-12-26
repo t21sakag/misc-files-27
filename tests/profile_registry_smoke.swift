@@ -52,6 +52,42 @@ import Foundation
         precondition(after == before)
         try FileManager.default.removeItem(at: store.file)
         do { _ = try store.load(); preconditionFailure("Replaced missing profile registry") } catch is ProfileRegistryError {}
+        try checkSettings()
         print("PASS: actual profile registry + legacy root preservation + persistence + rename + safe deletion + active guard + traversal/duplicate/corruption rejection")
+    }
+    static func checkSettings() throws {
+        let suite = "ankipad-profile-settings-" + UUID().uuidString, defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func zoom() -> Double? { defaults.object(forKey: "reviewZoom") as? Double }
+        defaults.set(1.5, forKey: "reviewZoom"); defaults.set("2", forKey: "appearance"); defaults.set("en", forKey: "appLanguage")
+        // The profiles of an earlier version go on with what they shared.
+        precondition(!ProfileSettings.adopt("default", existing: ["default", "old"], defaults: defaults) && zoom() == 1.5)
+        precondition(ProfileSettings.adopt("old", existing: ["default", "old"], defaults: defaults) && zoom() == 1.5)
+        defaults.set(2.0, forKey: "reviewZoom"); defaults.removeObject(forKey: "appearance")
+        precondition(!ProfileSettings.adopt("old", existing: ["default", "old"], defaults: defaults) && zoom() == 2.0, "Renaming and adding change nothing")
+        // A later profile starts with the default settings, and the language stays.
+        precondition(ProfileSettings.adopt("new", existing: ["default", "old", "new"], defaults: defaults) && zoom() == nil && defaults.object(forKey: "appearance") == nil)
+        precondition(defaults.string(forKey: "appLanguage") == "en")
+        defaults.set(0.5, forKey: "reviewZoom")
+        precondition(ProfileSettings.adopt("default", existing: ["default", "old", "new"], defaults: defaults) && zoom() == 1.5 && defaults.string(forKey: "appearance") == "2")
+        precondition(ProfileSettings.adopt("old", existing: ["default", "old", "new"], defaults: defaults) && zoom() == 2.0 && defaults.object(forKey: "appearance") == nil)
+        ProfileSettings.remove(profileID: "new", defaults: defaults)
+        precondition(ProfileSettings.adopt("new", existing: ["default", "old", "new"], defaults: defaults) && zoom() == nil, "Nothing of a deleted profile is left")
+
+        // Every plain name in the application belongs to the profile, or is named here with its reason.
+        let shared: Set = ["profileSettingsSeparated"]
+        let fields: Set = ["id", "ord", "other", "usn", "mtimeSecs"] // Of decoded data, not settings.
+        let expression = try NSRegularExpression(pattern: #"(?:@AppStorage\(|forKey: )"([A-Za-z_][A-Za-z0-9_]*)""#)
+        var unknown: Set<String> = []
+        let sources = URL(fileURLWithPath: "ios/AnkiPad")
+        for file in try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for match in expression.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                let name = String(text[Range(match.range(at: 1), in: text)!])
+                if !ProfileSettings.names.contains(name), !shared.contains(name), !fields.contains(name) { unknown.insert(name) }
+            }
+        }
+        precondition(unknown.isEmpty, "Settings without a decision about profiles: \(unknown.sorted())")
+        precondition(Set(ProfileSettings.names).count == ProfileSettings.names.count)
     }
 }

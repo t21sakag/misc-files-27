@@ -30,6 +30,7 @@ enum AdaptiveReviewLayout {
     let stableFont = null, stableWidth = null;
     const root = document.documentElement;
     const readingScale = Number(document.body.dataset.readingScale) || 1;
+    const cardZoom = Number(document.body.dataset.cardZoom) || 0;
     const minimumFont = 24 * readingScale;
     const preserved = 'script,style,svg,math,mjx-container,.MathJax,canvas,button,select,option,a[href^="ankiplay:"],[data-study-layout-preserve],[data-study-media-group]';
     const mediaLimits = new WeakMap();
@@ -332,6 +333,10 @@ enum AdaptiveReviewLayout {
         }
         scaleRetries = 0;
         mutations.disconnect();
+        const scrolled = window.scrollY;
+        // The chosen zoom enlarges the fitted card, which then wraps and scrolls.
+        // Fitting the enlarged card instead would take the zoom away again.
+        if (cardZoom) document.body.style.setProperty('zoom', '1', 'important');
         try {
             const bodyStyle = getComputedStyle(document.body);
             const viewport = window.visualViewport;
@@ -368,6 +373,10 @@ enum AdaptiveReviewLayout {
             content.dataset.studyLayout = minimumFits ? 'fit' : 'scroll';
             content.dataset.studyFont = low.toFixed(2);
             content.dataset.studyAvailableHeight = availableHeight.toFixed(2);
+            if (cardZoom) {
+                document.body.style.removeProperty('zoom');
+                if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
+            }
             const measured = content.getBoundingClientRect();
             measuredWidth = measured.width;
             measuredHeight = measured.height;
@@ -376,6 +385,7 @@ enum AdaptiveReviewLayout {
             measuredInnerHeight = innerHeight;
             content.dispatchEvent(new CustomEvent('study-layout', { detail: { font: low, fits: minimumFits } }));
         } finally {
+            if (cardZoom) document.body.style.removeProperty('zoom');
             observeMutations();
         }
     }

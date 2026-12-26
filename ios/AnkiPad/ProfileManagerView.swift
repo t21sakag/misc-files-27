@@ -32,12 +32,12 @@ struct ProfileManagerView: View {
                 Section(AppText.localized("設定の保存範囲")) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(AppText.localized("プロファイル別")).font(.subheadline.weight(.semibold))
-                        Text(AppText.localized("デッキ・ノート・メディア・バックアップ・AnkiWebアカウント・自動同期・読み上げ音声・学習リマインダー・全ノートのカードAPI・外部アプリ起動・カードの録音の許可・外部連携・独自同期サーバー証明書・共有デッキのログイン状態"))
+                        Text(AppText.localized("デッキ・ノート・メディア・バックアップ・AnkiWebアカウント・テーマ・学習画面・操作の割り当て・編集・同期・学習リマインダーなど、言語以外のすべての設定。新しいプロファイルは初期設定で始まります。"))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(AppText.localized("全プロファイル共通")).font(.subheadline.weight(.semibold))
-                        Text(AppText.localized("言語・テーマ・拡大率・評価ボタン・スワイプ/タッチ/操作バー/キーボード/ゲームパッド・画面端/全体スワイプ・枠スタイル・システムバー・画面消灯防止・編集と同期通信の設定"))
+                        Text(AppText.localized("言語"))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
