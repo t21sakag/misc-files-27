@@ -15290,6 +15290,361 @@
         }
       ],
       "checked_at": "2026-12-26T02:54:19.254924+00:00"
+    },
+    {
+      "id": "20261226-covered-card-and-bar",
+      "covers": [
+        [
+          51890546732,
+          1
+        ],
+        [
+          51925144013,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            51890546732,
+            1
+          ],
+          "kind": "application",
+          "finding": "Deleting a profile before any card was opened crashed in WebKit, the sheet with a preview beside it laid itself out for ever, and the button of the backup suggestion published from within a view update. The first two are repaired and passed in the next attempt; the third was repaired only in part."
+        },
+        {
+          "attempt": [
+            51890546732,
+            1
+          ],
+          "kind": "harness",
+          "finding": "Six cases failed or ran on for reasons of the cases: a stepper read off screen, nested permission buttons, a drag on a divider repeated for two hours, a menu row asked for hit testing while it opened, and a tap which met the notice above the card. The last one was then recorded as undetermined."
+        },
+        {
+          "attempt": [
+            51925144013,
+            1
+          ],
+          "kind": "application",
+          "finding": "With a recording the bar is wider than an upright iPad and its only close button lay off screen at about x 840. The backup suggestion still published from within an update, because its button opened the export page and left clearing the alert value to SwiftUI."
+        },
+        {
+          "attempt": [
+            51925144013,
+            1
+          ],
+          "kind": "harness",
+          "finding": "The coordinate tap beside the card text met the notice which the fixture card shows for twelve seconds; the notice took it and closed. The lookup of the import page judged a moment in which one page replaced another instead of waiting."
+        }
+      ],
+      "root_cause": "The lost taps are explained: in both attempts the accessibility trees of the application list the notice until the last tree before the tap and not in the first one after it, the tap point lies inside it, and the page received no pointer event. The recording suggested otherwise because it shortens time without screen changes. The bar put its close button at the end of a scrolling row. The warning follows only the button of the suggestion, never the same page opened from the menu; every other alert already cleared its value first.",
+      "common_resolution": "Cards are tapped through tapTestCard, which waits until no notice covers them. waitForTestControl keeps waiting for one match while pages change and still fails when that does not last. The close button stands outside the scrolling area. Both alerts clear their value before their button opens something, and presentation_binding_smoke rejects the old form before CI. The trace of taps is removed; the case of the warning records who changes the value.",
+      "next_scope": [
+        "AudioFlowTests/testReviewRecordingReferenceComparisonAndTemporaryCleanup",
+        "CollectionRecoveryFlowTests/testBackupIsSuggestedOnceAndLeadsToTheExport",
+        "LibraryFlowTests/testZZSharedDeckCanBeDownloadedAndImported",
+        "ParityDetailFlowTests/testDiagonalTouchAreaRevealsAnswer",
+        "ReviewerFlowTests/testReviewVoicePanelClosesWithoutChangingCard",
+        "SpeechFlowTests/testAutomaticSpeechChoiceAndNestedReferencePickerCanCancelAndResume",
+        "ControlFlowTests/testCustomToolbarAndTouchAssignmentPersistAndPerformNativeActions"
+      ],
+      "evidence": [
+        {
+          "reference": "run:51890546732/job-160434701294.log",
+          "sha256": "1b86172d7c9468363abc3a18453617704a4b4e6018757b726ee1664348848a68"
+        },
+        {
+          "reference": "run:51890546732/job-160434701353.log",
+          "sha256": "fd3a97a8d886fbef1ac3bda5c565e2238fb3ae1dd1e3884c66547eb7350b0ddb"
+        },
+        {
+          "reference": "run:51890546732/b0/diag/test-summary.json",
+          "sha256": "e263d63c4ced60bbc571adf1d64fa0ab06a5c197cbbe8a07e7c55b995b33093a"
+        },
+        {
+          "reference": "run:51890546732/b1/diag/test-summary.json",
+          "sha256": "4d4c055d20ab6b2dba6ba27f5e577497a9219584281fb959f1eb3dafc30b8fc3"
+        },
+        {
+          "reference": "run:51890546732/b3/diag/test-summary.json",
+          "sha256": "433f7a815a92d2466943544e8594698df4715d1b95ab96f348826948e3eebeae"
+        },
+        {
+          "reference": "run:51890546732/b4/diag/test-summary.json",
+          "sha256": "ada61d72c41090b98f8f51b09f09c873b13c1b8d3b84317a8e9c20cbd9ead32e"
+        },
+        {
+          "reference": "run:51890546732/b2/diag/runner-load.json",
+          "sha256": "77442477ba5d25e7650aab9125bf58ee332259822f27a3eaf09cb29af74d2b0d"
+        },
+        {
+          "reference": "run:51925144013/job-160542556001.log",
+          "sha256": "153cc6dd22c253db7b41ef3a32fcd28d026cf500d4ab88eacfbd6068d72a3bb1"
+        },
+        {
+          "reference": "run:51925144013/job-160542555968.log",
+          "sha256": "ddbbb45c44bca643202cf0ae1e02205fa2e5f91215a24feb334e1d0259220825"
+        },
+        {
+          "reference": "run:51925144013/evidence/b2-test-summary.json",
+          "sha256": "e2f55f83b8c261cfe3ed4890bbfa21ff369c965356b3575340b74e74a291232e"
+        },
+        {
+          "reference": "run:51925144013/evidence/b4-test-summary.json",
+          "sha256": "0f37ce3b7c8fce117e9aace0ba2c8df87d1bbcf58f0864a38c53d3929bbf6aea"
+        },
+        {
+          "reference": "run:51925144013/evidence/b2-runner-load.json",
+          "sha256": "5d4539224d1d213bc5616c632479d856cfec96e0e5294b3431d7050ea08799b8"
+        },
+        {
+          "reference": "run:51925144013/evidence/notice-in-trees.txt",
+          "sha256": "f5ca23de3eda67be9a4244136c497418662d9147d79592b3b9ae5edf83c4a3fc"
+        },
+        {
+          "reference": "run:51925144013/evidence/818CC47E-0CC8-4E5B-8047-736A60D9075F.mp4",
+          "sha256": "dbb094a17aa3f931f37648474ecacc7de4a904bb49440f4a6ff96d0b6eff577a"
+        },
+        {
+          "reference": "run:51925144013/evidence/E6B96BF8-401F-4403-9B5B-78B95D065D52.png",
+          "sha256": "e9b112d9d41488b79c6f41e4e886d48e27f8dbe966276daf1e2f0db789caa873"
+        }
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: no label matching changed. The failed controls were found by their identifiers.",
+        "foreground_scope": "Changed: a transient notice above the card belongs to the foreground. A tap on the card itself goes through tapTestCard, used by both cases which tap blank card space.",
+        "unique_reads_and_actions": "Changed: one match seen once is not kept for granted while pages change; the wait asks for exactly one match each time. Strict uniqueness stays, a lasting ambiguity still fails.",
+        "live_state": "Checked: the notice is read from the live hierarchy before each card tap, not assumed to be over after a fixed time.",
+        "keyboard_and_scroll": "Checked: the close button of the bar was off screen in a horizontal scroll area. Scrolling to it in the case would have hidden a real defect, so the application changed.",
+        "environment": "Checked: all five runners settled before their cases and finished within an hour. Syntax, types, catalog, dispatch, lint, localization and the local engine checks ran again after the last edit.",
+        "first_failure_evidence": "Changed: events are ordered by the trees in the application log. The recording ran about nine seconds ahead of the test after a time without screen changes.",
+        "failure_classification": "Changed: the lost tap moves from undetermined to harness for both attempts. The hidden close button and the warning belong to the application.",
+        "runtime_warnings": "Changed: the first repair of the warning covered a repeated write only. A button which opens something else clears the alert value first. The priority warning of the whiteboard did not return in this attempt.",
+        "device_evidence": "Open: recording, comparison and closing the bar on a device, and the notice above a card with a real finger, are not confirmed by these runs."
+      },
+      "files": {
+        "tests/ui-test-rules.json": "4d1b32b6d2e5a552090e6d96affb005bd8a9b94b1a5435273cfe53d61326f2e9",
+        "tests/presentation_binding_smoke.py": "3c9137eb34d61702af3c9a3383309b4120823fb3c4c3502708ded988feddf278",
+        "scripts/check-ui-query-predicates.py": "e9b9bd41da5935651dffa533bed90965112cba02591d72270d1ee4289a183d7f",
+        "scripts/select-ui-tests.py": "1ed5b20f39c8bd047a189f5a4668bbd1cfdb3575a035c0f1a968b5dae43169b2",
+        ".github/workflows/ipa.yml": "62cee8cfcd4fe371d3836510a8add104a23d1c009ac1f36e776154601d67d5ad",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "82a0b86af9d31d2a79322047d75ea4f622180d7a4bbaf2d03088ca4658b5096e",
+        "ios/AnkiPadUITests/ParityDetailFlowTests.swift": "5516192b019447cfcc87bbc3f4f6d71130f6aaed82b9aac2e08ad4ceeac41926",
+        "ios/AnkiPadUITests/ControlFlowTests.swift": "a47d3d555fe3a72bedd2d534048037b598268fe97087f0d0ea6f77f37139d37d",
+        "ios/AnkiPadUITests/CollectionRecoveryFlowTests.swift": "2df27abf4b2577fa5555bd98e1a59f76442b728f3c3745a22def7018ab99401f",
+        "ios/AnkiPadUITests/AudioFlowTests.swift": "1dc91872fce84ef28ae8e609ff23566e4f1c58de1d45db66cf47616989e78c5b",
+        "ios/AnkiPadUITests/LibraryFlowTests.swift": "e372f13bb4497d6c4e6c954e1bcbf1a8ec224b91ddbea8bf2c1069866c1978f7",
+        "ios/AnkiPad/AudioRecorderView.swift": "e07cf780d7aad686438b8ed0b85dc3384c086ee6500b214e65243bf2c58265d0",
+        "ios/AnkiPad/BackupReminderPrompt.swift": "e7e08ed1a3da257e6fefa91c5e1902d8af99ebacef392c6b02a396aaa06900a8",
+        "ios/AnkiPad/PresentationBinding.swift": "ca51d94bc7543f764a530d2acd18347dc7ec4cd18be5380089b3a2636d57d25d",
+        "ios/AnkiPad/ContentView.swift": "06901846b1d44925ea041a2668ee5ac5d95edaa84077d8865aafca6b7fa8a114",
+        "ios/AnkiPad/ReviewerWebView.swift": "717a07bb147baec1a899ffaa76b3f639acd2c2c67a62c7df6e14c7c34fea142f"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "81410de8a7e779b36210225603c87f98c4a086b1696571ebc60bddc103b09891"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a2c8c8073dd9ddf908c88d27c3e14f9eadc80a369fcebedf4019fc7506ebbb8c"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "25e3d51e167729b1a62800139fe3d5e84c9db2c25aa3caa670d86f4ca2f967b9"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4380152451062cd32c3f784eea46b2650a4bb4a2d79e1cdc44d4ae17f3c69532"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "351184ff91dc41e8d9e2258110c9f2b09b69c256854f1868a093f2b4920b03be"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a577d734be5c21938df7420517772a8057f812a470648f0167b17e8b783e53c7"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        },
+        {
+          "name": "presentation_bindings",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "5f174643a58c7fa35e47115af13aad0e25fd73472dc46e62de8ebebcb899b53e"
+        },
+        {
+          "name": "runner_load",
+          "argv": [
+            "python3",
+            "tests/runner_load_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4705078416f8b780ca57a97150e5c07dbe3e6369c67fa46564f448821819bfe2"
+        },
+        {
+          "name": "ui_types",
+          "argv": [
+            "python3",
+            "scripts/check-ui-test-types.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d34aab0391ff5e5bbea1d73c9d52cf3c1fe80635c777df2e4d02c8017db55d"
+        },
+        {
+          "name": "touch_bridge",
+          "argv": [
+            "node",
+            "tests/review_touch_bridge_smoke.js"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9429732dd1c494e20bb80d8d68809a3f9784b44dd1d69b39588f3a3796308525"
+        },
+        {
+          "name": "presentation_binding",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "5f174643a58c7fa35e47115af13aad0e25fd73472dc46e62de8ebebcb899b53e"
+        }
+      ],
+      "checked_at": "2026-12-26T10:35:57.903144+00:00"
     }
   ]
 }
