@@ -110,8 +110,9 @@ extension UIView {
 }
 
 /// iPadOS clicks with Control-Return: recognizers of the text and of the views around it hear the key before any command runs,
-/// and it is gone (51843890248, 51856691844, 51867405280). While the cursor is on a screen which uses that key the click is off;
-/// taps and long presses still open the menu. Other screens get it back, because some of those views are shared with them.
+/// and it is gone. While the cursor is on a screen which uses that key the click is off; taps and long presses still open the menu.
+/// Other screens get it back, because some of those views are shared with them.
+/// Newer systems may keep the key for themselves: iPadOS 27.2 showed it to SpringBoard but not to the window (51877598022).
 @MainActor enum KeyboardClick {
     private static weak var owner: UIView?
     private static var off: [UIGestureRecognizer] = []

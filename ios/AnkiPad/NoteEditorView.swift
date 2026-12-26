@@ -197,6 +197,8 @@ struct NoteEditorView: View {
         ]
         if extraFieldIndices.isEmpty, !(request.isNew && isOcclusion) {
             actions.append(KeyboardAction(.return, .control, AppText.localized("保存")) { save() })
+            // iPadOS 27.2 never hands Control-Return to an application (51877598022).
+            actions.append(KeyboardAction(.return, .command, AppText.localized("保存")) { save() })
             actions.append(KeyboardAction("p", .control, AppText.localized("保存せずにプレビュー")) { draftPreview = true })
         }
         return visualEditor ? actions : actions + fieldKeyboardActions

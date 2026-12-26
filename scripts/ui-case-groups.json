@@ -279,7 +279,7 @@
     "testLetterKeysStayTextWhileTyping",
     "testNoteAndCardEditorKeys",
     "testCardEditorKeysReachNewCardsNameAndStyling",
-    "testControlReturnSavesFromBothEditors"
+    "testCommandReturnSavesFromBothEditors"
   ],
   "SystemEntryFlowTests": [
     "testPastedPictureIsStoredAndTypingContinuesAfterIt",

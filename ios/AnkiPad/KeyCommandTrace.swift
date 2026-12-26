@@ -18,16 +18,20 @@ import UIKit.UIGestureRecognizerSubclass
         record()
         NSLog("keys.trace performed=%@%@ from=%@", String(action.modifiers.rawValue), "+" + String(action.key.character), source)
     }
-    /// Only keys held with Control: what is typed stays out of the log.
+    /// Only keys held with Control or Command, and presses without a key: what is typed stays out of the log.
+    private static func recorded(_ press: UIPress) -> Bool {
+        guard UITestIsolation.namespace() != nil else { return false }
+        return press.key.map { !$0.modifierFlags.isDisjoint(with: [.control, .command]) } ?? true
+    }
     static func pressed(_ press: UIPress, by listener: String) {
-        guard UITestIsolation.namespace() != nil, let key = press.key, key.modifierFlags.contains(.control) else { return }
-        NSLog("keys.trace pressed=%ld modifiers=%ld by=%@ type=%ld", key.keyCode.rawValue, key.modifierFlags.rawValue >> 16, listener, press.type.rawValue)
+        guard recorded(press) else { return }
+        NSLog("keys.trace pressed=%ld modifiers=%ld by=%@ type=%ld", press.key?.keyCode.rawValue ?? -1, (press.key?.modifierFlags.rawValue ?? 0) >> 16, listener, press.type.rawValue)
     }
     /// Tells which recognizers share a key, once UIKit has handed it to all of them.
     static func shared(_ press: UIPress) {
         pressed(press, by: "window")
-        guard let key = press.key, key.modifierFlags.contains(.control) else { return }
-        let code = key.keyCode.rawValue
+        guard recorded(press) else { return }
+        let code = press.key?.keyCode.rawValue ?? -1
         DispatchQueue.main.async {
             for recognizer in press.gestureRecognizers ?? [] {
                 NSLog("keys.trace key=%ld recognizer=%@ named=%@ of=%@ state=%ld", code, String(NSStringFromClass(type(of: recognizer)).suffix(70)),
