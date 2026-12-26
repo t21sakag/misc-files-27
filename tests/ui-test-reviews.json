@@ -14964,6 +14964,332 @@
         }
       ],
       "checked_at": "2026-12-25T23:51:34.607235+00:00"
+    },
+    {
+      "id": "20261226-silent-return-key",
+      "covers": [
+        [
+          51877598022,
+          1
+        ],
+        [
+          51881989147,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            51877598022,
+            1
+          ],
+          "kind": "harness",
+          "finding": "typeKey(.return, .control) delivered only Control. No Return reached the window, although B with Control had passed through window, field and command in the same case. The run was read as a key withheld by iPadOS, which was wrong or at least unproven."
+        },
+        {
+          "attempt": [
+            51881989147,
+            1
+          ],
+          "kind": "harness",
+          "finding": "typeKey(.return, .command) delivered only Command. iPadOS has no use of its own for that combination here, so the lost part is the Return of XCTest. A public report describes the same for Return, Enter and Escape on iOS 26 simulators."
+        }
+      ],
+      "root_cause": "XCTest sends no key for its own names of Return, Enter and Escape on this simulator and reports no error, so only the modifier arrives. The public report Agent-Clubhouse/Clubhouse-Go issue 366 gives the missing characters of the keyboard table as the reason. Whether a line feed is sent as Return is what the next run observes.",
+      "common_resolution": "The case names the key by a line feed and, if nothing arrives, by U+23CE, and prints which one arrived. The query lint rejects the silent names before CI. The shared rules ask to compare the lost key itself with another modifier before blaming the application or the system.",
+      "next_scope": [
+        "KeyboardShortcutFlowTests/testReturnKeySavesFromBothEditors"
+      ],
+      "evidence": [
+        {
+          "reference": "run:51877598022/job-160389161774.log",
+          "sha256": "1e39e24aa13af33080c3331fcef020dc06aacf793edf33acd504e5f08b67db46"
+        },
+        {
+          "reference": "run:51877598022/diag/ui-diagnostics/test-summary.json",
+          "sha256": "7879cca6cab8249f87c66b9719cb6abd74e2ed116610af791e8de2378a3ea8a6"
+        },
+        {
+          "reference": "run:51877598022/diag/ui-diagnostics/runner-load.json",
+          "sha256": "f4573cbf38b80bb26ea962f0ae99d2488317670982c3063114c98396b3971830"
+        },
+        {
+          "reference": "run:51877598022/diag/ui-diagnostics/widget-diagnostics/live.log",
+          "sha256": "ec26fdacfb4920855a189bfda0502e68b16718523f351bcc96c1e7daa79e0394"
+        },
+        {
+          "reference": "run:51877598022/diag/ui-diagnostics/screenshots/E029C8E1-B0E3-45B7-8B86-D194DA28E5D0.txt",
+          "sha256": "6080c6202a70d7b7ffae2477183de51443c057e07b20b123d3f94a1689757564"
+        },
+        {
+          "reference": "run:51877598022/diag/screenshots/31B09C12-D655-4A43-9C01-E0258EC566D9.mp4",
+          "sha256": "9730bea7930165676c4d2323f1dafaf10d2b8557b9d7aaef16fd23381430575d"
+        },
+        {
+          "reference": "run:51877598022/diag/screenshots/9521A7CB-F713-4855-BB04-C53494F200B0.png",
+          "sha256": "830fd1f891bd6d8a850ffc8ba8a34d41158a65c4af0e552fe2ecc0fe15143b76"
+        },
+        {
+          "reference": "run:51877598022/app.txt",
+          "sha256": "7600c96a08394a20a167fd0030c432cb1da4ab6fd952f3d0ed0ccbd231979809"
+        },
+        {
+          "reference": "run:51881989147/job-160403257021.log",
+          "sha256": "0d2c514d962379be933f05d0cdea621d925aa8faf06bef079d999b64977ed7a4"
+        },
+        {
+          "reference": "run:51881989147/diag/ui-diagnostics/test-summary.json",
+          "sha256": "e3dda8533cfaefe97a446786ebd0911b4a55db481d9d0df43c9fa0407f9f4f04"
+        },
+        {
+          "reference": "run:51881989147/diag/ui-diagnostics/runner-load.json",
+          "sha256": "f1f7c9c49b74e5b94deafe76ec67df766027869f1021c377e72efef07bf5a97b"
+        },
+        {
+          "reference": "run:51881989147/diag/ui-diagnostics/widget-diagnostics/live.log",
+          "sha256": "d0db8f9f0a2ae4fbcbaa27ae0246bb421114178c1bf259fc0faff175823b3898"
+        },
+        {
+          "reference": "run:51881989147/diag/ui-diagnostics/screenshots/9D0DAF43-1250-4A1C-B230-5E41D29154CE.txt",
+          "sha256": "89304de56696d98ef2f5559dcd1748ba061b64281ef828ee5dd488085b81d18f"
+        },
+        {
+          "reference": "run:51881989147/diag/screenshots/26FC23EF-919B-4B5C-9F98-72CAB523E481.png",
+          "sha256": "2883a61e96ee73841ac4a57c5e5f93fb1f68476ae67ce33769de37a6dc3fdef8"
+        },
+        {
+          "reference": "run:51881989147/diag/screenshots/58A5A89F-69C9-4A27-9479-21A974E8A130.mp4",
+          "sha256": "6c16ef4d2d9490702702bcedc0e08edd718346d9ba98530c84a7b02c3e4acce3"
+        },
+        {
+          "reference": "run:51881989147/app.txt",
+          "sha256": "ae153ede2822b3711b0e5ff049d4e796112d486e010160db2368fc20fe9aca25"
+        }
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: no label matching changed. The menu entry and the fields are found by the same titles and identifiers as in the runs before.",
+        "foreground_scope": "Checked: both hierarchies show the note form in front, the field focused and no alert. The visual field is still looked up inside its own web view.",
+        "unique_reads_and_actions": "Checked: the text field resolved to one element with the value the case had typed. The key is sent to the application, not to an element.",
+        "live_state": "Checked: the terminal hierarchy, the screenshot and the field value agree (plain, cursor at the end). The save did not run; it was not a late read.",
+        "keyboard_and_scroll": "Changed: the rule about Control-Return being consumed is replaced. The names of XCTest for Return, Enter and Escape send nothing; keys are named by characters of the simulator keyboard, and the lint enforces it.",
+        "environment": "Checked: the simulator settled before the case in both runs, and typed letters arrived. Syntax, types, catalog, dispatch, lint and localization ran again after the last edit. The stored durations of the cases were renewed from recent successful runs.",
+        "first_failure_evidence": "Followed: the system log and the key trace of both runs were compared at the moment of the key. Only the modifier reached the event dispatch of the application.",
+        "failure_classification": "Changed: both failures belong to the harness. Earlier attempts were counted against the application because a letter with Control had arrived, which proves the modifier and not the key. The rule now says so.",
+        "runtime_warnings": "Checked: no runtime warning in either result bundle and no publishing warning in the application output.",
+        "device_evidence": "Open: Control-Return and Command-Return with a hardware keyboard are not confirmed on a device. A pass in the simulator will not replace that check."
+      },
+      "files": {
+        "tests/ui-test-rules.json": "156e7701a082cd86cb2997ed01568b466d46c265580a33e69632336f024ad4f1",
+        "scripts/check-ui-query-predicates.py": "e9b9bd41da5935651dffa533bed90965112cba02591d72270d1ee4289a183d7f",
+        "tests/query_predicate_smoke.py": "4ba50e388cfadd2dc177bc2806fbad02de75ccf768964f751653a2cc3374b097",
+        "scripts/ui_fixtures.py": "4ba88e733c059d2714c86a479abe3a0d084444f6c4d4d9eb2c57ff206b6c779e",
+        "scripts/ui-prerequisites.py": "3ac43cce7c8c23dc85804f5fde83c0d6f36e65911b363b4194b35285728aa861",
+        "scripts/select-ui-tests.py": "0e65fa26fd6eeff423e72335e8a59ad7719c1254c94561ae6c108142eebc8618",
+        ".github/workflows/ipa.yml": "827ab95d16035da59c395457f138b64ab34715246d5898575bcc19603e21c271",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "43be040f0b4a1fbc56f2fcefc4f85c005cd98b3c0699cc89f8799866c77acfa2",
+        "ios/AnkiPadUITests/KeyboardShortcutFlowTests.swift": "e98affd95f4c81af1bc1a492399fce625286b48db4b2a7bb6fecae79719c6685",
+        "ios/AnkiPad/KeyboardActions.swift": "abf102f96cf7c2919ba9219d0f5519af37ce0bd3f6f7122603c75cd3ea0a4a3d",
+        "ios/AnkiPad/KeyCommandTrace.swift": "a75903c28952dec14510e427e22a1c1b8a6a4ac066d93df9e5d7c18705afb7ff",
+        "ios/AnkiPad/FieldTextEditor.swift": "6b952f69ee827ccb17d673c6120a4aad8346dd471ca9090bdb1fa8abf2399682",
+        "ios/AnkiPad/RichFieldEditor.swift": "2c7d1f69d38e5b355b9d5f351a402702915a6374a44cbb5f04f53fb2cafd4cfc",
+        "ios/AnkiPad/NoteEditorView.swift": "310bac5516ddf183f24e6fed4eca1f8ff834369ca786e9ead094dd04467c2b4c"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "42cec978f28ae5a85a6dd17224b61ffe26be05339558721da833d496a5e0bd36"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a2c8c8073dd9ddf908c88d27c3e14f9eadc80a369fcebedf4019fc7506ebbb8c"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9f8ad9e2a051cb14e7d654f5a2f1eb7f9298de06489c79341e6412425fc08289"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4380152451062cd32c3f784eea46b2650a4bb4a2d79e1cdc44d4ae17f3c69532"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "351184ff91dc41e8d9e2258110c9f2b09b69c256854f1868a093f2b4920b03be"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a577d734be5c21938df7420517772a8057f812a470648f0167b17e8b783e53c7"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        },
+        {
+          "name": "presentation_bindings",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6038f7707eb03a55892d21f2699374134688114d6c1476ff658db61337030d24"
+        },
+        {
+          "name": "runner_load",
+          "argv": [
+            "python3",
+            "tests/runner_load_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4705078416f8b780ca57a97150e5c07dbe3e6369c67fa46564f448821819bfe2"
+        },
+        {
+          "name": "ui_types",
+          "argv": [
+            "python3",
+            "scripts/check-ui-test-types.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d34aab0391ff5e5bbea1d73c9d52cf3c1fe80635c777df2e4d02c8017db55d"
+        },
+        {
+          "name": "touch_bridge",
+          "argv": [
+            "node",
+            "tests/review_touch_bridge_smoke.js"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9429732dd1c494e20bb80d8d68809a3f9784b44dd1d69b39588f3a3796308525"
+        }
+      ],
+      "checked_at": "2026-12-26T02:54:19.254924+00:00"
     }
   ]
 }
