@@ -28,6 +28,10 @@ struct ReviewTouchConfiguration: Codable {
     /// Upstream's four areas: the diagonals of the card separate them. The
     /// actions are those of the middle zones 1, 3, 5 and 7.
     var diagonal = false
+    /// What the gestures do while the whiteboard is shown, before those of the card.
+    var whiteboard: [String: ReviewGestureAction] = [:]
+    static let whiteboardGestures: [ReviewCardGesture] = [.twoFingerTap, .threeFingerTap, .fourFingerTap, .shake]
+    static let whiteboardActions: [ReviewGestureAction] = [.none, .eraser, .clearWhiteboard, .undoWhiteboard, .redoWhiteboard]
     init() {}
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -35,17 +39,23 @@ struct ReviewTouchConfiguration: Codable {
         question = try values.decodeIfPresent([String: ReviewGestureAction].self, forKey: .question) ?? [:]
         answer = try values.decodeIfPresent([String: ReviewGestureAction].self, forKey: .answer) ?? [:]
         diagonal = try values.decodeIfPresent(Bool.self, forKey: .diagonal) ?? false
+        whiteboard = try values.decodeIfPresent([String: ReviewGestureAction].self, forKey: .whiteboard) ?? [:]
     }
     func action(x: Double, y: Double, revealed: Bool) -> ReviewGestureAction {
         guard enabled, x.isFinite, y.isFinite, (0...1).contains(x), (0...1).contains(y) else { return .none }
         let zone = diagonal ? (x > y ? (y > 1 - x ? 5 : 1) : (y > 1 - x ? 7 : 3)) : min(2, Int(y * 3)) * 3 + min(2, Int(x * 3))
         return (revealed ? answer : question)[String(zone)] ?? .none
     }
-    func action(for gesture: ReviewCardGesture, revealed: Bool) -> ReviewGestureAction {
-        enabled ? (revealed ? answer : question)[gesture.rawValue] ?? .none : .none
+    /// As upstream, a gesture without an action for the whiteboard keeps the one of the card.
+    func action(for gesture: ReviewCardGesture, revealed: Bool, drawing: Bool) -> ReviewGestureAction {
+        guard enabled else { return .none }
+        if drawing, let action = whiteboard[gesture.rawValue], action != .none { return action }
+        return (revealed ? answer : question)[gesture.rawValue] ?? .none
     }
     /// Whether the gesture does something on either side.
-    func uses(_ gesture: ReviewCardGesture) -> Bool { [false, true].contains { action(for: gesture, revealed: $0) != .none } }
+    func uses(_ gesture: ReviewCardGesture, drawing: Bool) -> Bool {
+        [false, true].contains { action(for: gesture, revealed: $0, drawing: drawing) != .none }
+    }
     /// Apply a 4-zone layout (top/bottom/left/right) onto the 3×3 touch grid,
     /// leaving the center zone (4) untouched.
     mutating func applyFourZones(top: ReviewGestureAction, bottom: ReviewGestureAction,
@@ -129,6 +139,17 @@ struct ReviewTouchSettingsView: View {
                 }
             }
             Section {
+                ForEach(ReviewTouchConfiguration.whiteboardGestures) { gesture in
+                    actionPicker(gesture.title, selection: Binding(get: { configuration.whiteboard[gesture.rawValue] ?? .none },
+                                                                   set: { configuration.whiteboard[gesture.rawValue] = $0 }),
+                                 id: "touch-whiteboard-" + gesture.rawValue, actions: ReviewTouchConfiguration.whiteboardActions)
+                }
+            } header: {
+                Text(AppText.localized("手書き中の操作"))
+            } footer: {
+                Text(AppText.localized("手書きを表示している間は、カード全体の操作より先に使います。表面と裏面で共通です。指で描く設定のときは、2本指のドラッグでカードをスクロールできます。"))
+            }
+            Section {
                 Text(AppText.localized("リンクや入力欄、ボタンのタップ、文字選択、手書き中は領域操作を行いません。3回タップと区別するため少し待ってから実行します。"))
                 Button(AppText.localized("初期設定に戻す")) { configuration = ReviewTouchConfiguration(); loadFourZones() }
             }
@@ -147,9 +168,10 @@ struct ReviewTouchSettingsView: View {
                 set: { if answer { configuration.answer[input] = $0 } else { configuration.question[input] = $0 } })
     }
     private func zonePicker(_ title: String, zone: Int) -> some View { actionPicker(title, selection: action(String(zone)), id: "touch-diagonal-\(zone)") }
-    private func actionPicker(_ title: String, selection: Binding<ReviewGestureAction>, id: String) -> some View {
+    private func actionPicker(_ title: String, selection: Binding<ReviewGestureAction>, id: String,
+                              actions: [ReviewGestureAction] = ReviewGestureAction.allCases) -> some View {
         Picker(title, selection: selection) {
-            ForEach(ReviewGestureAction.allCases) { action in Text(action.title).tag(action) }
+            ForEach(actions) { action in Text(action.title).tag(action) }
         }.accessibilityIdentifier(id)
     }
 }

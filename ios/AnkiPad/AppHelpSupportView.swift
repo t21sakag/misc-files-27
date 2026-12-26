@@ -225,8 +225,34 @@ struct AppAboutView: View {
 }
 #endif
 
+/// The keys of the profile in use, for code which has no model at hand.
+enum ProfileScope {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var selected = "default"
+    static var profileID: String {
+        get { lock.withLock { selected } }
+        set { lock.withLock { selected = newValue } }
+    }
+    static func key(_ key: String, profileID: String? = nil) -> String {
+        let id = profileID ?? self.profileID
+        return id == "default" ? key : "profile." + id + "." + key
+    }
+    /// What one profile allows or trusts is not for the others, as upstream.
+    static let formerlyShared = ["allowCardExternalLaunch", "allowTemplateAudioRecording", "enableAnkiDroidAPI", "customSyncCertificateDER"]
+    /// Earlier versions kept these for all profiles. The existing profiles continue with that value, new ones start without it.
+    static func separate(profileIDs: [String], defaults: UserDefaults = .standard) {
+        let done = "profileSettingsSeparated"
+        guard !defaults.bool(forKey: done) else { return }
+        for name in formerlyShared {
+            guard let value = defaults.object(forKey: name) else { continue }
+            for id in profileIDs where defaults.object(forKey: key(name, profileID: id)) == nil { defaults.set(value, forKey: key(name, profileID: id)) }
+        }
+        defaults.set(true, forKey: done)
+    }
+}
+
 enum ExternalAPIPreferences {
-    static let key = "enableAnkiDroidAPI"
+    private static var key: String { ProfileScope.key("enableAnkiDroidAPI") }
     static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: key) as? Bool ?? true
     }
@@ -236,7 +262,7 @@ enum ExternalAPIPreferences {
 }
 
 enum CustomSyncCertificateStore {
-    private static let key = "customSyncCertificateDER"
+    private static var key: String { ProfileScope.key("customSyncCertificateDER") }
     private static func isValidDER(_ data: Data) -> Bool {
         #if canImport(Security)
         return SecCertificateCreateWithData(nil, data as CFData) != nil

@@ -1,5 +1,7 @@
 import SwiftUI
 
+enum MaintenanceCheck { case database, media }
+
 struct MaintenanceView: View {
     @ObservedObject var model: StudyModel
     @Environment(\.dismiss) private var dismiss
@@ -16,25 +18,14 @@ struct MaintenanceView: View {
     @State private var busy = false
     @State private var confirmTrash = false
     @State private var confirmEmptyTrash = false
+    @State private var requestedCheck: MaintenanceCheck?
     var body: some View {
         NavigationStack {
             List {
                 Section(AppText.localized("コレクション")) {
                     Button(AppText.localized("今すぐバックアップ")) { run { let created = try await model.engine.backup(); backups = try await model.engine.backups(); report = created ? AppText.localized("バックアップを作成しました") : AppText.localized("前回のバックアップから変更がないため、作成しませんでした。") } }.accessibilityIdentifier("backup-create")
-                    Button(AppText.localized("データベースをチェック")) {
-                        run {
-                            let problems = try await model.engine.checkDatabase()
-                            report = problems.isEmpty ? AppText.localized("データベースに問題はありません。") : problems.joined(separator: "\n")
-                        }
-                    }
-                    Button(AppText.localized("画像・音声をチェック")) {
-                        run {
-                            let result = try await model.engine.checkMedia()
-                            report = result["report"] as? String ?? AppText.localized("チェックが終了しました。")
-                            unused = result["unused"] as? [String] ?? []
-                            missingMediaNotes = result["missingMediaNotes"] as? [String] ?? []
-                        }
-                    }
+                    Button(AppText.localized("データベースをチェック"), action: checkDatabase)
+                    Button(AppText.localized("画像・音声をチェック"), action: checkMedia)
                     if !missingMediaNotes.isEmpty {
                         Button(AppText.localized("不足メディアのあるノートにタグを付ける")) {
                             let notes = missingMediaNotes
@@ -99,7 +90,29 @@ struct MaintenanceView: View {
             .alert(AppText.localized("処理できませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
-            .task { do { backups = try await model.engine.backups() } catch { self.error = error.localizedDescription } }
+            .alert(requestedCheck == .media ? AppText.localized("画像・音声をチェック") : AppText.localized("データベースをチェック"),
+                   isPresented: Binding(get: { requestedCheck != nil }, set: { if !$0 { requestedCheck = nil } }), presenting: requestedCheck) { check in
+                Button(AppText.localized("続ける")) { if check == .media { checkMedia() } else { checkDatabase() } }.accessibilityIdentifier("maintenance-check-confirm")
+                Button(AppText.localized("キャンセル"), role: .cancel) {}
+            } message: { _ in Text(AppText.localized("時間がかかることがあります。続けますか？")) }
+            .task {
+                do { backups = try await model.engine.backups() } catch { self.error = error.localizedDescription }
+                requestedCheck = model.maintenanceCheck; model.maintenanceCheck = nil
+            }
+        }
+    }
+    private func checkDatabase() {
+        run {
+            let problems = try await model.engine.checkDatabase()
+            report = problems.isEmpty ? AppText.localized("データベースに問題はありません。") : problems.joined(separator: "\n")
+        }
+    }
+    private func checkMedia() {
+        run {
+            let result = try await model.engine.checkMedia()
+            report = result["report"] as? String ?? AppText.localized("チェックが終了しました。")
+            unused = result["unused"] as? [String] ?? []
+            missingMediaNotes = result["missingMediaNotes"] as? [String] ?? []
         }
     }
     private func releaseSharedBackup() {

@@ -106,7 +106,7 @@ struct NotificationReadinessApp: App {
         let center = UNUserNotificationCenter.current()
         record("notification center ready")
         var next = desired
-        for index in next.indices { next[index].requestIDs = [] }
+        for index in next.indices { next[index].requestIDs = []; next[index].requestDates = nil }
         var requests: [UNNotificationRequest] = []
         let pending = await center.pendingNotificationRequests()
         let previous = Set(old.flatMap(\.requestIDs).filter { $0.hasPrefix(prefix(profile.id)) })
@@ -141,6 +141,7 @@ struct NotificationReadinessApp: App {
                     content: content(next[index], entry: entry, profile: profile, deckName: next[index].deckID.flatMap { deckNames[$0] }),
                     trigger: trigger(next[index], entry: entry)))
                 next[index].requestIDs.append(identifier)
+                if case .date(let date) = entry.trigger { next[index].requestDates = (next[index].requestDates ?? [:]).merging([identifier: date]) { $1 } }
             }
         }
         try Task.checkCancellation()
@@ -311,7 +312,7 @@ struct ReviewReminderSettingsView: View {
         catch { self.error = error.localizedDescription }
     }
     private func inspect() async {
-        let found = await ReminderDiagnostic.inspect(reserved: configs.flatMap(\.requestIDs))
+        let found = await ReminderDiagnostic.inspect(reserved: configs.flatMap { $0.outstandingRequests(at: Date()) })
         guard !Task.isCancelled else { return }
         diagnostics = showsAllDiagnostics ? found : configs.contains(where: \.enabled) ? found.filter(\.warning) : []
     }

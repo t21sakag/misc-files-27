@@ -13,8 +13,8 @@ struct SettingsView: View {
     @State private var automaticTTS = false
     @State private var resetTTSChoices = false
     @State private var confirmingTTSReset = false
-    @State private var allowCollectionAPI = UserDefaults.standard.bool(forKey: "allowCollectionCardAPI")
-    @State private var allowCardExternalLaunch = UserDefaults.standard.bool(forKey: "allowCardExternalLaunch")
+    @State private var allowCollectionAPI = UserDefaults.standard.bool(forKey: ProfileScope.key("allowCollectionCardAPI"))
+    @State private var allowCardExternalLaunch = UserDefaults.standard.bool(forKey: ProfileScope.key("allowCardExternalLaunch"))
     @State private var allowTemplateAudioRecording = UserDefaults.standard.bool(forKey: CardTemplateAudioCapture.preferenceKey)
     @State private var displayMode = ReviewDisplayMode(rawValue: UserDefaults.standard.integer(forKey: "reviewDisplayMode")) ?? .buttonsAndMenu
     @State private var showTopbar = UserDefaults.standard.object(forKey: "showReviewTopbar") as? Bool ?? true
@@ -308,7 +308,7 @@ struct SettingsView: View {
                             try await DeckBackgroundStore.shared.save(deckBackgroundChange, root: model.engine.root)
                             for (key, value) in ["appearance": appearance, "reviewZoom": reviewZoom, "keepScreenOn": keepScreenOn, "swipeReview": swipeReview, "keepWhiteboard": keepWhiteboard, "closeAfterAdd": closeAfterAdd] as [String: Any] { UserDefaults.standard.set(value, forKey: key) }
                             UserDefaults.standard.set(allowCollectionAPI, forKey: model.profilePreferenceKey("allowCollectionCardAPI"))
-                            UserDefaults.standard.set(allowCardExternalLaunch, forKey: "allowCardExternalLaunch")
+                            UserDefaults.standard.set(allowCardExternalLaunch, forKey: ProfileScope.key("allowCardExternalLaunch"))
                             UserDefaults.standard.set(allowTemplateAudioRecording, forKey: CardTemplateAudioCapture.preferenceKey)
                             UserDefaults.standard.set(try JSONEncoder().encode(gestureConfiguration), forKey: "reviewGestureConfiguration")
                             UserDefaults.standard.set(try JSONEncoder().encode(keyboardConfiguration), forKey: "reviewKeyboardConfiguration")

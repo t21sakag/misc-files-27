@@ -41,6 +41,24 @@ struct WhiteboardStrokeHistory<Stroke> {
     }
 }
 
+/// The eraser chosen last. As upstream, its kind and the width of each kind hold for all decks.
+struct WhiteboardEraser: Codable, Equatable {
+    enum Kind: String, Codable { case strokes, ink, fixedInk }
+    var kind = Kind.strokes
+    var widths: [String: Double] = [:]
+    static let key = "whiteboardEraser"
+    /// Nothing: the width the system gives to this kind.
+    var width: Double? { widths[kind.rawValue].flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
+    mutating func remember(_ kind: Kind, width: Double) {
+        self.kind = kind
+        if width.isFinite, width > 0 { widths[kind.rawValue] = width }
+    }
+    static func load(_ data: Data? = UserDefaults.standard.data(forKey: key)) -> Self {
+        data.flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self()
+    }
+    func encoded() -> Data { (try? JSONEncoder().encode(self)) ?? Data() }
+}
+
 /// Per-deck whiteboard state, matching AnkiDroid's MetaDB `whiteboardState` row for the studied deck.
 struct WhiteboardPreferences: Codable, Equatable {
     var enabled = false

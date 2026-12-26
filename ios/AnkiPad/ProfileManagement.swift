@@ -5,8 +5,7 @@ extension StudyModel {
     var currentProfileID: String { profileRegistry.selectedID }
     var currentProfile: StudyProfile { profileRegistry.profiles.first { $0.id == currentProfileID } ?? .legacy }
     func profilePreferenceKey(_ key: String, profileID: String? = nil) -> String {
-        let id = profileID ?? currentProfileID
-        return id == "default" ? key : "profile." + id + "." + key
+        ProfileScope.key(key, profileID: profileID ?? currentProfileID)
     }
     func addProfile(_ name: String) throws -> String {
         guard profilesReady, !busy else { throw ProfileRegistryError(message: AppText.localized("処理が終わってからもう一度選んでください。")) }
@@ -85,7 +84,7 @@ extension StudyModel {
         // Removing a store does not start WebKit by itself, and without that it ends the application (51890546732).
         _ = WKWebsiteDataStore.default()
         try? await WKWebsiteDataStore.remove(forIdentifier: SharedDeckPolicy.websiteDataID(profileID: profile.id))
-        for key in ["lastSync", "lastBrowserSearch", "browserLastDeck", "browserCardColumns", "browserNoteColumns", "allowCollectionCardAPI", "automaticSync", "syncMediaPending", "syncCleanStamp", "lastCustomSyncEndpoint"] {
+        for key in ["lastSync", "lastBrowserSearch", "browserLastDeck", "browserCardColumns", "browserNoteColumns", "allowCollectionCardAPI", "automaticSync", "syncMediaPending", "syncCleanStamp", "lastCustomSyncEndpoint"] + ProfileScope.formerlyShared {
             UserDefaults.standard.removeObject(forKey: profilePreferenceKey(key, profileID: profile.id))
         }
         // Search history, custom study choices and whiteboards use one key per item.

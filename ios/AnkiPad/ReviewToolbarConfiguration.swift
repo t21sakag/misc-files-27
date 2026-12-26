@@ -17,12 +17,23 @@ enum ReviewToolbarActionPlacement: String, Codable, CaseIterable, Identifiable {
 }
 /// Everything the study screen offers at the top, in its default order.
 enum ReviewHeaderItem: String, CaseIterable, Identifiable {
-    case replay, whiteboard, undo, redo, record, speech, addNote, whiteboardTools, mark, edit, autoAdvance, userAction, hint, allHints
-    case tags, due, reset, cardInfo, previousCardInfo, deckOptions, suspend, suspendNote, bury, buryNote, flag, delete
+    case replay, whiteboard, undo, redo, record, speech, addNote, whiteboardTools
+    case eraser, penColor, whiteboardVisibility, whiteboardStylusOnly, clearWhiteboard, saveWhiteboard
+    case mark, edit, autoAdvance, userAction, hint, allHints
+    case tags, due, reset, cardInfo, previousCardInfo, deckOptions, browse, statistics, suspend, suspendNote, bury, buryNote, flag, delete
     var id: String { rawValue }
-    /// These open further items, so they only fit in the menu.
+    /// The drawing tools are several items, so they only fit in the menu.
     var placements: [ReviewToolbarActionPlacement] {
-        self == .whiteboardTools || self == .autoAdvance ? [.menu, .disabled] : ReviewToolbarActionPlacement.allCases
+        self == .whiteboardTools ? [.menu, .disabled] : ReviewToolbarActionPlacement.allCases
+    }
+    /// Without a place at the top, these stand among the drawing tools.
+    static let drawingTools: Set<Self> = [.eraser, .penColor, .whiteboardVisibility, .whiteboardStylusOnly, .clearWhiteboard, .saveWhiteboard]
+    var defaultPlacement: ReviewToolbarActionPlacement {
+        switch self {
+        case .clearWhiteboard: .always
+        case .browse, .statistics: .disabled
+        default: .menu
+        }
     }
     var icon: String {
         switch self {
@@ -34,6 +45,14 @@ enum ReviewHeaderItem: String, CaseIterable, Identifiable {
         case .speech: "person.wave.2"
         case .addNote: "plus"
         case .whiteboardTools: "pencil.tip"
+        case .eraser: "eraser"
+        case .penColor: "paintpalette"
+        case .whiteboardVisibility: "eye"
+        case .whiteboardStylusOnly: "applepencil"
+        case .clearWhiteboard: "eraser.line.dashed"
+        case .saveWhiteboard: "photo"
+        case .browse: "magnifyingglass"
+        case .statistics: "chart.bar"
         case .mark: "star"
         case .edit: "square.and.pencil"
         case .autoAdvance: "timer"
@@ -64,6 +83,14 @@ enum ReviewHeaderItem: String, CaseIterable, Identifiable {
         case .speech: AppText.localized("読み上げ音声を選択")
         case .addNote: AppText.localized("ノートを追加")
         case .whiteboardTools: AppText.localized("手書きの道具")
+        case .eraser: AppText.localized("消しゴム")
+        case .penColor: AppText.localized("ペンの色・道具")
+        case .whiteboardVisibility: AppText.localized("手書きの表示を切り替え")
+        case .whiteboardStylusOnly: AppText.localized("Apple Pencilのみで描く")
+        case .clearWhiteboard: AppText.localized("手書きを消す")
+        case .saveWhiteboard: AppText.localized("手書きを画像で保存")
+        case .browse: AppText.localized("カードブラウザー")
+        case .statistics: AppText.localized("統計")
         case .mark: AppText.localized("マークを付ける")
         case .edit: AppText.localized("ノートを編集")
         case .autoAdvance: AppText.localized("自動進行")
@@ -95,7 +122,7 @@ struct ReviewToolbarConfiguration: Codable {
     var replayPlacement: ReviewToolbarActionPlacement = .always
     var whiteboardPlacement: ReviewToolbarActionPlacement = .always
     var undoPlacement: ReviewToolbarActionPlacement = .always
-    /// Items not listed here are in the menu.
+    /// Items not listed here are where they start.
     private(set) var placements: [String: ReviewToolbarActionPlacement] = [:]
     private(set) var order: [String] = []
     static let maximumItems = 12
@@ -130,9 +157,9 @@ struct ReviewToolbarConfiguration: Codable {
         case .replay: value = replayPlacement
         case .whiteboard: value = whiteboardPlacement
         case .undo: value = undoPlacement
-        default: value = placements[item.rawValue] ?? .menu
+        default: value = placements[item.rawValue] ?? item.defaultPlacement
         }
-        return item.placements.contains(value) ? value : .menu
+        return item.placements.contains(value) ? value : item.defaultPlacement
     }
     mutating func setPlacement(_ value: ReviewToolbarActionPlacement, for item: ReviewHeaderItem) {
         switch item {
@@ -158,8 +185,11 @@ struct ReviewToolbarConfiguration: Codable {
         orderedItems.filter { placement($0) == .always || (roomy && placement($0) == .ifRoom) }
     }
     func menuItems(roomy: Bool) -> [ReviewHeaderItem] {
-        orderedItems.filter { placement($0) == .menu || (!roomy && placement($0) == .ifRoom) }
+        orderedItems.filter { !ReviewHeaderItem.drawingTools.contains($0) && inMenu($0, roomy: roomy) }
     }
+    /// Which of the drawing tools stand among them in the menu.
+    func menuTools(roomy: Bool) -> Set<ReviewHeaderItem> { ReviewHeaderItem.drawingTools.filter { inMenu($0, roomy: roomy) } }
+    private func inMenu(_ item: ReviewHeaderItem, roomy: Bool) -> Bool { placement(item) == .menu || (!roomy && placement(item) == .ifRoom) }
     static func load(_ data: Data? = UserDefaults.standard.data(forKey: "reviewToolbarConfiguration")) -> Self {
         guard let data, let value = try? JSONDecoder().decode(Self.self, from: data),
               value.items.count <= maximumItems, Set(value.items.map(\.id)).count == value.items.count else { return Self() }
@@ -215,7 +245,7 @@ struct ReviewHeaderSettingsView: View {
                     configuration.setOrder(items)
                 }
             } footer: {
-                Text(AppText.localized("「空きがあれば表示」は、幅の狭い画面ではメニューに入ります。編集を押すと並べ替えられます。"))
+                Text(AppText.localized("「空きがあれば表示」は、幅の狭い画面ではメニューに入ります。手書き用の操作は、手書きボードが有効な時だけ表示されます。編集を押すと並べ替えられます。"))
             }
         }
         .accessibilityIdentifier("toolbar-header-form")

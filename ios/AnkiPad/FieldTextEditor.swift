@@ -134,6 +134,7 @@ struct FieldTextEditor: UIViewRepresentable {
             let text = NSString.readableTypeIdentifiersForItemProvider + NSAttributedString.readableTypeIdentifiersForItemProvider
             view.pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: text + [UTType.image, .audio, .movie].map(\.identifier))
             view.pasteDelegate = context.coordinator
+            view.textDropDelegate = context.coordinator
         }
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.text = text
@@ -168,13 +169,21 @@ struct FieldTextEditor: UIViewRepresentable {
         let alignment: NSTextAlignment = rightToLeft ? .right : .left
         if view.textAlignment != alignment { view.textAlignment = alignment }
     }
-    @MainActor final class Coordinator: NSObject, UITextViewDelegate, UITextPasteDelegate {
+    @MainActor final class Coordinator: NSObject, UITextViewDelegate, UITextPasteDelegate, UITextDropDelegate {
         var parent: FieldTextEditor
         /// Used for a drop, and for pasting text together with files.
         func textPasteConfigurationSupporting(_ textPasteConfigurationSupporting: UITextPasteConfigurationSupporting, transform item: UITextPasteItem) {
             guard let receive = parent.receiveMedia, let type = ShareProviderFile.mediaType(item.itemProvider) else { item.setDefaultResult(); return }
             item.setNoResult()
             receive(item.itemProvider, type)
+        }
+        /// A dropped file goes where it was let go. It is loaded later, so the place is kept as the cursor.
+        func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+            guard parent.receiveMedia != nil, let view = textDroppableView as? FieldTextView,
+                  drop.dropSession.items.contains(where: { ShareProviderFile.mediaType($0.itemProvider) != nil }) else { return }
+            let place = NSRange(location: view.offset(from: view.beginningOfDocument, to: drop.dropPosition), length: 0)
+            view.selectedRange = place
+            parent.editing.selected(place, field: parent.field)
         }
         init(_ parent: FieldTextEditor) { self.parent = parent }
         func textViewDidBeginEditing(_ textView: UITextView) {

@@ -94,7 +94,7 @@ struct StudyCongratsInfo: Equatable {
         return ProfileRegistryStore()
     }()
     @Published var profileRegistry = ProfileRegistry.initial {
-        didSet { widgetRefreshNeeded = true; scheduleWidgetRefresh() }
+        didSet { ProfileScope.profileID = profileRegistry.selectedID; widgetRefreshNeeded = true; scheduleWidgetRefresh() }
     }
     @Published var profilesReady = false
     /// Why the collection cannot be opened, while its recovery screen is shown.
@@ -219,6 +219,8 @@ struct StudyCongratsInfo: Equatable {
     @Published var showingSettings = false
     @Published var showingNoteTypes = false
     @Published var showingMaintenance = false
+    /// The check the maintenance page asks about as soon as it opens.
+    var maintenanceCheck: MaintenanceCheck?
     @Published var pendingCollectionImport: URL?
     /// The most recently answered card of this study session.
     private(set) var previousCardID: String?
@@ -228,6 +230,8 @@ struct StudyCongratsInfo: Equatable {
     @Published var browserSearch = ""
     /// Set when the browser is opened for one deck; it becomes the deck filter.
     var browserDeckID: String?
+    /// The browser starts at this card, when it is opened while studying it.
+    var browserCardID: String?
     @Published var editorRequest: EditorRequest?
     @Published var cardActionRequest: ReviewCardActionRequest?
     @Published var backendPage: BackendPageRequest?
@@ -388,6 +392,7 @@ struct StudyCongratsInfo: Equatable {
             let registry = try profileStore.load()
             engine = Engine(root: try profileStore.root(for: registry.selectedID))
             engine.discardStagedImports()
+            ProfileScope.separate(profileIDs: registry.profiles.map(\.id))
             profileRegistry = registry
             profilesReady = true
         } catch { self.error = error.localizedDescription; return }

@@ -63,6 +63,13 @@ extension StudyModel {
         cardAPIDenials += 1
         return false
     }
+    /// Upstream's error codes: 2 for an unknown flag, 7 for a due date out of range.
+    private func showCardAPIError(_ code: Int?, request: [String: Any]) {
+        let developer = String((request["developer"] as? String ?? "").prefix(100))
+        var lines = [AppText.localized("このカードはAnkiPadにない機能を使っています。"), AppText.localized("開発者の連絡先: \(String(developer))")]
+        if let code { lines.append(AppText.localized("エラーコード: \(String(code))")) }
+        showCardToast(lines.joined(separator: "\n"), short: false, help: Self.cardAPIHelp)
+    }
     func ankiDroidCardAPI(_ endpoint: String, request: [String: Any], cardID: String, mutationKey: String) async throws -> String {
         func result(_ value: Any, success: Bool = true) throws -> String {
             String(data: try JSONSerialization.data(withJSONObject: ["success": success, "value": value]), encoding: .utf8)!
@@ -169,7 +176,7 @@ extension StudyModel {
                 if card?.id == current.id { card?.marked = !current.marked }
             case "toggleFlag":
                 let names = ["none", "red", "orange", "green", "blue", "pink", "turquoise", "purple"]
-                guard let desired = names.firstIndex(of: parameter) else { return try result(false) }
+                guard let desired = names.firstIndex(of: parameter) else { showCardAPIError(2, request: request); return try result(false) }
                 let flag = current.flag == desired ? 0 : desired
                 try await engine.setFlag([current.id], flag: flag)
                 if card?.id == current.id { card?.flag = flag }
@@ -198,7 +205,7 @@ extension StudyModel {
                 _ = try await engine.call("SchedulerService.BuryOrSuspendCards", [note ? "noteIds" : "cardIds": [note ? current.noteID : current.id], "mode": endpoint.hasPrefix("suspend") ? "SUSPEND" : "BURY_USER"])
                 try await reloadAfterCardAPIMutation()
             case "setCardDue":
-                guard let days = Int(parameter), (0...9999).contains(days) else { return try result(false) }
+                guard let days = Int(parameter), (0...9999).contains(days) else { showCardAPIError(7, request: request); return try result(false) }
                 try await engine.backup()
                 try await engine.setDue([current.id], days: "\(days)-\(days)!")
                 try await reloadAfterCardAPIMutation()
@@ -212,8 +219,7 @@ extension StudyModel {
         default:
             let metadata = try await engine.ankiDroidCardMetadata(current.id)
             if metadata[endpoint] == nil {
-                let developer = String((request["developer"] as? String ?? "").prefix(100))
-                showCardToast(AppText.localized("このカードはAnkiPadにない機能を使っています。") + "\n" + AppText.localized("開発者の連絡先: \(String(developer))"), short: false, help: Self.cardAPIHelp)
+                showCardAPIError(nil, request: request)
             }
             guard let value = metadata[endpoint] else { return try result("AnkiPad has not implemented this AnkiDroid API endpoint: " + endpoint, success: false) }
             return try result(value)

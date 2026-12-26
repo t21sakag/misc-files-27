@@ -68,6 +68,7 @@ struct ReviewerWebView: UIViewRepresentable {
     var gestureBound: (ReviewCardGesture) -> Bool = { _ in false }
     var gestureHandler: ((ReviewCardGesture) -> Void)? = nil
     var openSpeechVoices: (() -> Void)? = nil
+    var scrollLink: CardScrollLink? = nil
     private func applyInspectable(_ view: WKWebView) {
         if #available(iOS 16.4, *) {
             view.isInspectable = UserDefaults.standard.bool(forKey: "debugWebViewInspectable")
@@ -119,6 +120,7 @@ struct ReviewerWebView: UIViewRepresentable {
             view.addGestureRecognizer(tap)
         }
         context.coordinator.webView = view
+        scrollLink?.scrollView = view.scrollView
         view.isOpaque = false
         view.backgroundColor = .systemBackground
         view.scrollView.backgroundColor = .systemBackground
@@ -597,7 +599,7 @@ struct ReviewerWebView: UIViewRepresentable {
             }
             if ["ankimedia", "about"].contains(url.scheme ?? "") { decisionHandler(.allow); return }
             decisionHandler(.cancel)
-            switch CardExternalLaunchPolicy.decision(for: url, allowed: UserDefaults.standard.bool(forKey: "allowCardExternalLaunch")) {
+            switch CardExternalLaunchPolicy.decision(for: url, allowed: UserDefaults.standard.bool(forKey: ProfileScope.key("allowCardExternalLaunch"))) {
             case .browser, .application:
                 UIApplication.shared.open(url, options: [:]) { [weak self] opened in
                     if !opened { self?.scriptEventError?(AppText.localized("このリンクを開けるアプリが見つかりませんでした。")) }

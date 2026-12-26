@@ -40,6 +40,23 @@ actor Engine {
                     let type = try await Engine().createShortcutNoteType(name: name, fields: input["fields"] as? [String] ?? [], fronts: input["fronts"] as? [String] ?? [],
                                                                          backs: input["backs"] as? [String] ?? [], css: input["css"] as? String)
                     try emit(["done": true, "id": type.id, "name": type.name])
+                } else if let id = input["changeType"] as? String {
+                    let type = try await Engine().updateShortcutNoteType(id, name: input["name"] as? String, css: input["css"] as? String, card: input["card"] as? Int,
+                                                                         front: input["front"] as? String, back: input["back"] as? String)
+                    try emit(["done": true, "id": type.id, "name": type.name])
+                } else if let id = input["addField"] as? String {
+                    try emit(["done": true, "id": try await Engine().addShortcutField(id, name: input["name"] as? String ?? "").id])
+                } else if let id = input["addCard"] as? String {
+                    try emit(["done": true, "id": try await Engine().addShortcutTemplate(id, name: input["name"] as? String ?? "", front: input["front"] as? String ?? "", back: input["back"] as? String ?? "").id])
+                } else if let id = input["parts"] as? String {
+                    let parts = try await Engine().shortcutNoteTypeParts(id)
+                    try emit(["done": true, "fields": parts.fields, "cards": parts.cards])
+                } else if let id = input["emptyCards"] as? String {
+                    try emit(["done": true, "count": try await Engine().removeShortcutEmptyCards(typeID: id)])
+                } else if let id = input["removeNote"] as? String {
+                    try await Engine().removeShortcutNote(id); try emit(["done": true])
+                } else if let id = input["moveCard"] as? String {
+                    try await Engine().moveShortcutCard(id, deckID: input["deck"] as? String ?? ""); try emit(["done": true])
                 } else if let name = input["media"] as? String {
                     try emit(["done": true, "name": try await Engine().addShortcutMedia(name: name, data: Data((input["content"] as! String).utf8))])
                 } else {

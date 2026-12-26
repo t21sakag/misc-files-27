@@ -248,7 +248,8 @@ actor Engine {
         guard let neverSynced = result["neverSynced"] as? Bool, let hasChanges = result["hasChanges"] as? Bool, let modification = result["modification"] as? String else {
             throw EngineError(message: AppText.localized("ローカルの同期状態を確認できませんでした。"))
         }
-        return LocalSyncState(neverSynced: neverSynced, hasChanges: hasChanges, modification: modification)
+        return LocalSyncState(neverSynced: neverSynced, hasChanges: hasChanges, modification: modification,
+                              schemaChanged: result["schemaChanged"] as? Bool ?? false)
     }
     func abortSync() async throws {
         syncAbortRequested = true

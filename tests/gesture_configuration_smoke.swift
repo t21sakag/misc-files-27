@@ -20,6 +20,20 @@ import Foundation
         precondition(restored.action(x: 140, y: 0) == .flag7)
         precondition(restored.action(x: 0, y: 140) == .edit)
         precondition(restored.action(x: 80, y: 0) == .none)
+        precondition(defaults.takesNavigationSwipe)
+        var free = defaults; free.right = .none
+        precondition(!free.takesNavigationSwipe)
+        free.separatesAnswer = true; precondition(!free.takesNavigationSwipe)
+        free.answer?["up"] = .hint; precondition(free.takesNavigationSwipe)
+        // The answer follows the question until it gets its own actions.
+        precondition(restored.action(x: -140, y: 0, revealed: true) == .hint && !restored.separatesAnswer)
+        configured.separatesAnswer = true
+        configured.answer?["left"] = .good
+        let separated = ReviewGestureConfiguration.load(try JSONEncoder().encode(configured))
+        precondition(separated.separatesAnswer && separated.action(x: -140, y: 0, revealed: true) == .good && separated.action(x: -140, y: 0) == .hint)
+        precondition(separated.action(x: 0, y: 140, revealed: true) == .edit)
+        let swipesBefore = ReviewGestureConfiguration.load(Data(#"{"left":"hint","right":"easy","up":"none","down":"none","distance":60}"#.utf8))
+        precondition(swipesBefore.action(x: 200, y: 0, revealed: true) == .easy)
         configured.distance = -100
         precondition(configured.minimumDistance == 20)
         configured.distance = 1_000
@@ -98,11 +112,19 @@ import Foundation
         precondition(restoredSide == .answer)
         var gestures = ReviewTouchConfiguration()
         gestures.question[ReviewCardGesture.doubleTap.rawValue] = .undo
-        precondition(!gestures.uses(.doubleTap) && gestures.action(for: .doubleTap, revealed: false) == .none, "Off until touch actions are switched on")
+        precondition(!gestures.uses(.doubleTap, drawing: false) && gestures.action(for: .doubleTap, revealed: false, drawing: false) == .none, "Off until touch actions are switched on")
         gestures.enabled = true
         let restoredGestures = ReviewTouchConfiguration.load(try JSONEncoder().encode(gestures))
-        precondition(restoredGestures.uses(.doubleTap) && !restoredGestures.uses(.shake))
-        precondition(restoredGestures.action(for: .doubleTap, revealed: false) == .undo && restoredGestures.action(for: .doubleTap, revealed: true) == .none)
+        precondition(restoredGestures.uses(.doubleTap, drawing: false) && !restoredGestures.uses(.shake, drawing: true))
+        precondition(restoredGestures.action(for: .doubleTap, revealed: false, drawing: true) == .undo && restoredGestures.action(for: .doubleTap, revealed: true, drawing: false) == .none)
+        gestures.question[ReviewCardGesture.twoFingerTap.rawValue] = .showAnswer
+        gestures.whiteboard = [ReviewCardGesture.twoFingerTap.rawValue: .undoWhiteboard, ReviewCardGesture.shake.rawValue: .clearWhiteboard]
+        let drawingGestures = ReviewTouchConfiguration.load(try JSONEncoder().encode(gestures))
+        precondition(drawingGestures.action(for: .twoFingerTap, revealed: false, drawing: true) == .undoWhiteboard
+                     && drawingGestures.action(for: .twoFingerTap, revealed: false, drawing: false) == .showAnswer, "The whiteboard's own action comes first while it is shown")
+        precondition(drawingGestures.uses(.shake, drawing: true) && !drawingGestures.uses(.shake, drawing: false))
+        gestures.whiteboard[ReviewCardGesture.twoFingerTap.rawValue] = ReviewGestureAction.none
+        precondition(gestures.action(for: .twoFingerTap, revealed: false, drawing: true) == .showAnswer, "Without one, the card's action is used")
         var shaking = ShakeRecognizer()
         func feed(_ strength: Double, from start: Double, seconds: Double) -> Int {
             stride(from: start, to: start + seconds, by: 1.0 / 16).filter { shaking.shaken(metersPerSecondSquared: strength, at: $0) }.count
@@ -163,15 +185,19 @@ import Foundation
         precondition(legacyToolbar.enabled && legacyToolbar.replayPlacement == .always && legacyToolbar.whiteboardPlacement == .always && legacyToolbar.undoPlacement == .always,
                      "Legacy toolbar JSON without placement fields must default to .always")
         // Every study action can move between the top bar and the menu, and keeps its order.
-        precondition(legacyToolbar.headerItems(roomy: true) == [.replay, .whiteboard, .undo])
-        precondition(legacyToolbar.menuItems(roomy: true) == ReviewHeaderItem.allCases.filter { ![.replay, .whiteboard, .undo].contains($0) })
+        let shown: [ReviewHeaderItem] = [.replay, .whiteboard, .undo, .clearWhiteboard]
+        precondition(legacyToolbar.headerItems(roomy: true) == shown)
+        precondition(legacyToolbar.menuItems(roomy: true) == ReviewHeaderItem.allCases.filter {
+            !shown.contains($0) && !ReviewHeaderItem.drawingTools.contains($0) && ![.browse, .statistics].contains($0)
+        })
+        precondition(legacyToolbar.menuTools(roomy: true) == ReviewHeaderItem.drawingTools.subtracting([.clearWhiteboard]))
         var header = ReviewToolbarConfiguration()
         header.setPlacement(.ifRoom, for: .edit); header.setPlacement(.disabled, for: .delete); header.setPlacement(.always, for: .whiteboardTools)
         var moved = header.orderedItems
         moved.removeAll { $0 == .edit }; moved.insert(.edit, at: 0); header.setOrder(moved)
         let restoredHeader = ReviewToolbarConfiguration.load(try JSONEncoder().encode(header))
-        precondition(restoredHeader.headerItems(roomy: true) == [.edit, .replay, .whiteboard, .undo])
-        precondition(restoredHeader.headerItems(roomy: false) == [.replay, .whiteboard, .undo] && restoredHeader.menuItems(roomy: false).first == .edit)
+        precondition(restoredHeader.headerItems(roomy: true) == [.edit] + shown)
+        precondition(restoredHeader.headerItems(roomy: false) == shown && restoredHeader.menuItems(roomy: false).first == .edit)
         precondition(!restoredHeader.menuItems(roomy: false).contains(.delete) && !restoredHeader.headerItems(roomy: true).contains(.delete))
         precondition(restoredHeader.menuItems(roomy: true).contains(.whiteboardTools), "The drawing tools only fit in the menu")
         precondition(restoredHeader.orderedItems.count == ReviewHeaderItem.allCases.count)

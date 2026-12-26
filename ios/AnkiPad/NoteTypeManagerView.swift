@@ -131,6 +131,7 @@ struct NoteTypeManagerView: View {
 struct NoteTypeEditorView: View {
     @ObservedObject var model: StudyModel
     let type: NamedID
+    private let note: NoteDocument?
     private enum Page: Hashable { case field(Int), card(Int) }
     /// Pages are closed from here. A page of this stack which reads `dismiss` itself is drawn again and again
     /// while it opens: from a note the page of a card once took 222 seconds to appear (51843890248).
@@ -160,8 +161,8 @@ struct NoteTypeEditorView: View {
     @State private var fieldName = ""
     @State private var error: String?
     /// `openTemplate` shows this card right away, when the editor belongs to a note.
-    init(model: StudyModel, type: NamedID, openTemplate: Int? = nil) {
-        self.model = model; self.type = type
+    init(model: StudyModel, type: NamedID, openTemplate: Int? = nil, note: NoteDocument? = nil) {
+        self.model = model; self.type = type; self.note = note
         _path = State(initialValue: openTemplate.map { [.card($0)] } ?? [])
     }
     private var fields: [[String: Any]] { schema["fields"] as? [[String: Any]] ?? [] }
@@ -302,7 +303,7 @@ struct NoteTypeEditorView: View {
     private var canSave: Bool { loaded && !busy && !fields.isEmpty && !templates.isEmpty }
     private func templateEditor(_ index: Int) -> some View {
         NoteTemplateEditor(model: model, schema: Binding(get: { schema }, set: { schema = $0; dirty = true }), ordinal: index, noteTypeKindIsCloze: cloze, canSave: canSave, actions: NoteTemplateActions(
-            editStyling: { editingStyling = true; path.removeAll() }, addCard: cloze ? nil : { prepareTemplate(copying: index) }, removeCard: { requestTemplateRemoval(index) }), save: save)
+            editStyling: { editingStyling = true; path.removeAll() }, addCard: cloze ? nil : { prepareTemplate(copying: index) }, removeCard: { requestTemplateRemoval(index) }), note: note, save: save)
             .onAppear { cardPageShown = true }.onDisappear { cardPageShown = false }
     }
     /// A new card type copies an existing one, and says how many cards it makes first.

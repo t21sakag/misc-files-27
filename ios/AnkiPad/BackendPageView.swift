@@ -38,6 +38,8 @@ struct BackendPageView: View {
     @State private var showDiscard = false
     @State private var saveRequest: (() -> Void)?
     @State private var pdfRequest: (() throws -> URL)?
+    @State private var runScript: ((String) -> Void)?
+    @State private var choosingDeck = false
     @State private var exportedPDF: URL?
     @State private var importing = false
     @State private var stopping = false
@@ -46,7 +48,7 @@ struct BackendPageView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let url { BackendWebView(url: url, model: model, noteIDs: request.noteIDs, close: finish, sharedReceipt: request.sharedReceipt, ready: { closeRequest = $0 }, saveReady: { saveRequest = $0 }, pdfReady: { pdfRequest = $0 }, importing: { importing = $0; if !$0 { stopping = false } }, inspection: themeInspection, themeObserved: { themeReport = $0 }) }
+                if let url { BackendWebView(url: url, model: model, noteIDs: request.noteIDs, close: finish, sharedReceipt: request.sharedReceipt, ready: { closeRequest = $0 }, saveReady: { saveRequest = $0 }, pdfReady: { pdfRequest = $0 }, scriptReady: { runScript = $0 }, importing: { importing = $0; if !$0 { stopping = false } }, inspection: themeInspection, themeObserved: { themeReport = $0 }) }
                 else if let error { ContentUnavailableView(AppText.localized("画面を開けませんでした"), systemImage: "exclamationmark.triangle", description: Text(error)) }
                 else { ProgressView() }
             }
@@ -61,9 +63,18 @@ struct BackendPageView: View {
                 }
                 #endif
             }
+            .sheet(isPresented: $choosingDeck) {
+                DeckSelectionView(model: model, currentID: nil) { id in
+                    if let name = model.decks.first(where: { $0.id == id })?.fullName { showStatistics(of: name) }
+                }
+            }
             .sheet(isPresented: Binding(get: { exportedPDF != nil }, set: { if !$0 { exportedPDF = nil } })) { if let exportedPDF { ShareSheet(url: exportedPDF) } }
             .toolbar {
                 if request.path == "graphs" {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(AppText.localized("デッキを選ぶ"), systemImage: "rectangle.stack") { choosingDeck = true }
+                            .disabled(runScript == nil).accessibilityIdentifier("statistics-deck")
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button(AppText.localized("PDFで書き出す"), systemImage: "square.and.arrow.up") {
                             do { exportedPDF = try pdfRequest?() } catch { model.error = error.localizedDescription }
@@ -102,6 +113,16 @@ struct BackendPageView: View {
             }
         }
     }
+    /// Fills in the page's own search field, as upstream.
+    private func showStatistics(of deck: String) {
+        Task {
+            do {
+                let search = try await model.engine.call("SearchService.BuildSearchString", ["deck": deck])["val"] as? String ?? ""
+                let argument = String(decoding: try JSONEncoder().encode(search), as: UTF8.self)
+                runScript?("(()=>{const box=document.getElementById('statisticsSearchText');box.value=\(argument);box.dispatchEvent(new Event('input',{bubbles:true}));box.dispatchEvent(new Event('change'));})();")
+            } catch { model.error = error.localizedDescription }
+        }
+    }
     private func finish() {
         if let onClose { onClose() } else { dismiss() }
         model.refreshAfterEditing(returningTo: request.previousDeck)
@@ -120,6 +141,7 @@ struct BackendWebView: UIViewRepresentable {
     let ready: (@escaping () -> Void) -> Void
     let saveReady: (@escaping () -> Void) -> Void
     var pdfReady: (@escaping () throws -> URL) -> Void = { _ in }
+    var scriptReady: (@escaping (String) -> Void) -> Void = { _ in }
     var importing: (Bool) -> Void = { _ in }
     var inspection = 0
     var themeObserved: ((String) -> Void)? = nil
@@ -143,6 +165,7 @@ struct BackendWebView: UIViewRepresentable {
                     if let error { context.coordinator.model.error = error.localizedDescription }
                 }
             }
+            scriptReady { [weak view] script in view?.evaluateJavaScript(script, completionHandler: nil) }
             pdfReady { [weak view] in
                 guard let view else { throw EngineError(message: AppText.localized("PDFを作成できませんでした。")) }
                 let formatter = DateFormatter()

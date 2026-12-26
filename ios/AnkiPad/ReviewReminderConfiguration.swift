@@ -13,12 +13,14 @@ struct ReviewReminderConfiguration: Codable, Identifiable, Equatable {
     var weekdays = [1, 2, 3, 4, 5, 6, 7]
     var sound = true
     var requestIDs: [String] = []
+    /// When each reservation for a single day is shown. It leaves the system's list then.
+    var requestDates: [String: Date]?
     var minimumDue = 0
     var deckID: String?
     var onlyIfNoReviews = false
     var conditional: Bool { minimumDue > 0 || deckID != nil || onlyIfNoReviews }
     init() {}
-    private enum CodingKeys: String, CodingKey { case id, enabled, hour, minute, weekdays, sound, requestIDs, minimumDue, deckID, onlyIfNoReviews }
+    private enum CodingKeys: String, CodingKey { case id, enabled, hour, minute, weekdays, sound, requestIDs, requestDates, minimumDue, deckID, onlyIfNoReviews }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? "default"
@@ -28,10 +30,13 @@ struct ReviewReminderConfiguration: Codable, Identifiable, Equatable {
         weekdays = try c.decode([Int].self, forKey: .weekdays)
         sound = try c.decode(Bool.self, forKey: .sound)
         requestIDs = try c.decode([String].self, forKey: .requestIDs)
+        requestDates = try c.decodeIfPresent([String: Date].self, forKey: .requestDates)
         minimumDue = try c.decodeIfPresent(Int.self, forKey: .minimumDue) ?? 0
         deckID = try c.decodeIfPresent(String.self, forKey: .deckID)
         onlyIfNoReviews = try c.decodeIfPresent(Bool.self, forKey: .onlyIfNoReviews) ?? false
     }
+    /// The reservations the system should still hold.
+    func outstandingRequests(at now: Date) -> [String] { requestIDs.filter { (requestDates?[$0] ?? .distantFuture) > now } }
     /// Same defaults as upstream: on, and quiet when nothing is due.
     static func new(deckID: String?) -> Self {
         var value = Self()

@@ -74,6 +74,11 @@ struct CustomStudyView: View {
                     let defaults = try await model.engine.call("SchedulerService.CustomStudyDefaults", ["deckId": request.deck.id])
                     func count(_ keys: String...) -> Int { keys.reduce(0) { $0 + (defaults[$1] as? Int ?? 0) } }
                     deckTags = (defaults["tags"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+                    // The collection remembers the tags chosen last for this deck.
+                    func remembered(_ key: String) -> String {
+                        (defaults["tags"] as? [[String: Any]] ?? []).filter { $0[key] as? Bool == true }.compactMap { $0["name"] as? String }.joined(separator: " ")
+                    }
+                    include = remembered("include"); exclude = remembered("exclude")
                     initialLimits = ["newLimitDelta": count("extendNew"), "reviewLimitDelta": count("extendReview")]
                     availableLimits = ["newLimitDelta": count("availableNew", "availableNewInChildren"), "reviewLimitDelta": count("availableReview", "availableReviewInChildren")]
                     available = AppText.localized("利用できる新規: \(availableLimits["newLimitDelta"] ?? 0)枚、復習: \(availableLimits["reviewLimitDelta"] ?? 0)枚")

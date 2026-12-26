@@ -163,6 +163,20 @@ expected['native-typography'] = {
     'CardAppearanceFlowTests/testImageOnlyZoomAndVerticalCenterSurviveRelaunch',
     'TypingFocusFlowTests/testTypedAnswerAutoFocusCanBeDisabledAndManualInputStillWorks',
 }
+expected['native-remaining-gaps'] = {
+    'WhiteboardFlowTests/testSeveralFingersScrollTheCardAndRunWhiteboardActions',
+    'WhiteboardFlowTests/testOneDragOfTheEraserIsUndoneAndRedoneAtOnce',
+    'StudyEntryFlowTests/testBrowserOpensAtTheStudiedCardAndUndoWaitsForAnAnswer',
+    'StudyEntryFlowTests/testStatisticsShowTheChosenDeck',
+    'StudyEntryFlowTests/testCheckKeyAsksBeforeCheckingTheDatabase',
+    'StudyEntryFlowTests/testOcclusionStartsFromTheNoteEditorAndTemplatesShowTheOpenedNote',
+    'ReviewerFlowTests/testWhiteboardUndoesStrokesAndKeepsPerDeckVisibility',
+    'CardGestureFlowTests/testDoubleTapAndTwoFingerTapRunTheirActions',
+    'ParityDetailFlowTests/testStudyActionMovesFromMenuToTopBar',
+    'KeyboardShortcutFlowTests/testDeckListAndBrowserKeys',
+    'ReviewerFlowTests/testImportedDeckCanBeReviewedAndUndone',
+    'ControlFlowTests/testCustomToolbarAndTouchAssignmentPersistAndPerformNativeActions',
+}
 expected['native-card-notices'] = {
     'CollectionRecoveryFlowTests/testBackupIsSuggestedOnceAndLeadsToTheExport',
     'ControlFlowTests/testCustomToolbarAndTouchAssignmentPersistAndPerformNativeActions',

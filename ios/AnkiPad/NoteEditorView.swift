@@ -21,6 +21,7 @@ struct NoteEditorView: View {
     private let engine: Engine
     private let profileID: String
     @State private var choosingDeck = false
+    @State private var addingOcclusion = false
     @State private var choosingTags = false
     @Environment(\.dismiss) private var dismiss
     @State private var document: NoteDocument?
@@ -257,8 +258,9 @@ struct NoteEditorView: View {
                                 .accessibilityIdentifier("note-type")
                                 .onChange(of: typeID) { _, next in load(type: next) }
                             if isOcclusion {
-                                Text(AppText.localized("画像穴埋めのノートは、デッキ一覧の「画像穴埋めを追加」で画像を選んで作ります。"))
+                                Text(AppText.localized("画像穴埋めのノートは、先に画像を選んで作ります。"))
                                     .font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("note-occlusion-hint")
+                                Button(AppText.localized("画像を選ぶ"), systemImage: "photo") { addingOcclusion = true }.accessibilityIdentifier("note-occlusion-add")
                             }
                         } else {
                             LabeledContent(AppText.localized("ノートタイプ"), value: types.first(where: { $0.id == current.typeID })?.name ?? "")
@@ -449,9 +451,10 @@ struct NoteEditorView: View {
                     dirty = true
                 }
             }
+            .sheet(isPresented: $addingOcclusion) { ImageOcclusionEntryView(model: model, deckID: document?.deckID) }
             .sheet(item: $changingType, onDismiss: reloadNote) { BackendPageView(model: model, request: $0) }
             .sheet(item: $editingCards, onDismiss: reloadAfterEditingCards) { type in
-                NoteTypeEditorView(model: model, type: type, openTemplate: max(0, editedOrdinal)).presentationSizing(.page)
+                NoteTypeEditorView(model: model, type: type, openTemplate: max(0, editedOrdinal), note: request.isNew ? nil : document).presentationSizing(.page)
             }
             .sheet(isPresented: $choosingType) {
                 NavigationStack {
@@ -483,8 +486,11 @@ struct NoteEditorView: View {
                         guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw EngineError(message: AppText.localized("画像を読み込めませんでした。")) }
                         // Keep the original file unless it is edited. Formats other
                         // devices cannot show are converted; animations are not edited.
-                        let ext = item.supportedContentTypes.compactMap(\.preferredFilenameExtension).first { ["jpg", "jpeg", "png", "gif", "webp"].contains($0.lowercased()) }
-                        if let ext, let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 1 {
+                        // The library lists several formats for one photo, so the data itself says what it is.
+                        let source = CGImageSourceCreateWithData(data as CFData, nil)
+                        let actual = source.flatMap(CGImageSourceGetType).flatMap { UTType($0 as String)?.preferredFilenameExtension }
+                        let ext = actual.flatMap { ["jpg", "jpeg", "png", "gif", "webp"].contains($0.lowercased()) ? $0 : nil }
+                        if let ext, let source, CGImageSourceGetCount(source) > 1 {
                             try await insertImageData(data, extension: ext, field: field)
                         } else {
                             pendingImage = NoteImageEditRequest(image: image, field: field, originalData: ext == nil ? nil : data, originalExtension: ext)

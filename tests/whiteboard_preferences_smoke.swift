@@ -33,6 +33,15 @@ struct WhiteboardPreferencesSmoke {
         precondition(fromLegacy.clampedStrokeWidth == 3)
         precondition(fromLegacy.brushes(dark: false).isEmpty && fromLegacy.brushes(dark: true).isEmpty)
 
+        // The eraser keeps its kind, and a width for each kind.
+        var eraser = WhiteboardEraser.load(nil)
+        precondition(eraser.kind == .strokes && eraser.width == nil)
+        eraser.remember(.ink, width: 24)
+        eraser.remember(.fixedInk, width: 40)
+        eraser.remember(.ink, width: .nan)
+        let restoredEraser = WhiteboardEraser.load(eraser.encoded())
+        precondition(restoredEraser == eraser && restoredEraser.kind == .ink && restoredEraser.width == 24)
+
         // Per-deck brush persistence and selection (XML078 / XML108)
         value.addBrush(colorRGBA: 0x112233FF, width: 12, dark: false)
         value.addBrush(colorRGBA: 0x445566FF, width: 6, dark: false)

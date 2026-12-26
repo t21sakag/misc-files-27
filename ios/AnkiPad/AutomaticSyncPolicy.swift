@@ -23,7 +23,10 @@ struct LocalSyncState {
     let neverSynced: Bool
     let hasChanges: Bool
     let modification: String
+    /// The next sync must replace one side with the other.
+    var schemaChanged = false
     func applyingCleanStamp(_ stamp: String?) -> LocalSyncState {
-        LocalSyncState(neverSynced: neverSynced, hasChanges: hasChanges && modification != stamp, modification: modification)
+        LocalSyncState(neverSynced: neverSynced, hasChanges: hasChanges && modification != stamp, modification: modification,
+                       schemaChanged: schemaChanged && modification != stamp)
     }
 }

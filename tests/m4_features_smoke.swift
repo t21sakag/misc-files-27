@@ -95,6 +95,21 @@ enum AppText {
         precondition(ExternalAPIPreferences.isEnabled(defaults) == true)
         ExternalAPIPreferences.setEnabled(false, defaults: defaults)
         precondition(ExternalAPIPreferences.isEnabled(defaults) == false)
+
+        // Existing profiles keep the value they shared; a profile added later starts without it.
+        defaults.set(true, forKey: "allowCardExternalLaunch")
+        ProfileScope.separate(profileIDs: ["default", "second"], defaults: defaults)
+        precondition(defaults.bool(forKey: ProfileScope.key("allowCardExternalLaunch", profileID: "second")))
+        precondition(defaults.object(forKey: ProfileScope.key("allowCardExternalLaunch", profileID: "third")) == nil)
+        defaults.set(false, forKey: "allowCardExternalLaunch")
+        ProfileScope.separate(profileIDs: ["default", "second", "third"], defaults: defaults)
+        precondition(defaults.object(forKey: ProfileScope.key("allowCardExternalLaunch", profileID: "third")) == nil)
+        ProfileScope.profileID = "second"
+        precondition(ExternalAPIPreferences.isEnabled(defaults) == false)
+        ExternalAPIPreferences.setEnabled(true, defaults: defaults)
+        precondition(ExternalAPIPreferences.isEnabled(defaults))
+        ProfileScope.profileID = "default"
+        precondition(ExternalAPIPreferences.isEnabled(defaults) == false)
         ExternalAPIPreferences.setEnabled(true, defaults: defaults)
         precondition(ExternalAPIPreferences.isEnabled(defaults) == true)
 

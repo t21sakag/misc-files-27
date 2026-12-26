@@ -63,7 +63,13 @@ extension StudyModel {
     }
 
     func openWidgetRoute(_ route: WidgetRoute) async throws {
-        guard profilesReady, !busy, !widgetNavigationActive else { return }
+        // The tap was accepted already. An operation which has just started delays it, but must not lose it.
+        let deadline = ContinuousClock.now + .seconds(15)
+        while busy {
+            guard ContinuousClock.now < deadline else { throw EngineError(message: AppText.localized("ほかの処理が終わってから、もう一度実行してください。")) }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        guard profilesReady, !widgetNavigationActive else { return }
         guard profileRegistry.profiles.contains(where: { $0.id == route.profileID }) else {
             throw ProfileRegistryError(message: AppText.localized("ウィジェットのプロファイルが見つかりません。ウィジェットを設定し直してください。"))
         }

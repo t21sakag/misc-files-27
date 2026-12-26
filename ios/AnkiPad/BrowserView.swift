@@ -51,6 +51,7 @@ struct BrowserView: View {
     @State private var tagText = ""
     @State private var duePrompt = false
     @State private var days = ""
+    @State private var dueInterval: Int?
     @State private var movePrompt = false
     @State private var browserOptions = false
     @State private var searchFilters = false
@@ -75,6 +76,8 @@ struct BrowserView: View {
     @State private var submittedQuery: String?
     @State private var revision = 0
     @State private var choosingOrder = false
+    @State private var startingCard: String?
+    @State private var scrollingTo: String?
     @FocusState private var searchFocused: Bool
     init(model: StudyModel, initialSearch: String? = nil) {
         self.model = model
@@ -84,6 +87,7 @@ struct BrowserView: View {
         _openingProfileID = State(initialValue: model.currentProfile.id)
         _positionPreferenceKey = State(initialValue: model.profilePreferenceKey("lastBrowserSearch"))
         _query = State(initialValue: initialSearch ?? model.browserSearch)
+        _startingCard = State(initialValue: deckID == nil ? nil : model.browserCardID)
     }
     private struct SearchTaskIdentity: Hashable {
         let loaded: Bool
@@ -127,6 +131,15 @@ struct BrowserView: View {
             .task(id: searchTaskIdentity) { await search() }
     }
     private var list: some View {
+        ScrollViewReader { scroll in
+            cardList.onChange(of: scrollingTo) { _, row in
+                guard let row else { return }
+                scrollingTo = nil
+                Task { scroll.scrollTo(row, anchor: .center) }
+            }
+        }
+    }
+    private var cardList: some View {
         List(selection: Binding(get: { selected }, set: { next in
             traceSelection("binding.set", incoming: next.count)
             updateSelection(next)
@@ -239,7 +252,7 @@ struct BrowserView: View {
     }
     @ViewBuilder private var sortOptions: some View {
         ForEach(columns.filter { config.notesMode ? $0.sortsNotes : $0.sortsCards }) { column in
-            Button { noSorting = false; config.sortColumn = column.id; saveConfig() } label: {
+            Button { noSorting = false; config.sortColumn = column.id; saveOrder() } label: {
                 if !noSorting && config.sortColumn == column.id { Label(columnLabel(column.id), systemImage: "checkmark") } else { Text(columnLabel(column.id)) }
             }
         }
@@ -247,7 +260,7 @@ struct BrowserView: View {
             if noSorting { Label(AppText.localized("並べ替えなし"), systemImage: "checkmark") } else { Text(AppText.localized("並べ替えなし")) }
         }
         // Choosing a direction sorts again, as upstream does.
-        Toggle(AppText.localized("逆順"), isOn: Binding(get: { config.backwards }, set: { config.backwards = $0; noSorting = false; saveConfig() }))
+        Toggle(AppText.localized("逆順"), isOn: Binding(get: { config.backwards }, set: { config.backwards = $0; noSorting = false; saveOrder() }))
         let fixed = columns.filter { !(config.notesMode ? $0.sortsNotes : $0.sortsCards) }
         if !fixed.isEmpty {
             Section(config.notesMode ? AppText.localized("ノート表示では並べ替えできない列") : AppText.localized("カード表示では並べ替えできない列")) {
@@ -276,7 +289,7 @@ struct BrowserView: View {
                 Button(AppText.localized("すべて")) { updateFilter(\.cardStates, values: []) }
                 Button(AppText.localized("新規")) { updateFilter(\.cardStates, values: [.new]) }; Button(AppText.localized("学習中")) { updateFilter(\.cardStates, values: [.learning]) }
                 Button(AppText.localized("復習")) { updateFilter(\.cardStates, values: [.review]) }; Button(AppText.localized("期日到来")) { updateFilter(\.cardStates, values: [.due]) }
-                Button(AppText.localized("保留")) { updateFilter(\.cardStates, values: [.suspended]) }; Button(AppText.localized("今日非表示")) { updateFilter(\.cardStates, values: [.buried]) }
+                Button(AppText.localized("保留")) { submitSearch("is:suspended") }; Button(AppText.localized("今日非表示")) { updateFilter(\.cardStates, values: [.buried]) }
                 Button(AppText.localized("マーク付き")) { submitSearch("tag:marked") }
             }
             Button(AppText.localized("デッキで絞り込む")) { choosingDeckFilter = true }.accessibilityIdentifier("browser-filter-deck")
@@ -329,7 +342,7 @@ struct BrowserView: View {
                     editSelectedTags()
                 }.accessibilityIdentifier("browser-edit-tags")
                 Button(AppText.localized("タグを追加・削除")) { tagPrompt = true }
-                Button(AppText.localized("期日を変更")) { days = ""; duePrompt = true }
+                Button(AppText.localized("期日を変更"), action: openDueDate)
                 Button(AppText.localized("新規カードの順番を変更")) { openReposition() }.accessibilityIdentifier("browser-reposition")
                 Button(AppText.localized("新規カードに戻す")) { openForgetCards() }.accessibilityIdentifier("browser-forget-open")
                 Button(AppText.localized("ノートを削除"), role: .destructive) { deleteConfirm = true }
@@ -513,7 +526,10 @@ struct BrowserView: View {
                 TextField(AppText.localized("今日からの日数（例: 3、3-7）"), text: $days)
                 Button(AppText.localized("変更")) { if let days = DueDateInput.normalized(days) { performCards { try await model.engine.setDue($0, days: days) } } }.disabled(DueDateInput.normalized(days) == nil)
                 Button(AppText.localized("キャンセル"), role: .cancel) {}
-            } message: { Text(AppText.localized("範囲を指定すると、その範囲にカードを割り振ります。末尾に ! を付けると間隔も日数に合わせて変更します。")) }
+            } message: {
+                let help = AppText.localized("範囲を指定すると、その範囲にカードを割り振ります。末尾に ! を付けると間隔も日数に合わせて変更します。")
+                Text(dueInterval.map { AppText.localized("現在の間隔: \($0)日") + "\n" + help } ?? help)
+            }
             .alert(AppText.localized("検索を保存"), isPresented: $saveSearchPrompt) {
                 TextField(AppText.localized("名前"), text: $searchName)
                 Button(AppText.localized("保存")) {
@@ -553,7 +569,7 @@ struct BrowserView: View {
                 // As upstream, the default search applies inside the last deck. A search handed in from elsewhere does not.
                 restoreLastDeck()
             }
-            model.browserDeckID = nil
+            model.browserDeckID = nil; model.browserCardID = nil
             guard model.currentProfile.id == openingProfileID else {
                 throw EngineError(message: AppText.localized("プロファイルが変わりました。検索画面を開き直してください。"))
             }
@@ -650,12 +666,19 @@ struct BrowserView: View {
             try Task.checkCancellation()
             let result = try await engine.searchBrowserIDs(resolved, config: snapshot, sorted: !unsorted)
             try Task.checkCancellation()
-            let cards = try await engine.browserRows(Array(result.prefix(100)), config: snapshot, showMediaFilenames: filenames)
+            var starting: Int?
+            if let card = startingCard {
+                let row = snapshot.notesMode ? try await engine.noteIDsForCards([card]).first : card
+                // Rows are drawn one after another, so a card far down is not worth the wait.
+                starting = row.flatMap { result.firstIndex(of: $0) }.flatMap { $0 < 2000 ? $0 : nil }
+            }
+            let cards = try await engine.browserRows(Array(result.prefix(max(100, (starting ?? 0) + 20))), config: snapshot, showMediaFilenames: filenames)
             let undo = try await engine.browserUndoStatus()
             try Task.checkCancellation()
             guard model.currentProfile.id == profileID, searchTaskIdentity == identity else { return }
             ids = result; rows = cards; updateSelection(selected.intersection(Set(ids))); completedQuery = resolved
             undoStatus = undo; searchError = nil; failedQuery = nil
+            startingCard = nil; scrollingTo = starting.map { result[$0] }
         } catch is CancellationError {} catch {
             guard !Task.isCancelled, searchTaskIdentity == identity else { return }
             searchError = error.localizedDescription; failedQuery = request.query
@@ -671,6 +694,10 @@ struct BrowserView: View {
     private func quoted(_ value: String) -> String { "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
     private func saveConfig() {
         model.setBrowserColumns(config.columns, notesMode: config.notesMode)
+        saveOrder()
+    }
+    /// Sorting alone leaves the columns to follow the collection until they are chosen here.
+    private func saveOrder() {
         mutateOpening { try await model.engine.saveBrowserConfiguration(config); revision += 1 }
     }
     private func traceSelection(_ phase: String, incoming: Int = -1) {
@@ -764,7 +791,7 @@ struct BrowserView: View {
             KeyboardAction("e", [.control, .shift], AppText.localized("書き出す"), perform: exportSelected),
             KeyboardAction("d", .control, AppText.localized("デッキを移動")) { movePrompt = true },
             KeyboardAction("k", .control, AppText.localized("マークを切り替え")) { performNotes { try await model.engine.toggleMarked($0) } },
-            KeyboardAction("r", [.control, .option], AppText.localized("期日を変更")) { days = ""; duePrompt = true },
+            KeyboardAction("r", [.control, .option], AppText.localized("期日を変更"), perform: openDueDate),
             KeyboardAction("f", [.control, .option], AppText.localized("検索と置換"), perform: replaceInSelected),
             KeyboardAction("n", [.control, .option], AppText.localized("新規カードに戻す"), perform: openForgetCards),
             KeyboardAction("s", [.control, .shift], AppText.localized("新規カードの順番を変更"), perform: openReposition),
@@ -829,6 +856,15 @@ struct BrowserView: View {
             repositioning = request
         }
     }
+    /// As upstream, a single card's current interval is shown for guidance. The change works without it.
+    private func openDueDate() {
+        mutateOpening {
+            let cards = try await chosenCards()
+            let card = cards.count == 1 ? try? await model.engine.call("CardsService.GetCard", ["cid": cards[0]]) : nil
+            dueInterval = (card?["interval"] as? Int).flatMap { $0 > 0 ? $0 : nil }
+            days = ""; duePrompt = true
+        }
+    }
     private func openForgetCards() {
         let profileID = model.currentProfile.id, engine = model.engine
         let ordered = ids.filter { selected.contains($0) }, notesMode = config.notesMode
@@ -866,6 +902,13 @@ struct BrowserView: View {
 
 enum BrowserPendingLeave { case open(EditorRequest), close }
 
+extension StudyModel {
+    /// As upstream, the deck being studied becomes the filter and the list starts at the current card.
+    func browseStudiedDeck() {
+        browserSearch = ""; browserDeckID = selected?.id; browserCardID = card?.id
+        showingBrowser = true
+    }
+}
 extension StudyModel {
     private func browserColumnsKey(_ notesMode: Bool) -> String { profilePreferenceKey(notesMode ? "browserNoteColumns" : "browserCardColumns") }
     func setBrowserColumns(_ columns: [String], notesMode: Bool) { UserDefaults.standard.set(columns, forKey: browserColumnsKey(notesMode)) }

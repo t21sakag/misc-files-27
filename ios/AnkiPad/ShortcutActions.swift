@@ -17,7 +17,8 @@ extension StudyModel {
             try await Task.sleep(for: .milliseconds(100))
         }
         busy = true
-        defer { busy = false }
+        // The added or answered cards can change what the reminders say.
+        defer { busy = false; scheduleConditionalReminderRefresh() }
         do { return try await operation(engine, currentProfileID) }
         catch { throw ShortcutFailure(message: error.localizedDescription) }
     }
@@ -64,13 +65,22 @@ struct CollectionNoteTypeEntity: AppEntity {
     static var typeDisplayRepresentation = TypeDisplayRepresentation(name: LocalizedStringResource("Note type", table: "ShortcutActions"))
     static var defaultQuery = CollectionNoteTypeQuery()
     let id: String
-    let name: String
+    @Property(title: LocalizedStringResource("Name", table: "ShortcutActions")) var name: String
+    @Property(title: LocalizedStringResource("Field names", table: "ShortcutActions")) var fieldNames: [String]
+    @Property(title: LocalizedStringResource("Card names", table: "ShortcutActions")) var cardNames: [String]
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+    init(_ type: NamedID, engine: Engine, profileID: String) async throws {
+        id = WidgetDeckReference(profileID: profileID, deckID: type.id).identifier
+        let parts = try await engine.shortcutNoteTypeParts(type.id)
+        name = type.name; fieldNames = parts.fields; cardNames = parts.cards
+    }
 }
 struct CollectionNoteTypeQuery: EntityQuery {
     @MainActor func all() async throws -> [CollectionNoteTypeEntity] {
         try await StudyModel.shared.performShortcut { engine, profile in
-            try await engine.noteTypes().map { CollectionNoteTypeEntity(id: WidgetDeckReference(profileID: profile, deckID: $0.id).identifier, name: $0.name) }
+            var types: [CollectionNoteTypeEntity] = []
+            for type in try await engine.noteTypes() { types.append(try await CollectionNoteTypeEntity(type, engine: engine, profileID: profile)) }
+            return types
         }
     }
     func entities(for identifiers: [String]) async throws -> [CollectionNoteTypeEntity] { try await all().filter { identifiers.contains($0.id) } }
@@ -166,9 +176,33 @@ struct CreateNoteTypeAction: AppIntent {
         let (wanted, names, questions, answers, styling) = (name, fields, fronts ?? [], backs ?? [], css)
         let created = try await StudyModel.shared.performShortcut { engine, profile in
             let type = try await engine.createShortcutNoteType(name: wanted, fields: names, fronts: questions, backs: answers, css: styling)
-            return CollectionNoteTypeEntity(id: WidgetDeckReference(profileID: profile, deckID: type.id).identifier, name: type.name)
+            return try await CollectionNoteTypeEntity(type, engine: engine, profileID: profile)
         }
         return .result(value: created)
+    }
+}
+
+struct UpdateNoteTypeAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Update note type", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Changes the name, the styling, or the templates of one card of a note type. What is left out stays as it is.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Note type", table: "ShortcutActions")) var noteType: CollectionNoteTypeEntity
+    @Parameter(title: LocalizedStringResource("New name", table: "ShortcutActions")) var name: String?
+    @Parameter(title: LocalizedStringResource("Styling (CSS)", table: "ShortcutActions")) var css: String?
+    @Parameter(title: LocalizedStringResource("Card number", table: "ShortcutActions"), default: 1, inclusiveRange: (1, 100)) var card: Int
+    @Parameter(title: LocalizedStringResource("Front template", table: "ShortcutActions")) var front: String?
+    @Parameter(title: LocalizedStringResource("Back template", table: "ShortcutActions")) var back: String?
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<CollectionNoteTypeEntity> {
+        let model = StudyModel.shared
+        let (reference, wanted, styling, number, question, answer) = (noteType.id, name, css, card, front, back)
+        let updated = try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile) else { throw EngineError(message: AppText.localized("ノートタイプがありません。")) }
+            let type = try await engine.updateShortcutNoteType(id, name: wanted, css: styling, card: number, front: question, back: answer)
+            if model.card != nil { try? await model.reloadAfterEditing() }
+            return try await CollectionNoteTypeEntity(type, engine: engine, profileID: profile)
+        }
+        return .result(value: updated)
     }
 }
 
@@ -295,5 +329,130 @@ struct AddMediaAction: AppIntent {
         let (name, data) = (file.filename, file.data)
         let stored = try await StudyModel.shared.performShortcut { engine, _ in try await engine.addShortcutMedia(name: name, data: data) }
         return .result(value: stored)
+    }
+}
+
+struct DeleteNoteAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Delete note", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Deletes a note and all its cards. Opening the app and choosing Undo brings it back.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Note", table: "ShortcutActions")) var note: CollectionNoteEntity
+    @Parameter(title: LocalizedStringResource("Ask before deleting", table: "ShortcutActions"), default: true) var asks: Bool
+    @MainActor func perform() async throws -> some IntentResult {
+        let model = StudyModel.shared
+        let reference = note.id
+        if asks { try await requestConfirmation(dialog: IntentDialog(LocalizedStringResource("Delete this note and all its cards?", table: "ShortcutActions"))) }
+        try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile) else { throw EngineError(message: AppText.localized("ノートがありません。")) }
+            try await engine.removeShortcutNote(id)
+            try? await model.reloadAfterEditing()
+        }
+        return .result()
+    }
+}
+
+struct MoveCardAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Move card", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Moves a card to another deck.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Card", table: "ShortcutActions")) var card: CollectionCardEntity
+    @Parameter(title: LocalizedStringResource("Deck", table: "ShortcutActions")) var deck: CollectionDeckEntity
+    @MainActor func perform() async throws -> some IntentResult {
+        let model = StudyModel.shared
+        let (reference, target) = (card.id, deck.id)
+        try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile), let deck = try StudyModel.shortcutNumber(target, profileID: profile) else {
+                throw EngineError(message: AppText.localized("カードがありません。"))
+            }
+            try await engine.moveShortcutCard(id, deckID: deck)
+            try? await model.reloadAfterEditing()
+        }
+        return .result()
+    }
+}
+
+struct SelectDeckAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Select deck", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Makes a deck the current one without opening it.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Deck", table: "ShortcutActions")) var deck: CollectionDeckEntity
+    @MainActor func perform() async throws -> some IntentResult {
+        let model = StudyModel.shared
+        let reference = deck.id
+        try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile) else { throw EngineError(message: AppText.localized("デッキが見つかりません。")) }
+            // The study screen takes its next card from the current deck.
+            guard model.selected == nil else { throw EngineError(message: AppText.localized("学習を終えてから、もう一度実行してください。")) }
+            _ = try await engine.call("DecksService.GetDeck", ["did": id])
+            try await engine.select(id)
+            model.decks = try await engine.decks()
+        }
+        return .result()
+    }
+}
+
+struct AddNoteTypeFieldAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Add field to note type", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Adds a field at the end. Refused when it would force the next sync to replace one side.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Note type", table: "ShortcutActions")) var noteType: CollectionNoteTypeEntity
+    @Parameter(title: LocalizedStringResource("Name", table: "ShortcutActions")) var name: String
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<CollectionNoteTypeEntity> {
+        let model = StudyModel.shared
+        let (reference, wanted) = (noteType.id, name)
+        let changed = try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile) else { throw EngineError(message: AppText.localized("ノートタイプがありません。")) }
+            let type = try await engine.addShortcutField(id, name: wanted)
+            try? await model.reloadAfterEditing()
+            return try await CollectionNoteTypeEntity(type, engine: engine, profileID: profile)
+        }
+        return .result(value: changed)
+    }
+}
+
+struct AddNoteTypeCardAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Add card to note type", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Adds a card template at the end. Refused when it would force the next sync to replace one side.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Note type", table: "ShortcutActions")) var noteType: CollectionNoteTypeEntity
+    @Parameter(title: LocalizedStringResource("Name", table: "ShortcutActions")) var name: String
+    @Parameter(title: LocalizedStringResource("Front template", table: "ShortcutActions")) var front: String
+    @Parameter(title: LocalizedStringResource("Back template", table: "ShortcutActions")) var back: String
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<CollectionNoteTypeEntity> {
+        let model = StudyModel.shared
+        let (reference, wanted, question, answer) = (noteType.id, name, front, back)
+        let changed = try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile) else { throw EngineError(message: AppText.localized("ノートタイプがありません。")) }
+            let type = try await engine.addShortcutTemplate(id, name: wanted, front: question, back: answer)
+            try? await model.reloadAfterEditing()
+            return try await CollectionNoteTypeEntity(type, engine: engine, profileID: profile)
+        }
+        return .result(value: changed)
+    }
+}
+
+struct RemoveEmptyCardsAction: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("Remove empty cards", table: "ShortcutActions")
+    static var description: IntentDescription? = IntentDescription(LocalizedStringResource("Removes the cards of a note type which have no question any more, and returns their number.", table: "ShortcutActions"))
+    static var openAppWhenRun = false
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: LocalizedStringResource("Note type", table: "ShortcutActions")) var noteType: CollectionNoteTypeEntity
+    @Parameter(title: LocalizedStringResource("Ask before deleting", table: "ShortcutActions"), default: true) var asks: Bool
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<Int> {
+        let model = StudyModel.shared
+        let reference = noteType.id
+        if asks { try await requestConfirmation(dialog: IntentDialog(LocalizedStringResource("Remove the empty cards of this note type?", table: "ShortcutActions"))) }
+        let count = try await model.performShortcut { engine, profile in
+            guard let id = try StudyModel.shortcutNumber(reference, profileID: profile) else { throw EngineError(message: AppText.localized("ノートタイプがありません。")) }
+            let count = try await engine.removeShortcutEmptyCards(typeID: id)
+            if count > 0 { try? await model.reloadAfterEditing() }
+            return count
+        }
+        return .result(value: count)
     }
 }

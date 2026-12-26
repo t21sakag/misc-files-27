@@ -4,7 +4,7 @@ import WebKit
 
 /// Holds one WebKit request through both app consent and OS microphone consent.
 @MainActor final class CardTemplateAudioCapture {
-    static let preferenceKey = "allowTemplateAudioRecording"
+    static var preferenceKey: String { ProfileScope.key("allowTemplateAudioRecording") }
     var presentedChanged: ((Bool) -> Void)?
     var isRequestPending: Bool { completion != nil }
     #if DEBUG

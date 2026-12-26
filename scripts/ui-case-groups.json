@@ -293,5 +293,15 @@
   ],
   "CardGestureFlowTests": [
     "testDoubleTapAndTwoFingerTapRunTheirActions"
+  ],
+  "WhiteboardFlowTests": [
+    "testSeveralFingersScrollTheCardAndRunWhiteboardActions",
+    "testOneDragOfTheEraserIsUndoneAndRedoneAtOnce"
+  ],
+  "StudyEntryFlowTests": [
+    "testBrowserOpensAtTheStudiedCardAndUndoWaitsForAnAnswer",
+    "testStatisticsShowTheChosenDeck",
+    "testCheckKeyAsksBeforeCheckingTheDatabase",
+    "testOcclusionStartsFromTheNoteEditorAndTemplatesShowTheOpenedNote"
   ]
 }

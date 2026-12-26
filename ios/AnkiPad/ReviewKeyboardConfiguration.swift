@@ -6,14 +6,14 @@ import SwiftUI
 enum ReviewKey: String, CaseIterable, Identifiable {
     case space, enter, one, two, three, four, r, e, a, t, z, shiftZ, w, v, shiftV, shiftS, star
     case control1, control2, control3, control4, control5, control6, control7
-    case controlZ, controlShiftZ, minus, equals, at, exclamation, f5, h, g, shiftA, controlAltI, pageUp, pageDown, b, u, d
+    case controlZ, controlShiftZ, minus, equals, at, exclamation, f5, h, g, shiftA, controlAltI, controlAltN, pageUp, pageDown, b, u, d
     var id: String { rawValue }
     var title: String {
         switch self {
         case .space: "Space"; case .enter: "Return"
         case .one: "1"; case .two: "2"; case .three: "3"; case .four: "4"
         case .shiftZ: "Shift＋Z"; case .shiftV: "Shift＋V"; case .shiftS: "Shift＋S"; case .star: "*"
-        case .controlZ: "Ctrl＋Z"; case .controlShiftZ: "Ctrl＋Shift＋Z"; case .controlAltI: "Ctrl＋Option＋I"; case .shiftA: "Shift＋A"
+        case .controlZ: "Ctrl＋Z"; case .controlShiftZ: "Ctrl＋Shift＋Z"; case .controlAltI: "Ctrl＋Option＋I"; case .controlAltN: "Ctrl＋Option＋N"; case .shiftA: "Shift＋A"
         case .minus: "-"; case .equals: "="; case .at: "@"; case .exclamation: "!"
         case .pageUp: "Page Up"; case .pageDown: "Page Down"
         default: rawValue.hasPrefix("control") ? "Ctrl＋" + String(rawValue.suffix(1)) : rawValue.uppercased()
@@ -35,6 +35,7 @@ enum ReviewKey: String, CaseIterable, Identifiable {
         case .controlZ: KeyboardShortcut("z", modifiers: .control)
         case .controlShiftZ: KeyboardShortcut("z", modifiers: [.control, .shift])
         case .controlAltI: KeyboardShortcut("i", modifiers: [.control, .option])
+        case .controlAltN: KeyboardShortcut("n", modifiers: [.control, .option])
         case .shiftA: KeyboardShortcut("a", modifiers: .shift)
         case .minus: KeyboardShortcut("-", modifiers: [])
         case .equals: KeyboardShortcut("=", modifiers: [])
@@ -57,21 +58,23 @@ enum ReviewKey: String, CaseIterable, Identifiable {
         case .z: .undo; case .shiftZ: .redo; case .w: .whiteboard; case .v: .replayVoice; case .shiftV: .recordVoice; case .shiftS: .saveVoice; case .star: .mark
         case .control1: .flag1; case .control2: .flag2; case .control3: .flag3; case .control4: .flag4
         case .control5: .flag5; case .control6: .flag6; case .control7: .flag7
-        case .controlZ: .undo; case .controlShiftZ: .redo; case .controlAltI: .previousCardInfo
+        case .controlZ: .undo; case .controlShiftZ: .redo; case .controlAltI: .previousCardInfo; case .controlAltN: .resetProgress
         case .minus: .bury; case .equals: .buryNote; case .at: .suspend; case .exclamation: .suspendNote
         case .f5: .replay; case .h: .hint; case .g: .allHints; case .shiftA: .autoAdvance
         case .pageUp: .pageUp; case .pageDown: .pageDown
-        case .b, .u, .d: .none
+        case .b: .browse
+        case .u, .d: .none
         }
     }
 }
 /// Keys without a character of their own.
 enum NamedReviewKey: String, Codable, CaseIterable, Identifiable {
-    case upArrow, downArrow, leftArrow, rightArrow, tab, escape, delete, home, end, pageUp, pageDown
+    case space, enter, upArrow, downArrow, leftArrow, rightArrow, tab, escape, delete, forwardDelete, home, end, pageUp, pageDown
     case f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .space: "Space"; case .enter: "Return"; case .forwardDelete: AppText.localized("前方削除")
         case .upArrow: "↑"; case .downArrow: "↓"; case .leftArrow: "←"; case .rightArrow: "→"
         case .tab: "Tab"; case .escape: "Esc"; case .delete: "Delete"; case .home: "Home"; case .end: "End"
         case .pageUp: "Page Up"; case .pageDown: "Page Down"
@@ -79,11 +82,12 @@ enum NamedReviewKey: String, Codable, CaseIterable, Identifiable {
         }
     }
     /// The other keys move or edit the text of a typed answer.
-    var worksWhileTyping: Bool { functionNumber != nil || [.escape, .pageUp, .pageDown].contains(self) }
+    var worksWhileTyping: Bool { functionNumber != nil || [.enter, .escape, .pageUp, .pageDown].contains(self) }
     var functionNumber: Int? { rawValue.hasPrefix("f") ? Int(rawValue.dropFirst()) : nil }
     #if os(iOS) || ANKIPAD_PARSE_UI
     var equivalent: KeyEquivalent {
         switch self {
+        case .space: .space; case .enter: .return; case .forwardDelete: .deleteForward
         case .upArrow: .upArrow; case .downArrow: .downArrow; case .leftArrow: .leftArrow; case .rightArrow: .rightArrow
         case .tab: .tab; case .escape: .escape; case .delete: .delete; case .home: .home; case .end: .end
         case .pageUp: .pageUp; case .pageDown: .pageDown

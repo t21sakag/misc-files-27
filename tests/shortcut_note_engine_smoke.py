@@ -6,7 +6,7 @@ import json, subprocess, sys, tempfile, time
 with tempfile.TemporaryDirectory() as directory:
     engine = Engine(Path(directory) / 'collection')
     child = subprocess.Popen([sys.argv[2]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    def operate(payload):
+    def operate(payload, sync_state=None):
         child.stdin.write(json.dumps(payload) + '\n'); child.stdin.flush()
         methods = []
         while True:
@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as directory:
             value = json.loads(line)
             if 'done' in value: return value, methods
             methods.append(value['method'])
-            result = unpack(lib.ap_call(engine.handle, value['method'].encode(), json.dumps(value['args']).encode()))
+            result = {'ok': sync_state} if sync_state and value['method'] == '_droid/local_sync_status' else unpack(lib.ap_call(engine.handle, value['method'].encode(), json.dumps(value['args']).encode()))
             child.stdin.write(json.dumps({'ok': result['ok']} if 'ok' in result else {'error': result['error'], 'kind': result.get('errorKind')}) + '\n')
             child.stdin.flush()
     def count(): return len(engine.call('SearchService.SearchNotes', {'search': ''}).get('ids', []))
@@ -117,6 +117,52 @@ with tempfile.TemporaryDirectory() as directory:
             assert not result['done'] and result['error'] and 'NotetypesService.AddNotetypeLegacy' not in methods, (refused, result, methods)
         # The engine itself refuses a front without any field.
         assert not operate({'newType': 'X', 'fields': ['A'], 'fronts': ['nothing'], 'backs': ['{{A}}']})[0]['done']
+        # Changing a note type keeps its notes and whatever was not named.
+        def kind(): return engine.call('NotetypesService.GetNotetype', {'ntid': both['id']})
+        before = kind()
+        changed, _ = operate({'changeType': both['id'], 'css': '.card { color: blue }', 'card': 2, 'back': '{{FrontSide}} {{A}}'})
+        after = kind()
+        assert changed['done'] and changed['name'] == 'Two ways' and after['config']['css'] == '.card { color: blue }', after
+        assert [(t['config']['qFormat'], t['config']['aFormat']) for t in after['templates']] == [('{{A}}', '{{B}}'), ('{{B}}', '{{FrontSide}} {{A}}')], after
+        assert [f['name'] for f in after['fields']] == [f['name'] for f in before['fields']], after
+        changed, _ = operate({'changeType': both['id'], 'name': ' Renamed '})
+        assert changed['name'] == 'Renamed' and kind()['name'] == 'Renamed' and kind()['config']['css'] == '.card { color: blue }', changed
+        note, _ = operate({'type': both['id'], 'deck': nested['id'], 'fields': ['cat', 'animal']})
+        operate({'changeType': both['id'], 'front': 'Word: {{A}}'})
+        assert kind()['templates'][0]['config']['qFormat'] == 'Word: {{A}}' and engine.call('NotesService.GetNote', {'nid': note['id']})['fields'] == ['cat', 'animal']
+        for refused in [{}, {'card': 2}, {'name': ' '}, {'name': 'WORDS'}, {'card': 3, 'front': '{{A}}'}, {'card': 0, 'front': '{{A}}'}]:
+            result, methods = operate(dict(refused, changeType=both['id']))
+            assert not result['done'] and result['error'] and 'NotetypesService.UpdateNotetype' not in methods, (refused, result, methods)
+        # The engine itself refuses a front without any field and an unknown note type.
+        assert not operate({'changeType': both['id'], 'front': 'nothing'})[0]['done'] and kind()['templates'][0]['config']['qFormat'] == 'Word: {{A}}'
+        assert not operate({'changeType': '12345', 'css': ''})[0]['done']
+        # Fields and cards can be added only while a one-way sync is due anyway.
+        synced = {'neverSynced': False, 'hasChanges': False, 'schemaChanged': False, 'modification': '1'}
+        for refused in [{'addField': both['id'], 'name': 'C'}, {'addCard': both['id'], 'name': 'Third', 'front': '{{B}}', 'back': '{{A}}'}]:
+            result, methods = operate(refused, synced)
+            assert not result['done'] and result['error'] and 'NotetypesService.UpdateNotetype' not in methods, (refused, result, methods)
+        assert operate({'addField': both['id'], 'name': ' C '}, dict(synced, schemaChanged=True))[0]['done']
+        assert operate({'addCard': both['id'], 'name': 'Third', 'front': '{{C}}', 'back': '{{A}}'})[0]['done']
+        parts, _ = operate({'parts': both['id']})
+        assert parts['fields'] == ['A', 'B', 'C'] and parts['cards'][2] == 'Third', parts
+        assert engine.call('NotesService.GetNote', {'nid': note['id']})['fields'] == ['cat', 'animal', '']
+        for refused in [{'addField': both['id'], 'name': 'a'}, {'addField': both['id'], 'name': ' '}, {'addCard': both['id'], 'name': 'third', 'front': '{{A}}'}]:
+            result, methods = operate(refused)
+            assert not result['done'] and result['error'] and 'NotetypesService.UpdateNotetype' not in methods, (refused, result, methods)
+        # Only the empty cards of this note type go; the note keeps the others.
+        full, _ = operate({'type': both['id'], 'deck': nested['id'], 'fields': ['dog', 'animal', 'pet']})
+        def cards(): return engine.call('NotesService.CardsOfNote', {'nid': full['id']})['cids']
+        assert len(cards()) == 3 and operate({'emptyCards': both['id']})[0]['count'] == 0
+        operate({'update': full['id'], 'fields': ['dog', 'animal', '']})
+        assert operate({'emptyCards': basic})[0]['count'] == 0 and len(cards()) == 3
+        assert operate({'emptyCards': both['id']})[0]['count'] == 1 and len(cards()) == 2
+        assert operate({'moveCard': cards()[0], 'deck': deck})[0]['done'] and engine.call('CardsService.GetCard', {'cid': cards()[0]})['deckId'] == deck
+        for refused in [{'moveCard': cards()[1], 'deck': filtered_id}, {'moveCard': '12345', 'deck': deck}, {'moveCard': cards()[1], 'deck': '12345'}, {'removeNote': '12345'}, {'emptyCards': '12345'}]:
+            result, methods = operate(refused)
+            assert not result['done'] and result['error'] and not {'CardsService.SetDeck', 'NotesService.RemoveNotes', 'CardsService.RemoveCards'} & set(methods), (refused, result, methods)
+        before = count()
+        assert operate({'removeNote': full['id']})[0]['done'] and count() == before - 1
+        engine.call('CollectionService.Undo'); assert count() == before
         print('PASS: shortcut notes are added, updated, refused before any write, undoable, and found newest first; cards are read, answered, buried and suspended without changing the selected deck; media is stored; decks and note types are created once and refused under a used name')
     finally:
         child.kill(); engine.close()

@@ -8,6 +8,33 @@ struct NoteTemplateActions {
     let removeCard: () -> Void
 }
 
+/// The fields of the note type and the special ones, for the keyboard.
+struct TemplateFieldPicker: View {
+    let fields: [String]
+    let special: [String]
+    let samples: [String: String]
+    let choose: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            List {
+                Section(AppText.localized("フィールド")) { ForEach(fields, id: \.self, content: row) }
+                Section(AppText.localized("特殊フィールド")) { ForEach(special, id: \.self, content: row) }
+            }
+            .studyThemeSurface().navigationTitle(AppText.localized("フィールドを挿入")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(AppText.localized("キャンセル")) { dismiss() } } }
+        }
+    }
+    private func row(_ name: String) -> some View {
+        Button { dismiss(); choose(name) } label: {
+            VStack(alignment: .leading) {
+                Text(name)
+                if let sample = samples[name], !sample.isEmpty { Text(sample).font(.caption).foregroundStyle(.secondary) }
+            }
+        }.accessibilityIdentifier("template-field-" + name)
+    }
+}
+
 struct NoteTemplateEditor: View {
     @ObservedObject var model: StudyModel
     @Binding var schema: [String: Any]
@@ -15,6 +42,8 @@ struct NoteTemplateEditor: View {
     let noteTypeKindIsCloze: Bool
     let canSave: Bool
     let actions: NoteTemplateActions
+    /// The note from which the editor was opened. The preview shows it, as upstream.
+    let note: NoteDocument?
     let save: () -> Void
     private let engine: Engine
     private let profileID: String
@@ -39,14 +68,14 @@ struct NoteTemplateEditor: View {
     private var fieldNames: [String] { (schema["fields"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String } }
     /// Empty for the moment between removing this card and leaving its page.
     private var template: [String: Any] { templates.indices.contains(ordinal) ? templates[ordinal] : [:] }
-    init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool, canSave: Bool, actions: NoteTemplateActions, save: @escaping () -> Void) {
-        self.canSave = canSave; self.actions = actions; self.save = save
+    init(model: StudyModel, schema: Binding<[String: Any]>, ordinal: Int, noteTypeKindIsCloze: Bool, canSave: Bool, actions: NoteTemplateActions, note: NoteDocument? = nil, save: @escaping () -> Void) {
+        self.canSave = canSave; self.actions = actions; self.note = note; self.save = save
         self.model = model; _schema = schema; self.ordinal = ordinal; self.noteTypeKindIsCloze = noteTypeKindIsCloze
         engine = model.engine; profileID = model.currentProfileID
     }
     var body: some View {
         SidePreviewLayout(shown: sidePreview, storageKey: "cardTemplateEditorPaneWeight") { form } preview: {
-            InlineTemplatePreview(model: model, schema: schema, ordinal: ordinal)
+            InlineTemplatePreview(model: model, schema: schema, ordinal: ordinal, note: note)
         }
         .studyThemeSurface().navigationTitle(AppText.localized("カードテンプレート"))
         // A large title does not follow one of two panes: the text moved under it.
@@ -166,8 +195,8 @@ struct NoteTemplateEditor: View {
                 text("targetDeckId", fallback: "0").wrappedValue = selected ?? "0"
             }
         }
-        .confirmationDialog(AppText.localized("フィールドを挿入"), isPresented: $insertingField, titleVisibility: .visible) {
-            ForEach(fieldNames, id: \.self) { name in Button(name) { insert("{{" + name + "}}") } }
+        .sheet(isPresented: $insertingField) {
+            TemplateFieldPicker(fields: fieldNames, special: (lastTemplate.hasPrefix("a") ? ["FrontSide"] : []) + NoteTypeDraft.specialFields, samples: samples) { insert("{{" + $0 + "}}") }
         }
         .confirmationDialog(AppText.localized("ブラウザー表示のテンプレートをリセットしますか？"), isPresented: $restoreBrowser) {
             Button(AppText.localized("既定に戻す"), role: .destructive) { text("qFormatBrowser").wrappedValue = ""; text("aFormatBrowser").wrappedValue = "" }
@@ -208,7 +237,7 @@ struct NoteTemplateEditor: View {
                 }
             }
         }
-        .sheet(isPresented: $preview) { NoteTemplatePreviewView(model: model, typeID: schema["id"] as? String ?? "0", ordinal: ordinal, draft: schema) }
+        .sheet(isPresented: $preview) { NoteTemplatePreviewView(model: model, typeID: schema["id"] as? String ?? "0", ordinal: ordinal, document: note, draft: schema) }
         .alert(AppText.localized("保存できませんでした"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button(AppText.localized("閉じる"), role: .cancel) { error = nil }
         } message: { Text(error ?? "") }
@@ -266,7 +295,7 @@ struct NoteTemplatePreviewView: View {
     /// Editing the note updates the shown side instead of returning to the question.
     private var renderKey: String {
         guard let document else { return typeID + ":" + String(ordinal) + ":" + revision }
-        return ([document.typeID, String(ordinal), document.tags] + document.fields).joined(separator: "\u{1F}")
+        return ([document.typeID, String(ordinal), revision, document.tags] + document.fields).joined(separator: "\u{1F}")
     }
     private var previewContent: some View {
         VStack {

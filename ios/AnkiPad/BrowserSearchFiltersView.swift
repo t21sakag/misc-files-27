@@ -13,6 +13,12 @@ import SwiftUI
     private let apply: (BrowserSearchRequest, String) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var choosingTags = false
+    @State private var deckSearch = ""
+    /// Chosen decks stay visible, so that they can be turned off.
+    private var shownDecks: [Deck] {
+        let terms = DeckNameFilter.terms(deckSearch)
+        return decks.filter { request.deckIDs.contains($0.id) || terms.isEmpty || DeckNameFilter.accepts($0.fullName, terms: terms, locale: .current) }
+    }
     @State private var busy = false
     @State private var active = true
     @State private var error: String?
@@ -61,7 +67,11 @@ import SwiftUI
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section(AppText.localized("デッキ")) {
-                    ForEach(decks) { deck in
+                    if decks.count > 10 {
+                        TextField(AppText.localized("デッキを検索"), text: $deckSearch)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("search-filters-deck-search")
+                    }
+                    ForEach(shownDecks) { deck in
                         Toggle(deck.fullName, isOn: selection(\.deckIDs, deck.id))
                             .accessibilityIdentifier("search-filters-deck-\(deck.id)")
                     }

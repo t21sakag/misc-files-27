@@ -21,9 +21,9 @@ struct ImageOcclusionEntryView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var receivedImageOpened = false
-    init(model: StudyModel, initialFile: IncomingImportFile? = nil, sharedReceipt: SharedInboxReceipt? = nil) {
+    init(model: StudyModel, initialFile: IncomingImportFile? = nil, sharedReceipt: SharedInboxReceipt? = nil, deckID: String? = nil) {
         self.model = model; self.initialFile = initialFile; self.sharedReceipt = sharedReceipt; engine = model.engine; profileID = model.currentProfileID
-        _deckID = State(initialValue: model.selected.flatMap { $0.filtered ? nil : $0.id }
+        _deckID = State(initialValue: deckID ?? model.selected.flatMap { $0.filtered ? nil : $0.id }
             ?? model.decks.first(where: { $0.isSelected && !$0.filtered })?.id ?? model.decks.first(where: { !$0.filtered })?.id ?? "1")
     }
     var body: some View {
@@ -41,6 +41,8 @@ struct ImageOcclusionEntryView: View {
                 Button(AppText.localized("ファイルから画像を選択"), systemImage: "folder") { picking = true }.accessibilityIdentifier("occlusion-select-image")
                 Button(AppText.localized("写真から選択"), systemImage: "photo") { pickingPhoto = true }.accessibilityIdentifier("occlusion-select-photo")
                 Button(AppText.localized("写真を撮影"), systemImage: "camera") { camera = true }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                PasteButton(supportedContentTypes: [.image], payloadAction: openPasted)
+                    .accessibilityIdentifier("occlusion-paste-image")
                 if busy { ProgressView() }
             }
             .disabled(busy)
@@ -101,6 +103,21 @@ struct ImageOcclusionEntryView: View {
                 defer { busy = false }
                 do { try await open(try await engine.prepareOcclusionPhoto(data)) }
                 catch { self.error = error.localizedDescription }
+            }
+        }
+    }
+    private func openPasted(_ providers: [NSItemProvider]) {
+        guard !busy, let provider = providers.first else { return }
+        busy = true
+        ShareProviderFile.start(provider, type: ShareProviderFile.mediaType(provider) ?? UTType.image.identifier) { result in
+            Task { @MainActor in
+                busy = false
+                do {
+                    let received = try result.get()
+                    let data = try Data(contentsOf: received.file.url)
+                    withExtendedLifetime(received) {}
+                    openPhoto(.success(data))
+                } catch { self.error = error.localizedDescription }
             }
         }
     }

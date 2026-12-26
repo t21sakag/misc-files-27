@@ -79,6 +79,7 @@ struct ContentView: View {
     @State private var whiteboardPreferences = WhiteboardPreferences()
     @State private var whiteboardToolPicker = true
     @State private var eraser = false
+    @State private var cardScroll = CardScrollLink()
     @State private var tapSuppressedUntil = Date.distantPast
     @AppStorage("whiteboardPencilOnly") private var legacyPencilOnly = false
     @AppStorage("keepWhiteboard") private var keepWhiteboard = false
@@ -215,7 +216,7 @@ struct ContentView: View {
     }
     private var listensForShakes: Bool {
         model.selected != nil && model.card != nil && phase == .active && !model.reviewingInteractionBlocked
-            && ReviewTouchConfiguration.load(touchConfigurationData).uses(.shake)
+            && ReviewTouchConfiguration.load(touchConfigurationData).uses(.shake, drawing: whiteboard)
     }
     private var reviewGamepadCommands: some View {
         let configuration = ReviewGamepadConfiguration.load(gamepadConfigurationData)
@@ -238,8 +239,8 @@ struct ContentView: View {
             KeyboardAction("y", [], AppText.localized("AnkiWebと同期")) { model.synchronize() },
             KeyboardAction("/", [], AppText.localized("デッキを検索")) { deckSearchFocused = true },
             KeyboardAction("t", [], AppText.localized("統計"), perform: openStatistics),
-            KeyboardAction("c", [], AppText.localized("データベースをチェック")) { model.showingMaintenance = true },
-            KeyboardAction("m", [], AppText.localized("画像・音声をチェック")) { model.showingMaintenance = true },
+            KeyboardAction("c", [], AppText.localized("データベースをチェック")) { model.maintenanceCheck = .database; model.showingMaintenance = true },
+            KeyboardAction("m", [], AppText.localized("画像・音声をチェック")) { model.maintenanceCheck = .media; model.showingMaintenance = true },
             KeyboardAction("b", .control, AppText.localized("バックアップとチェック")) { model.showingMaintenance = true },
             KeyboardAction("d", [], AppText.localized("デッキを作成")) { renamingDeck = nil; deckName = ""; namingDeck = true },
             KeyboardAction("f", [], AppText.localized("フィルターデッキを作成")) { filteredDeck = FilteredDeckRequest() },
@@ -322,7 +323,7 @@ struct ContentView: View {
         .statusBarHidden(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || hideSystemBarsInReview))
         .persistentSystemOverlays(model.selected != nil && (model.effectiveReviewDisplayMode.isFullscreen || hideHomeIndicatorInReview) ? .hidden : .automatic)
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
-            guard model.selected == nil, !model.busy, UserDefaults.standard.bool(forKey: "navigationDrawerSwipeAnywhere") || value.startLocation.x < 28, value.translation.width > 60, abs(value.translation.height) < value.translation.width else { return }
+            guard allowsNavigationSwipe, !model.busy, UserDefaults.standard.bool(forKey: "navigationDrawerSwipeAnywhere") || value.startLocation.x < 28, value.translation.width > 60, abs(value.translation.height) < value.translation.width else { return }
             model.showingNavigationDrawer = true
         })
         .simultaneousGesture(TapGesture(count: 3).onEnded {
@@ -330,12 +331,27 @@ struct ContentView: View {
             model.revealFullscreenControlsTemporarily()
         }, including: model.selected != nil && model.effectiveReviewDisplayMode.isFullscreen ? .all : .subviews)
     }
+    /// While studying, swipes belong to the card or to the whiteboard first.
+    private var allowsNavigationSwipe: Bool {
+        guard model.selected != nil else { return true }
+        return !whiteboard && !model.reviewingInteractionBlocked && !(swipeReview && ReviewGestureConfiguration.load().takesNavigationSwipe)
+    }
     /// One action of the study screen, as an icon at the top or as a line in its menu.
     @ViewBuilder private func reviewHeaderItem(_ item: ReviewHeaderItem, inMenu: Bool) -> some View {
         switch item {
         case .whiteboardTools: Group { whiteboardToolItems }.disabled(model.card == nil)
+        case .eraser, .penColor, .whiteboardStylusOnly, .clearWhiteboard, .saveWhiteboard, .whiteboardVisibility:
+            if item == .whiteboardVisibility ? whiteboardPreferences.enabled : whiteboard {
+                Button { performReviewHeaderItem(item) } label: { reviewHeaderLabel(item, inMenu: inMenu) }
+                    .disabled(reviewHeaderDisabled(item)).accessibilityIdentifier(reviewHeaderIdentifier(item))
+            }
+        case .autoAdvance where !inMenu:
+            if offersAutoAdvance {
+                Button(action: model.toggleAutoAdvance) { reviewHeaderLabel(item, inMenu: false) }
+                    .disabled(model.card == nil).accessibilityIdentifier("review-autoAdvance").accessibilityAddTraits(model.autoAdvance ? .isSelected : [])
+            }
         case .autoAdvance:
-            if model.autoAdvance || model.card.map({ $0.options.questionSeconds > 0 || $0.options.answerSeconds > 0 }) == true {
+            if offersAutoAdvance {
                 Toggle(AppText.localized("自動進行"), isOn: Binding(get: { model.autoAdvance }, set: { if $0 != model.autoAdvance { model.toggleAutoAdvance() } }))
                     .disabled(model.card == nil).accessibilityIdentifier("auto-advance-toggle")
             }
@@ -352,6 +368,10 @@ struct ContentView: View {
                 .disabled(reviewHeaderDisabled(item)).accessibilityIdentifier(reviewHeaderIdentifier(item))
         }
     }
+    /// As upstream: while it runs, so that it can be stopped, or when the deck has times for it.
+    private var offersAutoAdvance: Bool {
+        model.autoAdvance || model.card.map { $0.options.questionSeconds > 0 || $0.options.answerSeconds > 0 } == true
+    }
     @ViewBuilder private func reviewHeaderLabel(_ item: ReviewHeaderItem, inMenu: Bool) -> some View {
         let title = reviewHeaderTitle(item, inMenu: inMenu)
         if inMenu { Label(title, systemImage: reviewHeaderIcon(item)) }
@@ -363,6 +383,11 @@ struct ContentView: View {
         case .redo: reviewRedoTitle
         case .whiteboard where inMenu && whiteboardPreferences.enabled: AppText.localized("手書きボードを無効にする")
         case .mark where model.card?.marked == true: AppText.localized("マークを外す")
+        case .eraser where eraser: AppText.localized("消しゴムを終える")
+        case .penColor: whiteboardToolPicker ? AppText.localized("ペンの色・道具を隠す") : AppText.localized("ペンの色・道具を表示")
+        case .whiteboardVisibility: whiteboardPreferences.visible ? AppText.localized("手書きを隠す") : AppText.localized("手書きを表示")
+        case .whiteboardStylusOnly where whiteboardPreferences.stylusOnly: AppText.localized("指でも描く")
+        case .autoAdvance where model.autoAdvance: AppText.localized("自動進行を止める")
         default: item.title
         }
     }
@@ -370,6 +395,10 @@ struct ContentView: View {
         switch item {
         case .whiteboard where whiteboardPreferences.enabled: "pencil.tip.crop.circle.fill"
         case .mark where model.card?.marked == true: "star.fill"
+        case .eraser where eraser: "eraser.fill"
+        case .whiteboardVisibility where !whiteboardPreferences.visible: "eye.slash"
+        case .whiteboardStylusOnly where whiteboardPreferences.stylusOnly: "hand.draw"
+        case .autoAdvance where model.autoAdvance: "stop.circle"
         default: item.icon
         }
     }
@@ -390,8 +419,12 @@ struct ContentView: View {
     }
     private func reviewHeaderDisabled(_ item: ReviewHeaderItem) -> Bool {
         switch item {
-        case .undo: model.busy || !model.profilesReady
-        case .redo, .addNote, .previousCardInfo: model.busy
+        // As upstream, both are greyed out when there is nothing to take back or repeat.
+        case .undo: model.busy || !model.profilesReady || !undoesStroke && undoStatus.undo.isEmpty
+        case .redo: model.busy || !redoesStroke && undoStatus.redo.isEmpty
+        case .addNote, .previousCardInfo, .browse, .statistics: model.busy
+        case .eraser, .penColor, .whiteboardVisibility, .whiteboardStylusOnly: model.card == nil
+        case .clearWhiteboard, .saveWhiteboard: model.card == nil || drawing.strokes.isEmpty
         case .replay, .whiteboard: model.card == nil
         default: model.busy || model.card == nil
         }
@@ -423,17 +456,28 @@ struct ContentView: View {
         case .bury: model.modifyCurrent { try await model.engine.bury([$0.id]) }
         case .buryNote: model.modifyCurrent { try await model.engine.bury([$0.noteID], note: true) }
         case .delete: model.askToDeleteCurrentNote()
+        case .eraser: performGesture(.eraser)
+        case .penColor: performGesture(.penColor)
+        case .whiteboardVisibility: performGesture(.whiteboardVisibility)
+        case .whiteboardStylusOnly: performGesture(.whiteboardStylusOnly)
+        case .clearWhiteboard: clearWhiteboard()
+        case .saveWhiteboard: saveWhiteboardImage()
+        case .browse: performGesture(.browse)
+        case .statistics: openStatistics()
         case .whiteboardTools, .autoAdvance, .flag: break
         }
     }
     @ViewBuilder private var whiteboardToolItems: some View {
-        if whiteboardPreferences.enabled {
+        let tools = toolbarConfiguration.menuTools(roomy: horizontalSizeClass != .compact)
+        if whiteboardPreferences.enabled, tools.contains(.whiteboardVisibility) {
             Button(whiteboardPreferences.visible ? AppText.localized("手書きを隠す") : AppText.localized("手書きを表示")) { updateWhiteboard { $0.toggleVisible() } }
                 .accessibilityIdentifier("whiteboard-visibility")
         }
         if whiteboard {
-            Button(whiteboardToolPicker ? AppText.localized("ペンの色・道具を隠す") : AppText.localized("ペンの色・道具を表示")) { toggleWhiteboardToolPicker() }
-                .accessibilityIdentifier("whiteboard-pen-palette")
+            if tools.contains(.penColor) {
+                Button(whiteboardToolPicker ? AppText.localized("ペンの色・道具を隠す") : AppText.localized("ペンの色・道具を表示")) { toggleWhiteboardToolPicker() }
+                    .accessibilityIdentifier("whiteboard-pen-palette")
+            }
             Button(AppText.localized("手書きを取り消す")) { undoWhiteboardStroke() }
                 .disabled(!whiteboardHistory.canUndo)
                 .accessibilityIdentifier("whiteboard-undo")
@@ -476,11 +520,16 @@ struct ContentView: View {
                     }
                 }.accessibilityIdentifier("whiteboard-brushes-delete-menu")
             }
-            Toggle(AppText.localized("消しゴム"), isOn: $eraser)
-            Toggle(AppText.localized("Apple Pencilのみで描く"), isOn: Binding(get: { whiteboardPreferences.stylusOnly }, set: { value in updateWhiteboard { $0.stylusOnly = value } }))
-                .accessibilityIdentifier("whiteboard-stylus-only")
-            Button(AppText.localized("手書きを画像で保存")) { saveWhiteboardImage() }
-                .disabled(drawing.strokes.isEmpty)
+            if tools.contains(.eraser) { Toggle(AppText.localized("消しゴム"), isOn: $eraser) }
+            if tools.contains(.whiteboardStylusOnly) {
+                Toggle(AppText.localized("Apple Pencilのみで描く"), isOn: Binding(get: { whiteboardPreferences.stylusOnly }, set: { value in updateWhiteboard { $0.stylusOnly = value } }))
+                    .accessibilityIdentifier("whiteboard-stylus-only")
+            }
+            if tools.contains(.clearWhiteboard) { Button(AppText.localized("手書きを消す")) { clearWhiteboard() }.disabled(drawing.strokes.isEmpty) }
+            if tools.contains(.saveWhiteboard) {
+                Button(AppText.localized("手書きを画像で保存")) { saveWhiteboardImage() }
+                    .disabled(drawing.strokes.isEmpty)
+            }
         }
     }
     @ViewBuilder private var reviewHeaderControls: some View {
@@ -490,12 +539,13 @@ struct ContentView: View {
     @ViewBuilder private var reviewHeaderButtons: some View {
         let shown = toolbarConfiguration.headerItems(roomy: horizontalSizeClass != .compact)
         ForEach(shown) { item in reviewHeaderItem(item, inMenu: false) }
-        if whiteboard { Button { clearWhiteboard() } label: { Image(systemName: "trash") }.accessibilityLabel(AppText.localized("手書きを消す")) }
     }
     private var reviewHeaderMenu: some View {
         Menu {
             // After the last card, undo and the items about past cards still work.
             ForEach(toolbarConfiguration.menuItems(roomy: horizontalSizeClass != .compact)) { item in reviewHeaderItem(item, inMenu: true) }
+            // As upstream, a whiteboard in use can always be switched off, even without its own item.
+            if whiteboardPreferences.enabled, toolbarConfiguration.placement(.whiteboard) == .disabled { reviewHeaderItem(.whiteboard, inMenu: true) }
         } label: { Image(systemName: "ellipsis.circle") }.disabled(model.busy).accessibilityIdentifier("reviewer-menu")
     }
     private var leaveReviewButton: some View {
@@ -1001,11 +1051,14 @@ struct ContentView: View {
                 if model.engine === engine { buriedDecks = ids; undoStatus = status }
             }
         }
-        // Flags and marks change the last operation without reloading the deck list.
+        // Flags and marks change the last operation without reloading the deck list, and so may the card's own scripts.
+        .onChange(of: [model.card?.mutationKey ?? "", String(model.card?.flag ?? 0), String(model.card?.marked ?? false)]) { _, _ in
+            guard !model.busy, model.selected != nil else { return }
+            refreshUndoStatus()
+        }
         .onChange(of: model.busy) { _, busy in
             guard !busy, model.selected != nil else { return }
-            let engine = model.engine
-            Task { if let status = try? await engine.browserUndoStatus(), model.engine === engine { undoStatus = status } }
+            refreshUndoStatus()
         }
         .task { traceIncoming("root.task"); model.bootstrap(); sharedInbox.refresh(); openPendingReminder(); openPendingExternalRequest(); model.requestAutomaticSync(.foreground) }
         .onChange(of: sharedInbox.entries.map(\.id)) { _, _ in openPendingExternalRequest() }
@@ -1037,6 +1090,10 @@ struct ContentView: View {
             Button(AppText.localized("キャンセル"), role: .cancel) {}
         } message: { Text(AppText.localized("このノートとすべてのカードを削除します。") + ($0.question.isEmpty ? "" : "\n" + $0.question)) }
         .alert(AppText.localized("自動進行"), isPresented: Binding(get: { model.timedReminder }, set: { if model.timedReminder != $0 { model.timedReminder = $0 } })) { Button(AppText.localized("閉じる"), role: .cancel) {} } message: { Text(AppText.localized("カードの表示時間が終了しました。解答または評価を選んでください。")) }
+    }
+    private func refreshUndoStatus() {
+        let engine = model.engine
+        Task { if let status = try? await engine.browserUndoStatus(), model.engine === engine { undoStatus = status } }
     }
     private var localCollectionPresentationActive: Bool {
         model.openProblem != nil || model.backupReminderDue || importing || addingOcclusion || addingTextNote || showingSharedInbox || customStudy != nil || filteredDeck != nil || deckDescription != nil
@@ -1144,7 +1201,9 @@ struct ContentView: View {
                     Text(AppText.localized("同期方向の確認が必要です")).accessibilityIdentifier("sync-direction-pending")
                 } else if model.localSyncState?.hasChanges == true {
                     if showSyncStatusBadge {
-                        Label(AppText.localized("未同期の変更があります"), systemImage: "arrow.triangle.2.circlepath").accessibilityIdentifier("sync-local-changes")
+                        let oneWay = model.localSyncState?.schemaChanged == true && model.localSyncState?.neverSynced == false
+                        Label(oneWay ? AppText.localized("次の同期では、一方の内容で全体を置き換える必要があります") : AppText.localized("未同期の変更があります"),
+                              systemImage: oneWay ? "exclamationmark.arrow.triangle.2.circlepath" : "arrow.triangle.2.circlepath").accessibilityIdentifier("sync-local-changes")
                     }
                 } else if model.mediaSyncPending {
                     Text(AppText.localized("同期が完了していません")).font(.caption).accessibilityIdentifier("sync-media-pending")
@@ -1291,7 +1350,7 @@ struct ContentView: View {
                 scriptDialogChanged: { model.cardDialogPresented = $0 },
                 swipeHandler: { x, y in
                     // Read at the gesture: stored values that the body never shows are not kept up to date.
-                    let action = ReviewGestureConfiguration.load().action(x: x, y: y)
+                    let action = ReviewGestureConfiguration.load().action(x: x, y: y, revealed: model.revealed)
                     #if DEBUG
                     lastReviewSwipe = "\(Int(x)),\(Int(y)) action=\(action.rawValue) readyAtInput=\(model.schedulerReady) busyAtInput=\(model.busy) blockedAtInput=\(model.reviewingInteractionBlocked)"
                     #endif
@@ -1305,9 +1364,9 @@ struct ContentView: View {
                     guard !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
                           model.card?.mutationKey == card.mutationKey, Date() >= tapSuppressedUntil else { return }
                     performGesture(action)
-                }, gestureBound: { ReviewTouchConfiguration.load().uses($0) },
+                }, gestureBound: { ReviewTouchConfiguration.load().uses($0, drawing: whiteboard) },
                 gestureHandler: { performCardGesture($0, cardKey: card.mutationKey) },
-                openSpeechVoices: { model.openSpeechVoicePicker() })
+                openSpeechVoices: { model.openSpeechVoicePicker() }, scrollLink: cardScroll)
                 if whiteboard {
                     WhiteboardCanvas(drawing: $drawing, pencilOnly: whiteboardPreferences.stylusOnly, eraser: eraser,
                                      penColor: whiteboardPreferences.penColor(dark: colorScheme == .dark).map(UIColor.init(whiteboardRGBA:)),
@@ -1324,7 +1383,13 @@ struct ContentView: View {
                                          updateWhiteboard { $0.setStrokeWidth(clamped) }
                                      },
                                      userDrawingChanged: { whiteboardHistory.record(previous: $0.strokes) },
-                                     eraserChanged: { eraser = $0 })
+                                     eraserChanged: { eraser = $0 },
+                                     fingersTapped: { fingers in
+                                         guard let gesture = ReviewCardGesture.allCases.first(where: { $0.fingers == fingers }) else { return }
+                                         performCardGesture(gesture, cardKey: card.mutationKey)
+                                     },
+                                     usesThreeFingers: ReviewTouchConfiguration.load(touchConfigurationData).uses(.threeFingerTap, drawing: true),
+                                     scrolled: { cardScroll.scroll(by: $0) })
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -1467,11 +1532,11 @@ private extension ContentView {
         Task {
             // With the controls hidden, a third tap brings them back instead.
             if gesture == .doubleTap, model.effectiveReviewDisplayMode.isFullscreen { try? await Task.sleep(for: .milliseconds(350)) }
-            let action = ReviewTouchConfiguration.load().action(for: gesture, revealed: model.revealed)
+            let action = ReviewTouchConfiguration.load().action(for: gesture, revealed: model.revealed, drawing: whiteboard)
             #if DEBUG
             lastReviewTap = gesture.rawValue + " action=\(action.rawValue)"
             #endif
-            guard gesture == .shake || !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
+            guard gesture != .doubleTap || !whiteboardTakesTouches, !model.busy, !model.reviewingInteractionBlocked, model.schedulerReady,
                   model.card?.mutationKey == cardKey, Date() >= tapSuppressedUntil else { return }
             performGesture(action)
         }
@@ -1590,6 +1655,8 @@ private extension ContentView {
         case .suspendNote: model.suspendCurrentNote()
         case .previousCardInfo: model.showPreviousCardInfo()
         case .deckOptions: model.openDeckOptionsForReview()
+        case .browse: model.browseStudiedDeck()
+        case .statistics: openStatistics()
         case .deleteNote: model.askToDeleteCurrentNote()
         case .whiteboard: updateWhiteboard { $0.toggleEnabled() }
         case .whiteboardVisibility: updateWhiteboard { $0.toggleVisible() }

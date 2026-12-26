@@ -96,6 +96,7 @@ struct InlineTemplatePreview: View {
     @ObservedObject var model: StudyModel
     let schema: [String: Any]
     let ordinal: Int
+    var note: NoteDocument?
     @State private var shown: (key: String, schema: [String: Any])?
     private var key: String {
         let templates = schema["templates"] as? [[String: Any]] ?? []
@@ -105,7 +106,7 @@ struct InlineTemplatePreview: View {
     var body: some View {
         Group {
             if let shown {
-                NoteTemplatePreviewView(model: model, typeID: shown.schema["id"] as? String ?? "0", ordinal: ordinal, draft: shown.schema, revision: shown.key, embedded: true)
+                NoteTemplatePreviewView(model: model, typeID: shown.schema["id"] as? String ?? "0", ordinal: ordinal, document: note, draft: shown.schema, revision: shown.key, embedded: true)
             } else { ProgressView() }
         }
         .task(id: key) {
