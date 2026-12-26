@@ -50,6 +50,13 @@ for source in ['if custom.isHittable { break }; web.swipeUp()', 'if !save.waitFo
     assert module.swipe_past_search(source) == [], source
 print('PASS: flick-until-hittable searches in native forms rejected before CI')
 
+for source in ['app.typeKey(.return, modifierFlags: .control)', 'field.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])', 'app.typeKey(\n  .enter, modifierFlags: [])',
+               r'app.typeKey("\r", modifierFlags: .command)', r'app.typeKey("\u{1B}", modifierFlags: [])']:
+    assert module.silent_keys(source) == [1], source
+for source in [r'app.typeKey("\n", modifierFlags: .control)', r'app.typeKey("\u{23CE}", modifierFlags: .control)', 'app.typeKey("r", modifierFlags: .control)', 'app.typeKey(.leftArrow, modifierFlags: [])', 'field.typeText("done\\n")']:
+    assert module.silent_keys(source) == [], source
+print('PASS: key names for which the simulator sends nothing rejected before CI; characters of its keyboard remain allowed')
+
 titles = module.shortcut_titles('KeyboardAction("p", [], AppText.localized("設定")) { open() },\nKeyboardAction("a", .control, AppText.localized("書き出す"), perform: export)\nButton(AppText.localized("保存"))')
 assert titles == {'設定', '書き出す'}, titles
 for source in ['app.buttons["設定"].tap()', 'tapTestControl(app.buttons.matching(NSPredicate(format: "label == %@", "書き出す")), in: app)']:

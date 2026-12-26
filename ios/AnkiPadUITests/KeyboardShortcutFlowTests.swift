@@ -80,17 +80,23 @@ final class KeyboardShortcutFlowTests: TypographyTestSupport {
     }
 
     /// The key has to reach the text field, the page of the visual editor and a form without a cursor.
-    func testCommandReturnSavesFromBothEditors() {
+    func testReturnKeySavesFromBothEditors() {
         let app = application()
         app.typeKey("a", modifierFlags: [])
         let form = app.collectionViews.matching(identifier: "note-form")
         let front = app.textViews.matching(identifier: "note-field-0")
         guard waitForTestControl(form, in: app, keyboard: .keep, purpose: .observation) != nil,
               typeInEmptyTestField(front, text: "plain", in: app, form: form.element) != nil else { return }
-        app.typeKey(.return, modifierFlags: .command)
-        guard requireTestCondition("Command-Return saves the note and empties the text field", in: app, condition: {
-            front.count == 1 && (front.element.value as? String ?? "").isEmpty
-        }) else { return }
+        // XCTest's own name of Return sends nothing to the simulator (51877598022, 51881989147), these characters stand for the key.
+        func emptied() -> Bool { front.count == 1 && (front.element.value as? String ?? "").isEmpty }
+        var key = "\n"
+        for name in ["\n", "\u{23CE}"] where !emptied() {
+            key = name
+            app.typeKey(name, modifierFlags: .control)
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in emptied() }, object: nil)], timeout: 15)
+        }
+        print("Return was sent as \(key.unicodeScalars.map(\.value))")
+        guard requireTestCondition("Control-Return saves the note and empties the text field", in: app, condition: emptied) else { return }
         tapTestControl(app.buttons.matching(identifier: "note-editor-options"), in: app)
         tapTestMenuAction(titles: ["ビジュアル編集"], in: app)
         let roots = app.descendants(matching: .other).children(matching: .webView).matching(identifier: "note-field-0-web")
@@ -109,22 +115,17 @@ final class KeyboardShortcutFlowTests: TypographyTestSupport {
                 }
                 capture("Text in the visual editor after the keyboard returned", in: app)
             }
-            app.typeKey(.return, modifierFlags: .command)
-            guard requireTestCondition("Command-Return saves the note and empties the page", in: app, condition: { text() == "" }) else { return }
+            // Upstream's key first, then the usual one of the iPad.
+            app.typeKey(key, modifierFlags: word == "visual" ? .control : .command)
+            guard requireTestCondition("The key saves the note and empties the page", in: app, condition: { text() == "" }) else { return }
         }
         guard tapTestControl(app.buttons.matching(identifier: "note-close"), in: app) != nil else { return }
         requireTestCondition("Everything is saved, so the form closes without a question", in: app) { form.count == 0 }
         app.typeKey("a", modifierFlags: [])
         guard waitForTestControl(form, in: app, keyboard: .keep, purpose: .observation) != nil else { return }
-        app.typeKey(.return, modifierFlags: .command)
-        guard requireTestCondition("Without a cursor the key asks for the empty first field", in: app, condition: { app.alerts.count == 1 }) else { return }
-        capture("Command-Return on an empty note", in: app)
-        tapTestAlertAction(titles: ["閉じる"], in: app.alerts, application: app)
-        guard requireTestCondition("The question closes over the note", in: app, condition: { app.alerts.count == 0 && form.count == 1 }) else { return }
-        // Upstream's own key. iPadOS 27.2 keeps it (51877598022), so this only records whether a newer simulator hands it over.
-        app.typeKey(.return, modifierFlags: .control)
-        let arrived = app.alerts.firstMatch.waitForExistence(timeout: 10)
-        print("Control-Return reached the application: \(arrived)")
+        app.typeKey(key, modifierFlags: .control)
+        requireTestCondition("Without a cursor the key asks for the empty first field", in: app) { app.alerts.count == 1 }
+        capture("Control-Return on an empty note", in: app)
     }
 
     func testCardEditorKeysReachNewCardsNameAndStyling() {

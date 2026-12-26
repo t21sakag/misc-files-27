@@ -61,6 +61,14 @@ def alerts_first_match_exists(source):
     return [source[:match.start()].count('\n') + 1 for match in re.finditer(pattern, source)]
 
 
+def silent_keys(source):
+    # XCTest names these keys "\r", "\u{3}" and "\u{1B}". The simulator's keyboard
+    # has no such characters, so no key is sent and nothing reports it
+    # (51856691844, 51867405280, 51877598022, 51881989147).
+    pattern = r'\.typeKey\s*\(\s*(?:(?:XCUIKeyboardKey)?\.(?:return|enter|escape)\b|"\\r"|"\\u\{(?:0*3|0*1[bB]|0*[dD])\}")'
+    return [source[:match.start()].count('\n') + 1 for match in re.finditer(pattern, source)]
+
+
 def shortcut_titles(source):
     return set(re.findall(r'\bKeyboardAction\([^\n]*?AppText\.localized\("([^"\\]+)"\)', source))
 
@@ -168,6 +176,8 @@ if __name__ == '__main__':
                for path in files for line in alerts_first_match_exists(path.read_text())]
     errors += [f'{path.relative_to(root)}:{line}: duplicate Objective-C selector {selector} in XCTestCase subclass (previously declared on line {first_line}); use a distinct argument label or @nonobjc'
                for path in files for line, selector, first_line in duplicate_objc_selectors(path.read_text())]
+    errors += [f'{path.relative_to(root)}:{line}: the simulator sends nothing for this key name; use "\\n" for Return and "\\u{{241B}}" for Escape'
+               for path in files for line in silent_keys(path.read_text())]
     titles = set().union(*(shortcut_titles(path.read_text()) for path in (root/'ios/AnkiPad').rglob('*.swift')))
     if not titles:
         raise SystemExit('No shortcut titles found; the shortcut-title check no longer covers anything')
@@ -175,4 +185,4 @@ if __name__ == '__main__':
                for path in files for line in shortcut_title_lookups(path.read_text(), titles)]
     if errors:
         raise SystemExit('\n'.join(errors))
-    print(f'PASS: {len(files)} UI files reject unsupported hit-testing predicates, unscoped root search fields, chained .switches.firstMatch, revealFormControl .firstMatch, .alerts.firstMatch.exists, buttons found by the title of a shortcut and duplicate Objective-C selectors')
+    print(f'PASS: {len(files)} UI files reject unsupported hit-testing predicates, unscoped root search fields, chained .switches.firstMatch, revealFormControl .firstMatch, .alerts.firstMatch.exists, buttons found by the title of a shortcut, key names without a key and duplicate Objective-C selectors')

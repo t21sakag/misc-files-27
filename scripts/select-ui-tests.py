@@ -278,19 +278,19 @@ suites = {
     'form-scroll': ['testNoteCanBeCreatedAndFoundInBrowser', 'testReviewVoicePanelClosesWithoutChangingCard', 'testRequestedOneWaySyncPresentsSafeDirectionChoice'],
     'occlusion-copy': ['testImageOcclusionMaskCopyPersistsAndDiscardPreservesSavedMasks'],
     'automatic-core': ['testAutomaticSyncRunsAtStartupAndForeground', 'testAutomaticSyncPushesChangesInBackground', 'testAutomaticSyncCanBeDisabledPersistently'],
-    'keyboard-shortcuts': ['testDeckListAndBrowserKeys', 'testLetterKeysStayTextWhileTyping', 'testNoteAndCardEditorKeys', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testCommandReturnSavesFromBothEditors'],
+    'keyboard-shortcuts': ['testDeckListAndBrowserKeys', 'testLetterKeysStayTextWhileTyping', 'testNoteAndCardEditorKeys', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testReturnKeySavesFromBothEditors'],
     'entry-points': ['testPastedPictureIsStoredAndTypingContinuesAfterIt', 'testPictureInTheVisualEditorIsStored', 'testPullingTheDeckListStartsASync', 'testHomeScreenMenuOpensTheBrowserAndTheEditor'],
     'recovery-and-panes': ['testDamagedCollectionIsRestoredFromItsBackup', 'testDividerChangesTheWidthAndKeepsIt', 'testNoteCanBeCreatedAndFoundInBrowser'],
     'field-input': ['testNoteAndCardEditorKeys', 'testPastedPictureIsStoredAndTypingContinuesAfterIt', 'testPictureInTheVisualEditorIsStored'],
     'entry-recovery': ['testHomeScreenMenuOpensTheBrowserAndTheEditor', 'testDamagedCollectionIsRestoredFromItsBackup', 'testBackupIsSuggestedOnceAndLeadsToTheExport'],
-    'editor-keys': ['testNoteAndCardEditorKeys', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testCommandReturnSavesFromBothEditors'],
+    'editor-keys': ['testNoteAndCardEditorKeys', 'testCardEditorKeysReachNewCardsNameAndStyling', 'testReturnKeySavesFromBothEditors'],
     'picture-and-home': ['testPastedPictureIsStoredAndTypingContinuesAfterIt', 'testPictureInTheVisualEditorIsStored', 'testHomeScreenMenuOpensTheBrowserAndTheEditor'],
     'regression-library': ['testNoteTypesCanBeCreatedAndRenamed', 'testDeckOptionsUseBundledInterface', 'testStatisticsUseRealBundledInterface', 'testStoredBackupRestoresAndPreservesCurrentCollection', 'testStoredBackupCanBeSharedToFiles', 'testHierarchicalTagsCollapseRenameMoveAndRemoveWithoutDeletingNote'],
     # Together these take longer than one run may (51856709837).
     'regression-browser': ['testFlagNameCancelEmptySaveAndRelaunchKeepNumericSearch', 'testBrowserPreviewAllResultsAndContextStartKeepBothCards', 'testCommittedSearchHistoryReuseCancelAndRelaunch'],
     'regression-browser-search': ['testNamedFieldTextSearchCancelExactAndLiteralStar', 'testSavedSearchManagementDeletesOnlySelectedCaseSensitiveNameAfterRelaunch', 'testNativeDeckSwitchAfterTypingText', 'testCardResetCancelOptionsPersistAndUndoLeavesSiblingReviewed'],
-    # iPadOS 27.2 keeps Control-Return for itself (51877598022); Command-Return saves as well.
-    'input-repair': ['testCommandReturnSavesFromBothEditors'],
+    # XCTest's own name of Return sends nothing (51877598022, 51881989147).
+    'input-repair': ['testReturnKeySavesFromBothEditors'],
     'regression-settings': ['testReminderNativeSchedulePersistsReplacesAndCancels', 'testNetworkSyncSettingsSurviveRelaunchAndCancelDoesNotSave', 'testImageOnlyZoomAndVerticalCenterSurviveRelaunch', 'testMotionSettingPersistsCancelsAndControlsNativePresentation', 'testLanguageSavesOnRelaunchAndKeepsNoteTextWithTranslatedKeys', 'testDarkAndBlackThemesReachAccountProfilesEditorAndMaintenance'],
     # Card gestures, a timebox, and every page which its opener now closes.
     'gestures-and-pages': ['testDoubleTapAndTwoFingerTapRunTheirActions', 'testTimeboxReportsRealElapsedMinuteAndCanContinueOrFinish', 'testAddingCardTemplateStatesCardCountAndPersists', 'testTemplatePreviewBesideTheEditorFollowsChanges', 'testFieldIsInsertedAtTheCursorOfTheTemplate', 'testEditingSecondReminderLeavesFirstUnchanged', 'testDeletingSecondReminderKeepsFirstScheduled'],
