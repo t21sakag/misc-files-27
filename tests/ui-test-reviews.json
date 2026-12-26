@@ -15645,6 +15645,385 @@
         }
       ],
       "checked_at": "2026-12-26T10:35:57.903144+00:00"
+    },
+    {
+      "id": "20261226-live-binding-and-menu-rows",
+      "covers": [
+        [
+          51925144013,
+          1
+        ],
+        [
+          51936137804,
+          1
+        ]
+      ],
+      "classifications": [
+        {
+          "attempt": [
+            51925144013,
+            1
+          ],
+          "kind": "application",
+          "finding": "With a recording the bar is wider than an upright iPad and its only close button lay off screen at about x 840. The backup suggestion still published from within an update, because its button opened the export page and left clearing the alert value to SwiftUI."
+        },
+        {
+          "attempt": [
+            51925144013,
+            1
+          ],
+          "kind": "harness",
+          "finding": "The coordinate tap beside the card text met the notice which the fixture card shows for twelve seconds; the notice took it and closed. The lookup of the import page judged a moment in which one page replaced another instead of waiting."
+        },
+        {
+          "attempt": [
+            51936137804,
+            1
+          ],
+          "kind": "application",
+          "finding": "The backup suggestion still published from within an update. The trace shows a write of false over false through the comparing binding: inside an update a $model binding answers with the value drawn last, so the comparison let the write through. The button had already cleared the value."
+        },
+        {
+          "attempt": [
+            51936137804,
+            1
+          ],
+          "kind": "harness",
+          "finding": "The menu case asked whether a row was hittable while the notice of the fixture card closed. That change rebuilt the rows of the open menu, the accessibility element was invalid by then, and XCTest failed instead of answering. The menu itself stayed open and usable."
+        },
+        {
+          "attempt": [
+            51936137804,
+            1
+          ],
+          "kind": "environment",
+          "finding": "The speech case passed but took 64 minutes: from the closing of the keyboard on, XCTest waited 60 seconds before and after actions for animations to finish, 60 times. The recording shows only the blinking caret, and no change at all for a minute at a time once the editor had closed; the application source has no repeating animation. What keeps the count open is not known."
+        }
+      ],
+      "root_cause": "Both open points were earlier conclusions which did not go far enough. The first repair of the warning compared the value through the binding, which is stale exactly while a view is updated; reading the model is not. The failed menu row was blamed on the opening animation in 51890546732, but there too the notice closed at that moment: the tree lists it until 04:22:01.2, the invalid element is reported at 04:22:01.6.",
+      "common_resolution": "The three prompts read and compare the model itself, the comparing helper on the binding is removed, and presentation_binding_smoke rejects any prompt on a $model binding. waitForTestCardNoticeToClose is shared by tapTestCard, tapTestMenuAction and the three cases which open the reviewer menu themselves.",
+      "next_scope": [
+        "CollectionRecoveryFlowTests/testBackupIsSuggestedOnceAndLeadsToTheExport",
+        "ControlFlowTests/testCustomToolbarAndTouchAssignmentPersistAndPerformNativeActions",
+        "CardAPIFlowTests/testAnkiDroidCardJavaScriptReadsNativeMetadata",
+        "ReviewerFlowTests/testAutoAdvancePausesWhileEditing",
+        "ReviewerFlowTests/testWhiteboardUndoesStrokesAndKeepsPerDeckVisibility"
+      ],
+      "evidence": [
+        {
+          "reference": "run:51925144013/job-160542556001.log",
+          "sha256": "153cc6dd22c253db7b41ef3a32fcd28d026cf500d4ab88eacfbd6068d72a3bb1"
+        },
+        {
+          "reference": "run:51925144013/job-160542555968.log",
+          "sha256": "ddbbb45c44bca643202cf0ae1e02205fa2e5f91215a24feb334e1d0259220825"
+        },
+        {
+          "reference": "run:51925144013/evidence/b2-test-summary.json",
+          "sha256": "e2f55f83b8c261cfe3ed4890bbfa21ff369c965356b3575340b74e74a291232e"
+        },
+        {
+          "reference": "run:51925144013/evidence/b4-test-summary.json",
+          "sha256": "0f37ce3b7c8fce117e9aace0ba2c8df87d1bbcf58f0864a38c53d3929bbf6aea"
+        },
+        {
+          "reference": "run:51925144013/evidence/b2-runner-load.json",
+          "sha256": "5d4539224d1d213bc5616c632479d856cfec96e0e5294b3431d7050ea08799b8"
+        },
+        {
+          "reference": "run:51925144013/evidence/notice-in-trees.txt",
+          "sha256": "f5ca23de3eda67be9a4244136c497418662d9147d79592b3b9ae5edf83c4a3fc"
+        },
+        {
+          "reference": "run:51925144013/evidence/818CC47E-0CC8-4E5B-8047-736A60D9075F.mp4",
+          "sha256": "dbb094a17aa3f931f37648474ecacc7de4a904bb49440f4a6ff96d0b6eff577a"
+        },
+        {
+          "reference": "run:51925144013/evidence/E6B96BF8-401F-4403-9B5B-78B95D065D52.png",
+          "sha256": "e9b112d9d41488b79c6f41e4e886d48e27f8dbe966276daf1e2f0db789caa873"
+        },
+        {
+          "reference": "run:51936137804/job-160577031460.log",
+          "sha256": "c20491bac9f5ea990127f9526c84412a13abedabce0f3ededef0ce6d1accde8c"
+        },
+        {
+          "reference": "run:51936137804/job-160577031435.log",
+          "sha256": "a2edd4c55b783f9d67a4f5927f4ce8f9f4af0e42e259eb802758067cda789b34"
+        },
+        {
+          "reference": "run:51936137804/job-160577031510.log",
+          "sha256": "7683978d8f1ce9572f7ef10a8f5346e204945f3f4805f15ab25088b8b6675b37"
+        },
+        {
+          "reference": "run:51936137804/evidence/b0-frames-per-ten-seconds.txt",
+          "sha256": "49f68246dbbfea3b1d25c5b98a3f465b6299319405bd6bef231900ac01b6c730"
+        },
+        {
+          "reference": "run:51936137804/evidence/b0-runner-load.json",
+          "sha256": "86656bddb84e453c529015c53a309cf8fa90fc55a5c37b5c121c682376ecda66"
+        },
+        {
+          "reference": "run:51936137804/evidence/b0-test-summary.json",
+          "sha256": "d41a3bf08ebceca5af009190a376d45ea730f8399b406a5a3653d7da3bff5122"
+        },
+        {
+          "reference": "run:51936137804/evidence/b1-runner-load.json",
+          "sha256": "3309305d5a5c2f502278cb42883254d3ae59d0ad2bccb384ae4551d11238c6f9"
+        },
+        {
+          "reference": "run:51936137804/evidence/b1-test-summary.json",
+          "sha256": "a024e5ecad6a4641227a66436c2d4e87aaadf7b04b0124823eb74f0ec2fff572"
+        },
+        {
+          "reference": "run:51936137804/evidence/b2-runner-load.json",
+          "sha256": "0c97fd9970b5c381f9c1b8910e794a23163b2536811399dc44f225bd4092edcc"
+        },
+        {
+          "reference": "run:51936137804/evidence/b2-test-summary.json",
+          "sha256": "9245df5a92260bfd9b113aad1c97351c5fd8a74fe1e2a928b81221b6e9b2718c"
+        },
+        {
+          "reference": "run:51936137804/evidence/b3-runner-load.json",
+          "sha256": "33bd6ee8361929ac39418be8f3232d58dc57e9bfc945600462bc34338031c3bd"
+        },
+        {
+          "reference": "run:51936137804/evidence/b3-test-summary.json",
+          "sha256": "498c8095f1fa88a1fb534351c5df97b7c3942c58cd0b6f5acf5e435a3270ded7"
+        },
+        {
+          "reference": "run:51936137804/evidence/b4-runner-load.json",
+          "sha256": "39fa733f2aaaad84fa5831cdaed3a68be718b3e96aa7386b6819b6614d726929"
+        },
+        {
+          "reference": "run:51936137804/evidence/b4-test-summary.json",
+          "sha256": "e3cb4b85727cef4fc6a82d9b4e61bfad747873e3666e462925ae7ec6a183987f"
+        },
+        {
+          "reference": "run:51936137804/evidence/menu-row-gone.txt",
+          "sha256": "41afc7d56b206431e3b9c0066c37f5a5bf35b668a18592ace105aa16a30cc45e"
+        },
+        {
+          "reference": "run:51936137804/evidence/menu-while-notice-closes.png",
+          "sha256": "7bc5afb8d87244ad3c8b9cf135df8ed84d340c8e27788813c559153f653a2d0a"
+        },
+        {
+          "reference": "run:51936137804/evidence/reminder-publication.txt",
+          "sha256": "8fd74ddcb39de6224396be7d32cef43764108ff0be064c126e7ab716502292a6"
+        }
+      ],
+      "rule_review": {
+        "semantic_labels": "Checked: no label matching changed. The menu row was found by its full title; the query was right and its element was gone.",
+        "foreground_scope": "Checked: the menu was in front and stayed there. The notice behind it belongs to the page which redraws the menu.",
+        "unique_reads_and_actions": "Changed: hit testing of a menu row starts only after the notice of the card has closed. The former explanation of this rule was wrong and is corrected.",
+        "live_state": "Changed: a comparison before a write reads the model, not a binding, whose answer is the value drawn last while a view is updated.",
+        "keyboard_and_scroll": "Checked: no scrolling or keyboard step failed. Tapping in the speech case went on normally between the waits.",
+        "environment": "Checked: all five runners settled before their cases. The 64 minutes of one case are waits of XCTest for animations, not load; the case is not repeated for this.",
+        "first_failure_evidence": "Changed: the time of the error is compared with every change of the screen before a cause is settled. The trees and errors of both attempts were read again for this.",
+        "failure_classification": "Changed: the menu failure of 51890546732 has the same cause as this one and stays with the cases. The warning stays with the application, and its last two repairs are recorded as incomplete.",
+        "runtime_warnings": "Changed: the warning is explained by the traced write. The other prompts already read the model in their closures. The next attempt has to end without any warning.",
+        "device_evidence": "Open: nothing here was confirmed on a device. Whether an open menu flickers when a notice closes can only be judged there."
+      },
+      "files": {
+        "tests/ui-test-rules.json": "67a8d11b9e7a3489aaa232ad6b32c4597249d084ff8ae086afe44890ef3e004b",
+        "tests/presentation_binding_smoke.py": "e32dd7995461dcf7eaf9eef339c1afb29044928a999ba2eb75745af7df0aaadc",
+        "scripts/check-ui-query-predicates.py": "e9b9bd41da5935651dffa533bed90965112cba02591d72270d1ee4289a183d7f",
+        "scripts/select-ui-tests.py": "0773c2c01995bc0698dbf3b3408225db3c8d0af2f9f89261128e6367ac6212c9",
+        ".github/workflows/ipa.yml": "0b9db16e022c40f3564166f4252d7239193b255a428e992fcfa1b214f78a8d29",
+        "ios/AnkiPadUITests/StudyFlowTestSupport.swift": "699b80d34b201499f3beb1a255caf7605a2cf33a0b1616bfe0faf97132662920",
+        "ios/AnkiPadUITests/CardAPIFlowTests.swift": "9e30118e5a14768d380cfb8bd0c8702c9458c8b8d3dfc6d624c7e0201636fc24",
+        "ios/AnkiPadUITests/ReviewerFlowTests.swift": "b04cf73d5ecd3539359c1659ef26387c5e52e762ea750c72fb0d7bb1fd570fdd",
+        "ios/AnkiPadUITests/ControlFlowTests.swift": "a47d3d555fe3a72bedd2d534048037b598268fe97087f0d0ea6f77f37139d37d",
+        "ios/AnkiPadUITests/CollectionRecoveryFlowTests.swift": "2df27abf4b2577fa5555bd98e1a59f76442b728f3c3745a22def7018ab99401f",
+        "ios/AnkiPad/BackupReminderPrompt.swift": "9d27c7ce1354b9139a1ad478485827631e2b698fd31f3e56ca9de51104832ffa",
+        "ios/AnkiPad/ContentView.swift": "31a176e2c475e1f3cbc3e8586a77e7ecb27e2e16443f1a8bfceda2fc8d55402b"
+      },
+      "checks": [
+        {
+          "name": "syntax",
+          "argv": [
+            "python3",
+            "scripts/check-swift-syntax.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "42cec978f28ae5a85a6dd17224b61ffe26be05339558721da833d496a5e0bd36"
+        },
+        {
+          "name": "catalog",
+          "argv": [
+            "python3",
+            "tests/ui_case_groups_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a2c8c8073dd9ddf908c88d27c3e14f9eadc80a369fcebedf4019fc7506ebbb8c"
+        },
+        {
+          "name": "dispatch",
+          "argv": [
+            "python3",
+            "tests/ci_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "549699e41e9ad4647662ac860745c80768d2e4de7be4b0dc787b376c987cbd09"
+        },
+        {
+          "name": "consumers",
+          "argv": [
+            "python3",
+            "tests/native_consumer_scope_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "51757ed0bd8fb311652499bdec0aa620833d062e59132eb7b9e6b70b032543f8"
+        },
+        {
+          "name": "query_lint",
+          "argv": [
+            "python3",
+            "scripts/check-ui-query-predicates.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4380152451062cd32c3f784eea46b2650a4bb4a2d79e1cdc44d4ae17f3c69532"
+        },
+        {
+          "name": "query_smoke",
+          "argv": [
+            "python3",
+            "tests/query_predicate_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "351184ff91dc41e8d9e2258110c9f2b09b69c256854f1868a093f2b4920b03be"
+        },
+        {
+          "name": "localization",
+          "argv": [
+            "python3",
+            "tests/localization_resources_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a577d734be5c21938df7420517772a8057f812a470648f0167b17e8b783e53c7"
+        },
+        {
+          "name": "guard",
+          "argv": [
+            "python3",
+            "tests/ui_failure_review_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "2b863c2f7290266668fa45b97b0a827525b1d030a70c9d12a345ac9ba7def59f"
+        },
+        {
+          "name": "notification_preflight",
+          "argv": [
+            "python3",
+            "tests/notification_preflight_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "b147885faae5787ea6610b3fcda43acf25b3ec18bed531751ef2d7adedbd2cb7"
+        },
+        {
+          "name": "batch_runner",
+          "argv": [
+            "python3",
+            "tests/ui_batch_runner_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d7c8524cbd2d5138a654961e6cb325a396873cd033b988e816ef56309d5cc7"
+        },
+        {
+          "name": "simulator_identity",
+          "argv": [
+            "python3",
+            "tests/simulator_identity_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec4dcf530af5a45941f312753ffde3ef60300e306e01d38acb91bbb4bbca02fb"
+        },
+        {
+          "name": "app_intents_metadata",
+          "argv": [
+            "python3",
+            "tests/app_intents_metadata_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "a9cdefae97417785914d4e57a55ec6afa1346fc2bc9bf86a789b00ae8d350d3f"
+        },
+        {
+          "name": "ui_events",
+          "argv": [
+            "python3",
+            "tests/ui_events_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ecd4775e323cfe5034323f413df7a6e2ab0b180471780cd7de39d89d9f1c1910"
+        },
+        {
+          "name": "ui_workflow_diagnostics",
+          "argv": [
+            "python3",
+            "tests/ui_workflow_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "d6b5a12b881bde089544eb9f3d404894eff1061cbee7cf779f1a79be4954dc43"
+        },
+        {
+          "name": "ui_prerequisites",
+          "argv": [
+            "python3",
+            "tests/ui_prerequisites_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "6e97fc7f4ca18d6ecde35271d3425e2a0d36f17e6ba50c1f3280c46ca228f2a7"
+        },
+        {
+          "name": "partition_transfer",
+          "argv": [
+            "python3",
+            "tests/ui_batch_transfer_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "ec64eb6a32423dcc15f6975c18c3517860c09faed12072d181934f2361f23d69"
+        },
+        {
+          "name": "widget_diagnostics",
+          "argv": [
+            "python3",
+            "tests/widget_diagnostics_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "39d6e6fe443d3acf813f38a50473614f3c49af504b712d82998449db54e604cb"
+        },
+        {
+          "name": "presentation_bindings",
+          "argv": [
+            "python3",
+            "tests/presentation_binding_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "5f174643a58c7fa35e47115af13aad0e25fd73472dc46e62de8ebebcb899b53e"
+        },
+        {
+          "name": "runner_load",
+          "argv": [
+            "python3",
+            "tests/runner_load_smoke.py"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "4705078416f8b780ca57a97150e5c07dbe3e6369c67fa46564f448821819bfe2"
+        },
+        {
+          "name": "ui_types",
+          "argv": [
+            "python3",
+            "scripts/check-ui-test-types.py",
+            "--swiftc",
+            "env:ANKIPAD_SWIFTC"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "61d34aab0391ff5e5bbea1d73c9d52cf3c1fe80635c777df2e4d02c8017db55d"
+        }
+      ],
+      "checked_at": "2026-12-26T12:40:40.891631+00:00"
     }
   ]
 }
